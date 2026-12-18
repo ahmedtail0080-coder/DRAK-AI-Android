@@ -5,10 +5,12 @@ local.properties
 .idea/
 *.iml
 
-# Generated packages and local release material
+# Generated packages, logs and local release material
 *.apk
 *.aab
+*.log
 dist/
+deps.txt
 *.jks
 *.keystore
 *.p12

@@ -1,0 +1,64 @@
+name: DRAK AI build
+on:
+  push:
+    branches: [ main ]
+    paths: [ '**', '.github/workflows/drakai-build.yml' ]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon 2>&1 | tee unit-tests.log; exit ${PIPESTATUS[0]}
+      - name: Unit test counts (from JUnit XML)
+        if: always()
+        run: python3 ci/test-counts.py unit app/build/test-results
+      - name: Lint
+        run: ./gradlew :app:lintDebug --no-daemon 2>&1 | tee lint.log; exit ${PIPESTATUS[0]}
+      - name: Lint summary (from XML report)
+        if: always()
+        run: python3 ci/lint-summary.py app/build/reports/lint-results-debug.xml --fail-on-error
+      - name: Dependency vulnerability audit (OSV.dev)
+        run: |
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon > deps.txt 2>&1 || true
+          python3 ci/dep-audit.py deps.txt
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon 2>&1 | tee assemble.log; exit ${PIPESTATUS[0]}
+      - name: Name APK and compute SHA-256
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/DRAKAI-debug-${GITHUB_SHA::7}.apk
+          (cd dist && sha256sum *.apk | tee SHA256SUMS.txt)
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with: { name: drakai-debug-apk, path: dist/* }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drakai-unit-test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drakai-lint-report
+          path: app/build/reports/lint-results-debug.*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drakai-build-logs
+          path: |
+            unit-tests.log
+            lint.log
+            assemble.log

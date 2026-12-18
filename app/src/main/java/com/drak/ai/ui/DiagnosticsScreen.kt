@@ -1,0 +1,52 @@
+package com.drak.ai.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.drak.ai.core.DrakApp
+import com.drak.ai.diagnostics.DiagnosticsReport
+
+/** Local diagnostics. The report contains no keys or content; copying it is the user's explicit action (nothing is uploaded). */
+@Composable
+fun DiagnosticsScreen(vm: MeetingViewModel) {
+    val app = vm.getApplication<DrakApp>(); val clip = LocalClipboardManager.current
+    var local by remember { mutableStateOf(0) }; var copied by remember { mutableStateOf(false) }
+    val report = remember(local) {
+        val a = vm.db.verifyAudit(); val ps = vm.providers.list()
+        val ver = try { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
+        DiagnosticsReport.build(DiagnosticsReport.Input(ver, android.os.Build.VERSION.SDK_INT, "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}", vm.db.readableDatabase.version,
+            a.ok, "chain=${a.chain.ok} anchor=${a.anchor} degraded=${a.health.degraded}", ps.count { it.config.enabled }, ps.count { it.hasKey },
+            vm.db.countRows("conversations"), vm.db.countRows("projects"), vm.db.countRows("files"), vm.db.countRows("meetings"), app.crash.read(), System.currentTimeMillis()))
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("التشخيص", style = MaterialTheme.typography.titleLarge)
+        Text("التقرير محلي ولا يحتوي مفاتيح ولا محتوى محادثات أو ملفات. لا يُرسل تلقائيًا؛ النسخ إجراء منك.", fontSize = 11.sp)
+        if (app.crash.hasCrash()) Text("يوجد سجل انهيار محلي سابق (مُنقَّح).", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        Text(report, fontSize = 11.sp)
+        Button(onClick = { clip.setText(AnnotatedString(report)); copied = true }) { Text(if (copied) "نُسخ" else "نسخ التقرير") }
+        Button(onClick = { local++ }) { Text("تحديث") }
+        HorizontalDivider()
+        val upd by vm.updateResult.collectAsState()
+        Button(onClick = { vm.checkUpdate() }) { Text("التحقق من التحديثات") }
+        when (val u = upd) {
+            null -> {}
+            is com.drak.ai.update.UpdateResult.Unavailable -> Text("تعذّر التحقق: ${u.reason}", fontSize = 12.sp)
+            is com.drak.ai.update.UpdateResult.Ok -> {
+                Text(if (u.info.newer) "يوجد إصدار أحدث: ${u.info.tag}" else "أنت على أحدث إصدار منشور (${u.info.tag})", fontSize = 12.sp)
+                if (u.info.newer) {
+                    Text("لا يُثبَّت شيء تلقائيًا. افتح صفحة الإصدار في المتصفح، نزّل الـAPK وقارن SHA-256 ثم ثبّته يدويًا (يجب أن يكون موقّعًا بنفس مفتاح النسخة الحالية).", fontSize = 11.sp)
+                    u.info.sha256?.let { Text("SHA-256 المذكور في نص الإصدار: $it", fontSize = 11.sp) } ?: Text("نص الإصدار لا يذكر SHA-256.", fontSize = 11.sp)
+                    Text(u.info.pageUrl, fontSize = 11.sp)
+                }
+            }
+        }
+        OutlinedButton(enabled = app.crash.hasCrash(), onClick = { app.crash.clear(); local++ }) { Text("مسح سجل الانهيار") }
+    }
+}

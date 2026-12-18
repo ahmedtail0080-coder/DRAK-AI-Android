@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- DEBUG BUILDS ONLY: lets an instrumentation test kill a real separate process mid-meeting. Not present in release. -->
+        <service android:name="com.drak.ai.debugprobe.MeetingKillProbeService" android:process=":probe" android:exported="false" />
+    </application>
+</manifest>
