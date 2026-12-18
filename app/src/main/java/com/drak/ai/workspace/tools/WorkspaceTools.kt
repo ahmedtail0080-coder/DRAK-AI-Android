@@ -9,6 +9,8 @@ import com.drak.ai.tools.ToolSpec
 import com.drak.ai.tools.objectSchema
 import com.drak.ai.workspace.WorkspaceRepository
 import com.drak.ai.workspace.WorkspaceCheckpointStore
+import com.drak.ai.workspace.ProposalStore
+import com.drak.ai.workspace.StaleProposalException
 import org.json.JSONObject
 
 private fun workspace(ctx: ToolContext): WorkspaceRepository? {
@@ -122,15 +124,16 @@ class CreateProjectFileTool : Tool {
 class WriteProjectFileTool : Tool {
     override val spec = ToolSpec(
         name = "write_project_file",
-        description = "Replace the text content of an existing supported project file. User approval is required.",
+        description = "PROPOSE replacing the text of an existing project file. This does NOT change the file: it returns a diff and a proposalId. " +
+            "The change is only applied by apply_project_change after the user approves the diff.",
         schemaJson = objectSchema(
             Triple("documentId", "string", "Opaque document ID returned by list_project_files."),
-            Triple("content", "string", "Replacement text; maximum 512 KB."),
+            Triple("content", "string", "Full replacement text; maximum 512 KB."),
             required = listOf("documentId", "content"),
         ),
-        risk = Risk.MEDIUM,
-        requiresApproval = true,
-        verification = "The saved file is reopened through the selected folder and compared with the requested content.",
+        risk = Risk.LOW,
+        readOnly = true,
+        verification = "Nothing is written; the proposal is bound to the file's current SHA-256 version.",
     )
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): ToolOutput {
@@ -138,17 +141,54 @@ class WriteProjectFileTool : Tool {
         val id = args.optString("documentId")
         if (id.isBlank()) return ToolOutput(false, "معرف الملف مطلوب.")
         return try {
-            repo.writeText(id, args.optString("content"))
-            ToolOutput(true, "تم حفظ الملف داخل مجلد المشروع المحدد.")
+            val p = repo.gate().propose(id, args.optString("content"))
+            if (!p.changed) return ToolOutput(true, "المحتوى المقترح مطابق للملف الحالي؛ لا حاجة لتغيير.")
+            ProposalStore.put(p)
+            ToolOutput(true, "لم يتغير الملف. معاينة التغيير (proposalId=${p.id}):\n${p.preview()}\nلتطبيقه استخدم apply_project_change؛ سيطلب موافقة المستخدم.")
         } catch (e: Exception) {
-            ToolOutput(false, "تعذّر حفظ الملف: ${e.message?.take(160)}")
+            ToolOutput(false, "تعذّر إنشاء المعاينة: ${e.message?.take(160)}")
+        }
+    }
+
+    override suspend fun verify(args: JSONObject, out: ToolOutput, ctx: ToolContext): Boolean? = out.ok
+}
+
+class ApplyProjectChangeTool : Tool {
+    override val spec = ToolSpec(
+        name = "apply_project_change",
+        description = "Apply a previously previewed change (proposalId from write_project_file or restore_project_checkpoint). " +
+            "Rejected if the file changed since the preview. A backup is created first. User approval is required.",
+        schemaJson = objectSchema(
+            Triple("proposalId", "string", "Proposal ID returned by write_project_file / restore_project_checkpoint."),
+            required = listOf("proposalId"),
+        ),
+        risk = Risk.MEDIUM,
+        requiresApproval = true,
+        verification = "The file is re-read after writing and must equal the previewed content; otherwise the original is restored.",
+    )
+
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): ToolOutput {
+        val repo = workspace(ctx) ?: return ToolOutput(false, "لم يختر المستخدم مجلد مشروع بعد.")
+        val id = args.optString("proposalId")
+        val p = ProposalStore.get(id) ?: return ToolOutput(false, "المعاينة غير موجودة أو انتهت صلاحيتها؛ أنشئ معاينة جديدة.")
+        return try {
+            val applied = repo.gate().apply(p)
+            ToolOutput(true, "تم تطبيق التغيير على ${p.displayName}. نسخة احتياطية قبل الاستبدال: ${applied.checkpoint.id}")
+        } catch (e: StaleProposalException) {
+            ProposalStore.remove(id)
+            ToolOutput(false, e.message ?: "المعاينة قديمة")
+        } catch (e: Exception) {
+            ToolOutput(false, "تعذّر تطبيق التغيير: ${e.message?.take(160)}")
         }
     }
 
     override suspend fun verify(args: JSONObject, out: ToolOutput, ctx: ToolContext): Boolean? {
         if (!out.ok) return false
         val repo = workspace(ctx) ?: return false
-        return runCatching { repo.readText(args.optString("documentId")) == args.optString("content") }.getOrDefault(false)
+        val p = ProposalStore.get(args.optString("proposalId")) ?: return false
+        val ok = runCatching { repo.readText(p.documentId) == p.newContent }.getOrDefault(false)
+        if (ok) ProposalStore.remove(p.id)
+        return ok
     }
 }
 
@@ -180,15 +220,15 @@ class ListProjectCheckpointsTool : Tool {
 class RestoreProjectCheckpointTool : Tool {
     override val spec = ToolSpec(
         name = "restore_project_checkpoint",
-        description = "Restore a previous verified snapshot to the same text file. User approval is required.",
+        description = "PROPOSE restoring a previous verified snapshot. Does NOT change the file: returns a diff and proposalId; apply with apply_project_change after user approval.",
         schemaJson = objectSchema(
             Triple("documentId", "string", "Opaque document ID returned by list_project_files."),
             Triple("checkpointId", "string", "Snapshot ID returned by list_project_checkpoints."),
             required = listOf("documentId", "checkpointId"),
         ),
-        risk = Risk.MEDIUM,
-        requiresApproval = true,
-        verification = "The restored file is reopened and compared with the integrity-checked snapshot content.",
+        risk = Risk.LOW,
+        readOnly = true,
+        verification = "Nothing is written; the snapshot integrity is checked and the proposal is bound to the file's current version.",
     )
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): ToolOutput {
@@ -197,16 +237,12 @@ class RestoreProjectCheckpointTool : Tool {
         val checkpointId = args.optString("checkpointId")
         if (documentId.isBlank() || checkpointId.isBlank()) return ToolOutput(false, "معرف الملف والنسخة مطلوبان.")
         return runCatching {
-            val cp = repo.restoreCheckpoint(documentId, checkpointId)
-            ToolOutput(true, "تمت استعادة النسخة ${cp.id} إلى ${cp.displayName}. تم حفظ المحتوى السابق كنسخة جديدة قبل الاستعادة.")
-        }.getOrElse { ToolOutput(false, "تعذّرت الاستعادة: ${it.message?.take(160)}") }
+            val p = repo.gate().proposeRestore(documentId, checkpointId)
+            if (!p.changed) return@runCatching ToolOutput(true, "الملف مطابق للنسخة بالفعل.")
+            ProposalStore.put(p)
+            ToolOutput(true, "لم يتغير الملف. معاينة الاستعادة (proposalId=${p.id}):\n${p.preview()}\nلتطبيقها استخدم apply_project_change.")
+        }.getOrElse { ToolOutput(false, "تعذّر إنشاء معاينة الاستعادة: ${it.message?.take(160)}") }
     }
 
-    override suspend fun verify(args: JSONObject, out: ToolOutput, ctx: ToolContext): Boolean? {
-        if (!out.ok) return false
-        val repo = workspace(ctx) ?: return false
-        val documentId = args.optString("documentId")
-        val checkpointId = args.optString("checkpointId")
-        return runCatching { repo.readText(documentId) == repo.checkpointContent(documentId, checkpointId) }.getOrDefault(false)
-    }
+    override suspend fun verify(args: JSONObject, out: ToolOutput, ctx: ToolContext): Boolean? = out.ok
 }

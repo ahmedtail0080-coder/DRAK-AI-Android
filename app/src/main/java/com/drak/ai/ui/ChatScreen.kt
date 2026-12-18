@@ -2,6 +2,8 @@ package com.drak.ai.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -101,7 +103,7 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
             onDismissRequest = { vm.agent.decide(false) },
             title = { Text("طلب موافقة: ${p.spec.name}") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("الخطورة: " + when (p.spec.risk) { Risk.LOW -> "منخفضة"; Risk.MEDIUM -> "متوسطة"; Risk.HIGH -> "عالية" })
                     Text(p.spec.description, fontSize = 12.sp)
                     Spacer(Modifier.height(8.dp))

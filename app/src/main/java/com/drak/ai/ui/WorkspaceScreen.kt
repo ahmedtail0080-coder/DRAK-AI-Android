@@ -20,6 +20,10 @@ import com.drak.ai.workspace.WorkspaceEntry
 import com.drak.ai.workspace.WorkspaceRepository
 import com.drak.ai.workspace.WorkspaceCheckpoint
 import com.drak.ai.workspace.WorkspaceCheckpointStore
+import com.drak.ai.workspace.WriteProposal
+import com.drak.ai.workspace.StaleProposalException
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,6 +53,7 @@ fun WorkspaceScreen(vm: MeetingViewModel) {
     var editorDirty by remember { mutableStateOf(false) }
     var checkpoints by remember { mutableStateOf<List<WorkspaceCheckpoint>>(emptyList()) }
     var showCheckpoints by remember { mutableStateOf(false) }
+    var proposal by remember { mutableStateOf<WriteProposal?>(null) }
     var restoreCandidate by remember { mutableStateOf<WorkspaceCheckpoint?>(null) }
 
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -244,19 +249,17 @@ fun WorkspaceScreen(vm: MeetingViewModel) {
                     if (uri != null && id != null) scope.launch {
                         editorBusy = true
                         try {
-                            withContext(Dispatchers.IO) {
-                                WorkspaceRepository(context.contentResolver, uri, WorkspaceCheckpointStore(context.filesDir)).writeText(id, text)
+                            val p = withContext(Dispatchers.IO) {
+                                WorkspaceRepository(context.contentResolver, uri, WorkspaceCheckpointStore(context.filesDir)).gate().propose(id, text)
                             }
-                            editorDirty = false
-                            notice = "تم حفظ التغييرات في الملف المختار."
-                            refresh++
+                            if (p.changed) proposal = p else notice = "لا يوجد تغيير لحفظه."
                         } catch (e: Exception) {
-                            error = "فشل الحفظ: ${e.message?.take(160)}"
+                            error = "تعذّر إنشاء المعاينة: ${e.message?.take(160)}"
                         } finally {
                             editorBusy = false
                         }
                     }
-                }) { Text("حفظ") }
+                }) { Text("معاينة التغيير") }
             },
             dismissButton = {
                 TextButton(onClick = { selectedId = null }) { Text("إغلاق") }
@@ -279,34 +282,67 @@ fun WorkspaceScreen(vm: MeetingViewModel) {
         confirmButton = { TextButton(onClick = { showCheckpoints = false }) { Text("إغلاق") } },
     )
 
+    proposal?.let { p ->
+        AlertDialog(
+            onDismissRequest = { if (!editorBusy) proposal = null },
+            title = { Text("معاينة قبل الاستبدال: ${p.displayName}") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (editorBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("لم يتغير الملف بعد. + إضافة، - حذف. سيُنشأ backup قبل الكتابة، وإذا تغيّر الملف بعد هذه المعاينة سيُرفض التطبيق.", fontSize = 11.sp)
+                    Text(p.preview(), fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !editorBusy, onClick = {
+                    val uri = treeUri
+                    if (uri != null) scope.launch {
+                        editorBusy = true
+                        try {
+                            withContext(Dispatchers.IO) {
+                                WorkspaceRepository(context.contentResolver, uri, WorkspaceCheckpointStore(context.filesDir)).gate().apply(p)
+                            }
+                            if (selectedId == p.documentId) { editorText = p.newContent; editorDirty = false }
+                            notice = "تم تطبيق التغيير بعد حفظ نسخة احتياطية قابلة للاستعادة."
+                            refresh++
+                        } catch (e: StaleProposalException) {
+                            error = e.message
+                        } catch (e: Exception) {
+                            error = "فشل التطبيق: ${e.message?.take(160)}"
+                        } finally {
+                            editorBusy = false
+                            proposal = null
+                        }
+                    }
+                }) { Text("موافقة وتطبيق") }
+            },
+            dismissButton = { TextButton(enabled = !editorBusy, onClick = { proposal = null; notice = "أُلغي التغيير ولم يتغير الملف." }) { Text("إلغاء") } },
+        )
+    }
+
     restoreCandidate?.let { cp ->
         AlertDialog(
             onDismissRequest = { restoreCandidate = null },
-            title = { Text("استعادة نسخة سابقة؟") },
-            text = { Text("سيتم استبدال محتوى الملف بالنسخة المختارة. وسيُحفظ المحتوى الحالي كنسخة أخرى قبل الاستعادة.") },
+            title = { Text("معاينة استعادة نسخة سابقة") },
+            text = { Text("سيُعرض الفرق أولًا ولن يتغير الملف قبل موافقتك. وسيُحفظ المحتوى الحالي كنسخة قبل الاستبدال.") },
             confirmButton = { TextButton(onClick = {
                 val uri = treeUri
                 val id = selectedId
                 if (uri != null && id != null) scope.launch {
                     editorBusy = true
                     try {
-                        val restored = withContext(Dispatchers.IO) {
-                            val repo = WorkspaceRepository(context.contentResolver, uri, WorkspaceCheckpointStore(context.filesDir))
-                            repo.restoreCheckpoint(id, cp.id)
-                            repo.readText(id)
+                        val p = withContext(Dispatchers.IO) {
+                            WorkspaceRepository(context.contentResolver, uri, WorkspaceCheckpointStore(context.filesDir)).gate().proposeRestore(id, cp.id)
                         }
-                        editorText = restored
-                        editorDirty = false
-                        notice = "تمت استعادة النسخة السابقة بعد التحقق من سلامتها."
-                        refresh++
+                        if (p.changed) proposal = p else notice = "الملف مطابق لهذه النسخة بالفعل."
                     } catch (e: Exception) {
-                        error = "فشلت الاستعادة: ${e.message?.take(160)}"
+                        error = "تعذّر إنشاء معاينة الاستعادة: ${e.message?.take(160)}"
                     } finally {
                         editorBusy = false
                         restoreCandidate = null
                     }
                 }
-            }) { Text("استعادة") } },
+            }) { Text("عرض الفرق") } },
             dismissButton = { TextButton(onClick = { restoreCandidate = null }) { Text("إلغاء") } },
         )
     }

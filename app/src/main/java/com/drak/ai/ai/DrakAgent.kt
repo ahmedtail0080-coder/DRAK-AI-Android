@@ -158,7 +158,11 @@ class DrakAgent(
     }
 
     private suspend fun approve(tid: Long, spec: ToolSpec, args: JSONObject): Boolean {
-        val p = PendingApproval(spec, args, CompletableDeferred())
+        val shown = if (spec.name == "apply_project_change") {
+            val prop = com.drak.ai.workspace.ProposalStore.get(args.optString("proposalId"))
+            JSONObject(args.toString()).put("diff_preview", prop?.preview() ?: "(المعاينة غير موجودة أو منتهية؛ سيُرفض التنفيذ)")
+        } else args
+        val p = PendingApproval(spec, shown, CompletableDeferred())
         _pending.value = p
         core.begin("approval", CoreState.WAITING_APPROVAL)
         db.setAgentTaskStatus(tid, TaskStatus.WAITING_PERMISSION)

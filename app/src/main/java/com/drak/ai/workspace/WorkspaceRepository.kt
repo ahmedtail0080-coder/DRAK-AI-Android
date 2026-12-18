@@ -98,36 +98,33 @@ class WorkspaceRepository(
             ?: throw IOException("لم يتمكن مزود الملفات من إنشاء الملف")
         val id = DocumentsContract.getDocumentId(created)
         require(isInsideTree(rootId, id)) { "عاد مزود الملفات بموقع خارج مساحة المشروع" }
-        if (content.isNotEmpty()) writeText(id, content)
+        if (content.isNotEmpty()) writeRaw(id, content) // brand-new file: nothing existing is replaced
         return id
     }
 
-    fun writeText(documentId: String, content: String) {
+    /** Raw write used only by [textStore] (the gate) and by creation of a brand-new empty-then-filled file. */
+    private fun writeRaw(documentId: String, content: String) {
         val entry = metadata(documentId)
         require(!entry.isDirectory) { "لا يمكن الكتابة داخل مجلد كملف نصي" }
         require(isTextFile(entry.name, entry.mimeType)) { "نوع الملف غير مدعوم للتحرير النصي" }
         require(content.toByteArray(Charsets.UTF_8).size <= MAX_TEXT_BYTES) { "المحتوى أكبر من 512 KB" }
-        // Snapshot the existing content before replacement. A failed snapshot blocks the write.
-        val previous = readText(documentId)
-        if (previous.isNotEmpty()) checkpointStore?.create(documentId, entry.name, previous)
         val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
         val output = resolver.openOutputStream(uri, "wt") ?: throw IOException("تعذّرت الكتابة إلى الملف")
         output.bufferedWriter(Charsets.UTF_8).use { it.write(content) }
     }
 
+    fun textStore(): TextStore = object : TextStore {
+        override fun displayName(documentId: String) = metadata(documentId).name
+        override fun read(documentId: String) = readText(documentId)
+        override fun write(documentId: String, content: String) = writeRaw(documentId, content)
+    }
+
+    /** The only way to replace an existing file: propose (no write) → user approves → apply (backup first). */
+    fun gate(): ChangeGate = ChangeGate(textStore(), checkpointStore ?: throw IOException("النسخ السابقة غير مفعّلة؛ لا يمكن الاستبدال بأمان"))
+
     fun listCheckpoints(documentId: String): List<WorkspaceCheckpoint> {
         require(isInsideTree(rootId, documentId)) { "الملف خارج مساحة المشروع" }
         return checkpointStore?.list(documentId).orEmpty()
-    }
-
-    fun restoreCheckpoint(documentId: String, checkpointId: String): WorkspaceCheckpoint {
-        require(isInsideTree(rootId, documentId)) { "الملف خارج مساحة المشروع" }
-        val store = checkpointStore ?: throw IOException("النسخ السابقة غير مفعّلة")
-        val checkpoint = store.get(checkpointId) ?: throw IOException("النسخة غير موجودة")
-        require(checkpoint.documentId == documentId) { "النسخة تخص ملفًا آخر" }
-        val text = store.readContent(checkpointId, documentId)
-        writeText(documentId, text)
-        return checkpoint
     }
 
     fun checkpointContent(documentId: String, checkpointId: String): String {
