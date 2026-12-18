@@ -13,4 +13,6 @@ fun defaultTools(): List<Tool> = listOf(
     ListProjectFilesTool(), ReadProjectFileTool(), CreateProjectFileTool(), WriteProjectFileTool(),
     ListProjectCheckpointsTool(), RestoreProjectCheckpointTool(),
     ListGitHubRepositoriesTool(), ListGitHubWorkflowRunsTool(), DispatchGitHubWorkflowTool(),
+    com.drak.ai.github.ListGitHubCommitsTool(), com.drak.ai.github.ListGitHubPullRequestsTool(), com.drak.ai.github.ListGitHubFilesTool(), com.drak.ai.github.ReadGitHubFileTool(),
+    com.drak.ai.github.GitHubRunDetailsTool(), com.drak.ai.github.DownloadGitHubArtifactTool(),
 )
