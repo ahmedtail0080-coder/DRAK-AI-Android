@@ -1,7 +1,7 @@
 name: DRAK AI build
 on:
   push:
-    branches: [ main ]
+    branches: [ main, drak-ai-continue ]
     paths: [ '**', '.github/workflows/drakai-build.yml' ]
   workflow_dispatch:
 jobs:
