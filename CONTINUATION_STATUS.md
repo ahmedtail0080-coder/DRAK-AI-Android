@@ -6,7 +6,7 @@ Resume point for any session. Work branch: `drak-ai-continue` (from `main` @ `80
 Unit 198/198; emulator 86/86 on API 27/29/34; Lint 0 errors / 19 warnings / 17 info; OSV audit 0 known vulns (86 artifacts). Emulators are NOT a real phone; fake servers are NOT real services.
 
 ## This session
-- `62d6bae` GitHub read-side completion: commits, PRs, directory listing, file read (text only, ≤1 MB, 20k chars, path traversal rejected), run jobs with failed step names, artifacts with SHA-256 digest, verified artifact download to app cache (never installs). 6 new tools via ToolRegistry (download needs approval). Tests: `GitHubApiExtendedTest` (MockWebServer — mock only). CI result: see below.
+- `62d6bae` GitHub read-side completion: commits, PRs, directory listing, file read (text only, ≤1 MB, 20k chars, path traversal rejected), run jobs with failed step names, artifacts with SHA-256 digest, verified artifact download to app cache (never installs). 6 new tools via ToolRegistry (download needs approval). Tests: `GitHubApiExtendedTest` (MockWebServer — mock only). CI on `84cedf4` (same code + CI trigger fix): build run 50276639791 — unit **203/203**, Lint 0 errors (19 warnings, 17 info), OSV 0 known vulns (86 artifacts); emulator run 50276639751 — **86/86** on API 27, 29, 34. APK `DRAKAI-debug-84cedf4.apk`, 10,406,891 bytes (≈9.92 MB), SHA-256 `340870f027c668160e1cf84946f89f6b4664b74cb3e160ce4e69175db26dc44e`. Live GitHub use with a real token: BLOCKED (not tested).
 
 ## Not done / next (in order)
 1. Read CI of the branch; fix failures.
