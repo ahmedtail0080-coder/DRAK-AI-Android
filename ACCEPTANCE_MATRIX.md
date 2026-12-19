@@ -21,7 +21,7 @@ Debug APK (artifact `drakai-debug-apk`, run 50052530702): `DRAKAI-debug-3778b23.
 | 12 | Ask about a file with explicit confirmation (provider named, chars sent, truncation stated); file text treated as data | PASS for logic/UI code compile; real provider answer BLOCKED | No automated UI test; needs a provider key. |
 | 13 | Image analysis: JPEG re-encode without EXIF, vision payload for OpenAI/Anthropic/Gemini | PASS for JSON shape (`VisionJsonTest`) / real vision call BLOCKED | `ImagePrep` (BitmapFactory) not exercised by a test; no real provider call. |
 | 14 | Camera | BLOCKED (device) | Uses the system camera app via FileProvider (no CAMERA permission, user-initiated). Not run on an emulator or device. |
-| 15 | Screen sharing (MediaProjection) | NOT IMPLEMENTED | Not built; needs foreground-service + consent flow and device testing. |
+| 15 | Screen sharing (MediaProjection) | IMPLEMENTED — logic PASS (JVM), real consent/capture NOT TESTED | Built from scratch (no earlier service existed). `ScreenShareControllerTest`/`FrameBudgetTest` (JVM) cover consent/denial/stop/system-stop/no-capture-unless-ACTIVE/honest text; `ScreenShareManifestTest` (emulator) checks the manifest. The real Android consent dialog, virtual display and frame capture were NOT exercised on any emulator or phone: BLOCKED for device testing. |
 | 16 | Voice dictation / TTS / STT | BLOCKED | Pre-existing code (system recognizer, OpenAI TTS/STT) never tested on device or with a real key; voice cost is not metered. |
 | 17 | MCP client (Streamable HTTP; legacy handshake + modern per-request mode; JSON and SSE replies) | PASS (mock server only) | `McpClientTest`. Not run against any real MCP server. |
 | 18 | MCP tools through ToolRegistry: off by default, approval on every call, never read-only/LOW from server hints, audited, tokens never audited | PASS | `McpClientTest`. |
@@ -59,6 +59,6 @@ Identity stays **DRAK AI** (no Dahrooga/Saadoun: the newer order forbids them; t
 | Animation stops in background / Lite mode | IMPLEMENTED BUT NOT FULLY TESTED |
 | Meeting Room preserved | All meeting tests still in the suite and passing (unit 198/198; emulator 85/86 with the only failure being the new export test). No meeting logic/UI/data changed except the lint fix above. |
 | Dependency scan | PASS on 698aae8 (OSV.dev, 86 artifacts); 8 outdated-version lint warnings remain |
-| Screen sharing (MediaProjection) | NOT IMPLEMENTED (deferred by the order) |
+| Screen sharing (MediaProjection) | Implemented; device test pending (see row 15) |
 | PDF Arabic / CID fonts, audio-file transcription | PLANNED |
 | Real providers, voice, camera, OPPO A3s, signing | BLOCKED (keys / device / owner keystore) |

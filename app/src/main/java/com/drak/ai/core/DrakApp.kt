@@ -55,6 +55,11 @@ class AppContainer(val app: Application) {
         p.config.id to com.drak.ai.meeting.ProviderView(p.config.id, p.config.displayName, p.config.model, p.config.enabled && p.hasKey, label)
     }
 
+    /** One screen-sharing session at a time; every stage is written to the audit chain (never image data). */
+    val screenShare by lazy {
+        com.drak.ai.screen.ScreenShareController(audit = { stage, detail -> db.audit("screen", "-", "screen_share", "", stage, detail) })
+    }
+
     val speaker by lazy { ReplySpeaker(app, core) }
     val permissions by lazy { PermissionCenter(app) }
     val toolContext by lazy { ToolContext(app, db, db, db, apps, db) }

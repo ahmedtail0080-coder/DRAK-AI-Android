@@ -92,7 +92,7 @@ Do not introduce an unrestricted shell tool. Build jobs should run in a constrai
 
 ## Planned vision and screen understanding
 
-Route selected images/files only to providers with tested media support and bounded MIME/size. Screen capture must use MediaProjection consent, visible active state and stop when permission is revoked. Respect secure-window restrictions.
+Route selected images/files only to providers with tested media support and bounded MIME/size. Screen capture (implemented, `screen/`): MediaProjection consent, visible state (notification + banner on every tab), stop on user/system/denial, newest frame held in memory only, a still frame is produced only on the user's request and goes through the existing image-confirm dialog before any provider sees it. Respect secure-window restrictions.
 
 ## Planned MCP/plugin host
 

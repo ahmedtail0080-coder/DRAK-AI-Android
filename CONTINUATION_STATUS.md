@@ -10,7 +10,7 @@ Unit 198/198; emulator 86/86 on API 27/29/34; Lint 0 errors / 19 warnings / 17 i
 
 ## Not done / next (in order)
 1. Read CI of the branch; fix failures.
-2. Screen sharing (MediaProjection) — not implemented.
+2. Screen sharing (MediaProjection) — implemented in this branch (consent via Android dialog, foreground service + notification, in-app banner with stop, one user-requested still frame attached as pending image; never auto-sent). Real-device/consent flow NOT yet tested; CI results recorded below once run.
 3. Audio-file transcription — not implemented.
 4. PDF Arabic (CID/embedded fonts) — not implemented; PDF extractor is best-effort for simple PDFs.
 5. Workspace: diff/preview before write, restore UI — check `WorkspaceScreen`.

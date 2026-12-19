@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
         val dictate = { micPerm.launch(Manifest.permission.RECORD_AUDIO) }
 
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            com.drak.ai.ui.ScreenShareBanner(vm)
             ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                 titles.forEachIndexed { i, t -> Tab(tab == i, { tab = i }, text = { Text(t) }) }
             }

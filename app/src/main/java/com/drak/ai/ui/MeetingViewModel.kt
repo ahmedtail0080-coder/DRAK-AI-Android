@@ -192,6 +192,15 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Images (picked or photographed by the user; sent only after the screen's confirmation) ----
     val pendingImage = MutableStateFlow<com.drak.ai.model.ImagePart?>(null)
     val imageAnswer = MutableStateFlow<FileAnswer?>(null)
+    val screenShare get() = c.screenShare
+    /** Takes one still frame from the active screen-share session and queues it as the pending image (nothing is sent). */
+    fun attachScreenFrame() {
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.Default) { c.screenShare.captureFrame() }
+            r.onSuccess { pendingImage.value = it; imageAnswer.value = null; notice.value = "تم أخذ لقطة. راجعها في «الملفات»؛ لن تُرسل إلا بتأكيدك." }
+                .onFailure { notice.value = it.message ?: "تعذّر أخذ اللقطة" }
+        }
+    }
     fun clearImage() { pendingImage.value = null; imageAnswer.value = null }
     fun loadImage(uri: android.net.Uri, deleteAfter: java.io.File? = null) {
         viewModelScope.launch {

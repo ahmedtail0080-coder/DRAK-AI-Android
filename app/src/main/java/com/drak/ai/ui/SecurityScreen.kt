@@ -52,7 +52,7 @@ fun SecurityScreen(vm: MeetingViewModel, onRequestMic: () -> Unit, onOpenAppSett
         if (homeRole) TextButton(onClick = { try { ctxHome.startActivity(vm.permissions.homeSettingsIntent()) } catch (e: Exception) { } }) { Text("فتح إعدادات الشاشة الرئيسية في النظام") }
         if (vm.permissions.isDefaultLauncher()) Text("إن كان هاتفك يعود إلى DRAK AI عند الخروج من التطبيقات فهذا بسبب اختيار محفوظ في Android: غيّره من إعدادات النظام ← التطبيقات ← التطبيقات الافتراضية ← تطبيق الشاشة الرئيسية. تحديث التطبيق لا يغيّره تلقائيًا.", fontSize = 11.sp)
         Text("الميكروفون: لا يعمل إلا أثناء ضغطك على 🎤، ولا يوجد استماع في الخلفية.", fontSize = 12.sp)
-        Text("مشاركة الشاشة: غير مفعّلة (الميزة لم تُنفَّذ بعد).", fontSize = 12.sp)
+        ScreenShareSection(vm)
 
         Text("المفاتيح", style = MaterialTheme.typography.titleMedium)
         Text("OpenAI: ${if (vm.keys.hasOpenAi) "محفوظ (مشفّر)" else "غير موجود"} • Anthropic: ${if (vm.keys.hasAnthropic) "محفوظ (مشفّر)" else "غير موجود"}", fontSize = 13.sp)
