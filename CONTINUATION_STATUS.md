@@ -19,3 +19,9 @@ Unit 198/198; emulator 86/86 on API 27/29/34; Lint 0 errors / 19 warnings / 17 i
 ## Owner decisions needed
 - Release keystore as GitHub Secrets (see docs/RELEASE_SIGNING.md).
 - API keys / a real device for live tests.
+
+## Stage 1 result — MediaProjection screen sharing (commit fce1045 on drak-ai-continue)
+- CI build run 50455956841 (success): unit 228/228 passed, lint 0 errors / 20 warnings / 17 info, OSV audit 86 artifacts, 0 known vulnerabilities.
+- Emulator run 50455956851 (success): API 27, 29, 34 all passed (includes `ScreenShareManifestTest`).
+- APK `DRAKAI-debug-fce1045.apk`, 10,456,266 bytes, SHA-256 `44c92937e4c24b20122d18e228726b68773749edb8de57efd9a79dcad0bd4dae`, artifact 17296278222.
+- NOT tested: the real Android consent dialog, virtual display and frame capture (no emulator/phone test drives them); no OPPO A3s test. Lint ForegroundServiceType is suppressed on one call because lint reports a false positive although the manifest declares the type.
