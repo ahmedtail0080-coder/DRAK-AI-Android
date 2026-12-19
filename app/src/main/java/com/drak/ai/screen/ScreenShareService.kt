@@ -190,7 +190,7 @@ class ScreenShareService : Service(), FrameSource {
             .setContentIntent(openPi)
             .addAction(Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel), "إيقاف", stopPi).build())
             .build()
-        androidx.core.app.ServiceCompat.startForeground(this, NOTIFICATION_ID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
+        androidx.core.app.ServiceCompat.startForeground(this, NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) // ServiceCompat ignores the type below API 29
     }
 
     companion object {
