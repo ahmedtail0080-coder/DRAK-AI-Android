@@ -171,6 +171,10 @@ class ScreenShareService : Service(), FrameSource {
         stopSelf()
     }
 
+    // Lint false positive: the manifest declares foregroundServiceType="mediaProjection" (checked by ScreenShareManifestTest on API 27/29/34).
+
+    @android.annotation.SuppressLint("ForegroundServiceType")
+
     private fun startAsForeground() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "مشاركة الشاشة", NotificationManager.IMPORTANCE_LOW).apply {
