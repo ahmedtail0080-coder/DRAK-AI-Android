@@ -72,7 +72,8 @@ class ScreenShareService : Service(), FrameSource {
 
     private fun begin(intent: Intent) {
         val ctl = applicationContext.container.screenShare
-        synchronized(lock) { ended = false }
+        // A second START must never stack another projection on a live session.
+        if (!synchronized(lock) { if (!ended) false else { ended = false; true } }) return
         try {
             startAsForeground()
         } catch (e: Exception) {

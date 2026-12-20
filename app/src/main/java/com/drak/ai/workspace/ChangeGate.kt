@@ -72,7 +72,11 @@ object DiffEngine {
             if (keep[i]) { sb.append(l.kind.mark).append(' ').append(l.text).append('\n'); skipped = false }
             else if (!skipped) { sb.append("…\n"); skipped = true }
         }
-        return if (sb.length > maxChars) sb.substring(0, maxChars) + "\n[اقتُطعت المعاينة؛ التغيير الكامل سيُطبَّق عند الموافقة]" else sb.toString()
+        if (sb.length <= maxChars) return sb.toString()
+        val shown = sb.substring(0, maxChars)
+        val shownChanged = shown.lines().count { it.startsWith("+ ") || it.startsWith("- ") }
+        val total = lines.count { it.kind != DiffKind.SAME }
+        return shown + "\n[⚠ المعاينة مقتطعة: ظهر $shownChanged من $total سطرًا متغيّرًا. سيُطبَّق التغيير الكامل عند الموافقة؛ راجع الملف كاملًا قبل الموافقة.]"
     }
 
     private fun splitLines(s: String): List<String> = if (s.isEmpty()) emptyList() else s.split("\n")
@@ -95,7 +99,7 @@ class WriteProposal(
 }
 
 class StaleProposalException(message: String) : IOException(message)
-data class AppliedChange(val checkpoint: WorkspaceCheckpoint, val newVersion: ContentVersion)
+data class AppliedChange(val checkpoint: WorkspaceCheckpoint, val oldVersion: ContentVersion, val newVersion: ContentVersion)
 
 /**
  * The only path that may replace the content of an existing file.
@@ -119,21 +123,33 @@ class ChangeGate(
     fun proposeRestore(documentId: String, checkpointId: String): WriteProposal =
         propose(documentId, checkpoints.readContent(checkpointId, documentId))
 
-    fun apply(p: WriteProposal): AppliedChange {
+    /**
+     * SAF has no compare-and-swap, so a change made by another app between the version check and the write cannot be
+     * excluded; the mitigation is the backup (restorable) plus the read-back check. Applies are serialized in-process.
+     */
+    fun apply(p: WriteProposal): AppliedChange = synchronized(APPLY_LOCK) {
         val current = store.read(p.documentId)
-        if (ContentVersion.of(current) != p.baseVersion) {
+        val oldVersion = ContentVersion.of(current)
+        if (oldVersion != p.baseVersion) {
             throw StaleProposalException("الملف تغيّر بعد إنشاء المعاينة؛ أُلغيت المعاينة القديمة ولم يُكتب شيء. أنشئ معاينة جديدة.")
         }
-        if (!p.changed && current == p.newContent) throw IOException("لا يوجد تغيير لتطبيقه")
+        if (current == p.newContent) throw IOException("لا يوجد تغيير لتطبيقه")
         val backup = checkpoints.create(p.documentId, p.displayName, current)
-        store.write(p.documentId, p.newContent)
+        var writeError: Exception? = null
+        try { store.write(p.documentId, p.newContent) } catch (e: Exception) { writeError = e }
         val after = runCatching { store.read(p.documentId) }.getOrNull()
-        if (after != p.newContent) {
-            runCatching { store.write(p.documentId, current) }
-            throw IOException("فشل التحقق بعد الكتابة؛ أُعيد المحتوى الأصلي. النسخة ${backup.id} محفوظة.")
+        if (writeError != null || after != p.newContent) {
+            val rolled = runCatching { store.write(p.documentId, current); store.read(p.documentId) == current }.getOrDefault(false)
+            throw IOException(
+                (if (writeError != null) "فشلت الكتابة" else "فشل التحقق بعد الكتابة") + "؛ " +
+                    (if (rolled) "أُعيد المحتوى الأصلي وتم التحقق منه." else "تعذّرت إعادة المحتوى الأصلي تلقائيًا — استعد النسخة ${backup.id} يدويًا.") +
+                    " النسخة ${backup.id} محفوظة.",
+            )
         }
-        return AppliedChange(backup, ContentVersion.of(after))
+        AppliedChange(backup, oldVersion, ContentVersion.of(after))
     }
+
+    private companion object { val APPLY_LOCK = Any() }
 }
 
 /** In-memory, short-lived store of proposals made by the agent so approval can show the real diff. */

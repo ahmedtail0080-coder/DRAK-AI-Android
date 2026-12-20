@@ -64,7 +64,12 @@ class WorkspaceRepository(
         return out.sortedWith(compareByDescending<WorkspaceEntry> { it.isDirectory }.thenBy { it.name.lowercase() })
     }
 
-    fun readText(documentId: String): String {
+    fun readText(documentId: String): String = decodeLenient(readBytes(documentId))
+
+    /** Strict UTF-8 for the replacement path: a file that is not valid UTF-8 is never rewritten (it would be silently corrupted). */
+    fun readTextStrict(documentId: String): String = decodeStrictUtf8(readBytes(documentId))
+
+    private fun readBytes(documentId: String): ByteArray {
         val entry = metadata(documentId)
         require(!entry.isDirectory) { "اختر ملفًا نصيًا" }
         require(isTextFile(entry.name, entry.mimeType)) { "نوع الملف غير مدعوم للتحرير النصي" }
@@ -84,7 +89,7 @@ class WorkspaceRepository(
                 if (total > MAX_TEXT_BYTES) throw IOException("الملف أكبر من الحد المسموح (512 KB)")
                 output.write(buffer, 0, count)
             }
-            return output.toString(Charsets.UTF_8.name())
+            return output.toByteArray()
         }
     }
 
@@ -115,7 +120,7 @@ class WorkspaceRepository(
 
     fun textStore(): TextStore = object : TextStore {
         override fun displayName(documentId: String) = metadata(documentId).name
-        override fun read(documentId: String) = readText(documentId)
+        override fun read(documentId: String) = readTextStrict(documentId)
         override fun write(documentId: String, content: String) = writeRaw(documentId, content)
     }
 
@@ -154,6 +159,17 @@ class WorkspaceRepository(
     }
 
     companion object {
+        fun decodeLenient(bytes: ByteArray): String = String(bytes, Charsets.UTF_8)
+
+        fun decodeStrictUtf8(bytes: ByteArray): String = try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        } catch (e: java.nio.charset.CharacterCodingException) {
+            throw IOException("الملف ليس UTF-8 صالحًا؛ لن يُعدَّل حتى لا تتلف بياناته")
+        }
+
         const val MAX_ITEMS = 500
         const val MAX_TEXT_BYTES = 512 * 1024
         private val TEXT_EXTENSIONS = setOf(

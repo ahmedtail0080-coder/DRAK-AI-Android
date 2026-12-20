@@ -173,7 +173,7 @@ class ApplyProjectChangeTool : Tool {
         val p = ProposalStore.get(id) ?: return ToolOutput(false, "المعاينة غير موجودة أو انتهت صلاحيتها؛ أنشئ معاينة جديدة.")
         return try {
             val applied = repo.gate().apply(p)
-            ToolOutput(true, "تم تطبيق التغيير على ${p.displayName}. نسخة احتياطية قبل الاستبدال: ${applied.checkpoint.id}")
+            ToolOutput(true, "تم تطبيق التغيير على ${p.displayName}. نسخة احتياطية قبل الاستبدال: ${applied.checkpoint.id} | SHA-256 قبل=${applied.oldVersion.sha256.take(16)} بعد=${applied.newVersion.sha256.take(16)}")
         } catch (e: StaleProposalException) {
             ProposalStore.remove(id)
             ToolOutput(false, e.message ?: "المعاينة قديمة")

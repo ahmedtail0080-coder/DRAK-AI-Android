@@ -112,4 +112,37 @@ class ChangeGateTest {
         assertNotNull(ProposalStore.get(p.id, p.createdAt + 1000))
         assertNull(ProposalStore.get(p.id, p.createdAt + 31 * 60 * 1000))
     }
+
+    @Test fun failedRollbackIsReportedHonestly() {
+        val s = object : TextStore {
+            val files = mutableMapOf(id to "orig")
+            override fun displayName(documentId: String) = "a.txt"
+            override fun read(documentId: String) = files[documentId]!!
+            override fun write(documentId: String, content: String) { if (content == "orig") throw java.io.IOException("disk gone") else files[documentId] = "garbled" }
+        }
+        val g = ChangeGate(s, WorkspaceCheckpointStore(tmp.newFolder()))
+        val e = assertThrows(java.io.IOException::class.java) { g.apply(g.propose(id, "new")) }
+        assertTrue(e.message!!.contains("تعذّرت إعادة"))
+    }
+
+    @Test fun truncatedPreviewSaysHowManyChangesAreHidden() {
+        val old = (1..2000).joinToString("\n") { "line $it" }
+        val new = (1..2000).joinToString("\n") { "LINE $it" }
+        val txt = DiffEngine.render(DiffEngine.diff(old, new))
+        assertTrue(txt.contains("المعاينة مقتطعة"))
+        assertTrue(txt.contains("4000"))
+    }
+
+    @Test fun invalidUtf8IsNeverRewritten() {
+        assertThrows(java.io.IOException::class.java) { WorkspaceRepository.decodeStrictUtf8(byteArrayOf(0x68, 0xE9.toByte(), 0x6C)) }
+        assertEquals("héllo", WorkspaceRepository.decodeStrictUtf8("héllo".toByteArray()))
+    }
+
+    @Test fun appliedChangeReportsBothHashes() {
+        val s = FakeStore(mutableMapOf(id to "a"))
+        val g = gate(s)
+        val r = g.apply(g.propose(id, "b"))
+        assertNotEquals(r.oldVersion.sha256, r.newVersion.sha256)
+        assertEquals(ContentVersion.of("b"), r.newVersion)
+    }
 }
