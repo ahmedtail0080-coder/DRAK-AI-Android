@@ -50,24 +50,30 @@ class DahroogaUiTest {
         tab("DRAK"); rule.waitUntil(10_000) { faceShown() }
     }
 
+    private fun vm(): com.drak.ai.ui.MeetingViewModel {
+        var v: com.drak.ai.ui.MeetingViewModel? = null
+        scenario!!.onActivity { v = androidx.lifecycle.ViewModelProvider(it)[com.drak.ai.ui.MeetingViewModel::class.java] }
+        return v!!
+    }
+    private fun waitLine(vm: com.drak.ai.ui.MeetingViewModel, part: String) = rule.waitUntil(10_000) { vm.agent.lines.value.any { !it.fromUser && it.text.contains(part) } }
+
+    /** Goes through the view model (the same entry the chat screen's send button calls) so the test does not depend on tab scrolling. */
     @Test fun stopCommandWorksWithoutAnyProvider_andDisablesThePersona() {
         launch()
-        rule.onNode(hasSetTextAction()).performTextInput("وقف دحروجة")
-        rule.onNodeWithText("إرسال").performClick()
-        val end = System.currentTimeMillis() + 12_000
-        while (System.currentTimeMillis() < end && (app.container.persona.value || rule.onAllNodesWithText("دحروجة والصوت", substring = true).fetchSemanticsNodes().isEmpty())) Thread.sleep(200)
-        val shown = rule.onAllNodesWithText("دحروجة والصوت", substring = true).fetchSemanticsNodes().isNotEmpty()
-        if (app.container.persona.value || !shown) fail("DIAG personaStillOn=${app.container.persona.value} replyShown=$shown texts=" + dump())
-        assertFalse(faceShown())
+        val v = vm()
+        scenario!!.onActivity { v.ask("auto", "وقف دحروجة") }
+        rule.waitUntil(10_000) { !app.container.persona.value }
+        waitLine(v, "دحروجة والصوت")
+        rule.waitUntil(10_000) { !faceShown() }
     }
 
     @Test fun forgetCommandDeletesNothing() {
         val id = app.container.db.addMemory("test", "ذاكرة اختبار")
         try {
             launch()
-            rule.onNode(hasSetTextAction()).performTextInput("امسح الذاكرة")
-            rule.onNodeWithText("إرسال").performClick()
-            rule.waitUntil(10_000) { rule.onAllNodesWithText("تأكيد", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            val v = vm()
+            scenario!!.onActivity { v.ask("auto", "امسح الذاكرة") }
+            waitLine(v, "تأكيد")
             assertNotNull(app.container.db.getMemory(id))
         } finally { app.container.db.deleteMemory(id) }
     }
