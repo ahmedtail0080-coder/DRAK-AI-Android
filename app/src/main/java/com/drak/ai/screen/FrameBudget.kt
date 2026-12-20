@@ -22,6 +22,9 @@ object FrameBudget {
         return FramePlan(pw, ph, maxImages = 3)
     }
 
+    /** After a rotation/fold the capture surface must be recreated only if its size really changed. */
+    fun needsResize(current: FramePlan, next: FramePlan): Boolean = current.width != next.width || current.height != next.height
+
     /** At least 2 and even, because some encoders/readers reject odd or zero sizes. */
     private fun even(v: Int): Int = maxOf(2, v - (v % 2))
 }

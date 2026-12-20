@@ -24,12 +24,18 @@ import kotlinx.coroutines.delay
 @Composable
 fun ScreenShareBanner(vm: MeetingViewModel) {
     val st by vm.screenShare.status.collectAsState()
-    if (!st.mustShowIndicator) return
     val ctx = LocalContext.current
+    ScreenShareBannerContent(st.state, onStop = { ScreenShareService.stop(ctx) })
+}
+
+/** Stateless strip (unit/UI-testable): visible for every state except IDLE. */
+@Composable
+fun ScreenShareBannerContent(state: ShareState, onStop: () -> Unit) {
+    if (state == ShareState.IDLE) return
     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                when (st.state) {
+                when (state) {
                     ShareState.ACTIVE -> "● مشاركة الشاشة نشطة"
                     ShareState.STOPPING -> "جارٍ إيقاف مشاركة الشاشة…"
                     ShareState.STARTING -> "مشاركة الشاشة تبدأ…"
@@ -37,7 +43,7 @@ fun ScreenShareBanner(vm: MeetingViewModel) {
                 },
                 fontSize = 13.sp, modifier = Modifier.weight(1f),
             )
-            if (st.state == ShareState.ACTIVE || st.state == ShareState.STARTING) TextButton(onClick = { ScreenShareService.stop(ctx) }) { Text("إيقاف") }
+            if (state == ShareState.ACTIVE || state == ShareState.STARTING) TextButton(onClick = onStop) { Text("إيقاف") }
         }
     }
 }

@@ -50,6 +50,7 @@ class ScreenShareService : Service(), FrameSource {
     private var reader: ImageReader? = null
     private var held: Image? = null
     private var ended = true
+    private var currentPlan: FramePlan? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -63,6 +64,35 @@ class ScreenShareService : Service(), FrameSource {
             else -> stopSelf(startId)
         }
         return START_NOT_STICKY
+    }
+
+    /** Rotation / fold: recreate the reader and resize the virtual display, otherwise the capture would be stretched or cropped. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        handler.post { resizeForNewOrientation() }
+    }
+
+    private fun resizeForNewOrientation() {
+        val d = display ?: return
+        val cur = currentPlan ?: return
+        if (synchronized(lock) { ended }) return
+        try {
+            val size = realScreenSize()
+            val plan = FrameBudget.plan(size.first, size.second, applicationContext.container.liteMode())
+            if (!FrameBudget.needsResize(cur, plan)) return
+            val r = ImageReader.newInstance(plan.width, plan.height, PixelFormat.RGBA_8888, plan.maxImages)
+            r.setOnImageAvailableListener({ rd -> onImage(rd) }, handler)
+            d.resize(plan.width, plan.height, resources.displayMetrics.densityDpi)
+            d.surface = r.surface
+            val old = reader
+            reader = r
+            synchronized(lock) { runCatching { held?.close() }; held = null } // a frame of the old orientation must not be served
+            runCatching { old?.setOnImageAvailableListener(null, null) }
+            runCatching { old?.close() }
+            currentPlan = plan
+        } catch (e: Exception) {
+            end(StopReason.SERVICE_ENDED, "rotation: ${e.javaClass.simpleName}")
+        }
     }
 
     override fun onDestroy() {
@@ -97,6 +127,7 @@ class ScreenShareService : Service(), FrameSource {
             p.registerCallback(cb, handler)
             val size = realScreenSize()
             val plan = FrameBudget.plan(size.first, size.second, applicationContext.container.liteMode())
+            currentPlan = plan
             val r = ImageReader.newInstance(plan.width, plan.height, PixelFormat.RGBA_8888, plan.maxImages)
             reader = r
             r.setOnImageAvailableListener({ rd -> onImage(rd) }, handler)
@@ -159,7 +190,11 @@ class ScreenShareService : Service(), FrameSource {
     /** The single exit path. Idempotent. */
     private fun end(reason: StopReason, detail: String? = null) {
         val first = synchronized(lock) { if (ended) false else { ended = true; true } }
-        if (!first) { stopSelf(); return }
+        if (!first) {
+            // No live session in this service (already ended, or never started): still settle the controller so the banner can never stay stuck on "stopping".
+            applicationContext.container.screenShare.onStopped(reason, detail)
+            stopSelf(); return
+        }
         handler.removeCallbacksAndMessages(null)
         runCatching { display?.release() }; display = null
         runCatching { reader?.setOnImageAvailableListener(null, null) }
