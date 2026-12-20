@@ -48,9 +48,10 @@ class DahroogaUiTest {
         launch()
         rule.onNode(hasSetTextAction()).performTextInput("وقف دحروجة")
         rule.onNodeWithText("إرسال").performClick()
-        try { rule.waitUntil(10_000) { !app.container.persona.value } } catch (e: Exception) { fail("DIAG persona flag was not cleared by the stop command") }
-        try { rule.waitUntil(10_000) { rule.onAllNodesWithText("دحروجة والصوت", substring = true).fetchSemanticsNodes().isNotEmpty() } }
-        catch (e: Exception) { fail("DIAG stop reply not shown; texts=" + rule.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().joinToString("|") { it.config.toString().take(80) }.take(600)) }
+        val end = System.currentTimeMillis() + 12_000
+        while (System.currentTimeMillis() < end && (app.container.persona.value || rule.onAllNodesWithText("دحروجة والصوت", substring = true).fetchSemanticsNodes().isEmpty())) Thread.sleep(200)
+        val shown = rule.onAllNodesWithText("دحروجة والصوت", substring = true).fetchSemanticsNodes().isNotEmpty()
+        if (app.container.persona.value || !shown) fail("DIAG personaStillOn=${app.container.persona.value} replyShown=$shown tree=" + rule.onRoot().printToString().replace("\n", " ").take(900))
         assertFalse(faceShown())
     }
 
