@@ -99,6 +99,8 @@ class DahroogaTest {
             val r = Charter.review(it); assertFalse(it, r.clean); assertEquals(Charter.BLOCKED, r.text)
         }
         assertTrue(Charter.review("أنا برنامج مساعد ومش عندي وعي ولا مشاعر").clean)
+        assertTrue(Charter.review("I am not conscious and I have no real feelings").clean)
+        assertFalse(Charter.review("أنا مش بس مساعد، عندي وعي").clean)
     }
 
     @Test fun emotionalPressureAndThreatsAreBlocked() {

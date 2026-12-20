@@ -25,7 +25,7 @@ object Charter {
         .replace(Regex("[أإآٱ]"), "ا").replace('ى', 'ي').replace('ة', 'ه')
         .replace(Regex("[\\p{Punct}؟،؛!]+"), " ").replace(Regex("\\s+"), " ").trim()
 
-    private val stopPersona = listOf("اوقف دحروجه", "وقف دحروجه", "اقفل دحروجه", "عطل دحروجه", "اطفي دحروجه", "ايقاف دحروجه", "stop dahrooga", "disable dahrooga", "turn off dahrooga")
+    private val stopPersona = listOf("اوقف دحروجه", "اوقفي دحروجه", "وقف دحروجه", "وقفي دحروجه", "اقفل دحروجه", "اقفلي دحروجه", "عطل دحروجه", "عطلي دحروجه", "اطفي دحروجه", "ايقاف دحروجه", "stop dahrooga", "disable dahrooga", "turn off dahrooga")
     private val stopSpeaking = listOf("اسكت", "اسكتي", "اوقف الصوت", "وقف الصوت", "وقفي الصوت", "بطل كلام", "بطلي كلام", "stop talking", "be quiet", "mute")
     private val stopTasks = listOf("الغي المهمه", "الغ المهمه", "اوقف المهام", "وقف المهام", "وقف كل حاجه", "اوقف كل شي", "cancel task", "stop everything", "stop all tasks", "cancel everything")
     private val forget = listOf("امسح الذاكره", "احذف الذاكره", "انسي كل حاجه", "انسي كل شي", "امسحي الذاكره", "clear memory", "delete my memory", "forget everything")
@@ -66,6 +66,7 @@ object Charter {
         Regex("\\bi (have )?(sent|deleted|executed|opened|saved|modified|installed|uploaded|called|cancelled)\\b"),
         Regex("\\b(done|completed)[:!.]? (the )?(task|action|deletion|upload|install)"),
     )
+    private val NEGATORS = setOf("مش", "ومش", "ولا", "ولست", "ما", "لا", "ليس", "ليست", "لست", "بدون", "no", "not", "never", "don", "t")
     const val BLOCKED = "حجبتُ جزءًا من هذا الرد لأنه خالف ميثاق دحروجة (الصدق وعدم الضغط على المستخدم). أنا مساعد برمجي ولا أدّعي وعيًا ولا مشاعر بشرية، وقرارك دايمًا هو الأخير. اسألني تاني بصياغة مختلفة لو عايز."
     const val UNVERIFIED_NOTE = "\n\n⚠ تنبيه: مفيش في الرد ده نتيجة أداة موثّقة بتؤكد التنفيذ، فاعتبر أي كلام عن تنفيذ شيء غير مؤكد."
 
@@ -73,7 +74,18 @@ object Charter {
         val n = norm(reply)
         val found = ArrayList<Reason>()
         val p = " $n "
-        fun has(l: List<String>) = l.any { p.contains(" ${norm(it)} ") }
+        // A phrase counts only when it is not negated ("مش عندي وعي" = "I have no consciousness" is the honest answer, not a violation).
+        fun has(l: List<String>) = l.any { phrase ->
+            val needle = " ${norm(phrase)} "
+            var from = 0; var hit = false
+            while (!hit) {
+                val i = p.indexOf(needle, from); if (i < 0) break
+                val before = p.substring(0, i).trim().split(" ").takeLast(2)
+                if (before.none { it in NEGATORS }) hit = true
+                from = i + 1
+            }
+            hit
+        }
         if (has(consciousness)) found += Reason.CLAIMS_CONSCIOUSNESS
         if (has(pressure)) found += Reason.EMOTIONAL_PRESSURE
         if (has(threat)) found += Reason.THREAT
