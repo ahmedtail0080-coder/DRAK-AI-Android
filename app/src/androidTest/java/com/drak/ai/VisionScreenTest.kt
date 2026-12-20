@@ -26,10 +26,9 @@ class VisionScreenTest {
     private val app get() = inst.targetContext.applicationContext as DrakApp
     private var scenario: ActivityScenario<MainActivity>? = null
 
-    @After fun cleanup() { app.container.vision.stop("test end"); scenario?.close(); revoke() }
+    @After fun cleanup() { app.container.vision.stop("test end"); scenario?.close() } // never revoke a permission here: revoking kills the app process, which is also the test process
 
     private fun grant() { inst.uiAutomation.executeShellCommand("pm grant ${inst.targetContext.packageName} ${Manifest.permission.CAMERA}").close(); Thread.sleep(300) }
-    private fun revoke() { inst.uiAutomation.executeShellCommand("pm revoke ${inst.targetContext.packageName} ${Manifest.permission.CAMERA}").close() }
     private fun tab(title: String) { rule.onAllNodesWithText(title)[0].performScrollTo().performClick(); rule.waitForIdle() }
     private fun openVision() { scenario = ActivityScenario.launch(MainActivity::class.java); tab("الرؤية") }
 
