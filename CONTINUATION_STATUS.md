@@ -49,3 +49,10 @@ NOT started yet (in order): MediaProjection extra tests (rotation/tab switching)
 - APK `DRAKAI-debug-05c7701.apk` 12,422,259 bytes, SHA-256 `963f0daf7345e633cd13a38ecc18db4cd0e3b84448bdc82a36470ac54e343a57`.
 - NOT proven: image quality and real front/back cameras on an OPPO A3s, camera-in-use conflicts, real permission-dialog flow, low-memory behaviour, battery/heat, real provider vision replies (no API keys used). Emulator cameras are virtual.
 - Not started (by order, after delivery of this phase): Dahrooga character, DRAK Studio, Video Studio, Learning & Research.
+
+## Phase C — Dahrooga (code commit 2a58bbc; start point d40e56f)
+Implemented: `orb/Dahrooga.kt` (2D face), `orb/DahroogaMood.kt` (state mapping + director), `ai/Charter.kt` (local commands, reply review, persona prompt, voice style), persona kill switch + humor + voice status in Settings, `CharacterFace` used in chat and launcher home, charter applied to every agent reply, TTS probing Egyptian Arabic and per-reply delivery. Docs: `docs/DAHROOGA_CHARACTER_SPEC.md`, `docs/DAHROOGA_VERIFICATION.md`, MASTER_BUILD_ORDER amendment (branch + 2D character decision).
+CI: build 50689610820 — unit 282/282, lint 0 errors / 25 warnings / 17 info, OSV 105 artifacts 0 vulns. Emulators 50689610821 — API 27 103/103; API 29 102 pass + 1 skipped; API 34 102 pass + 1 skipped (camera test, emulator camera cannot open). APK `DRAKAI-debug-2a58bbc.apk` 12,455,027 bytes, SHA-256 `7ed7da4ca18aea6b4e44e9af6c2a085331a0dea59bb59f38a2a0a8a9117a7d62`.
+Debugging notes: three CI cycles went to (1) a missing `Charter.` qualifier, (2) charter false positive on "مش عندي وعي" and a missing feminine stop form (found by my own tests), (3) a flaky emulator UI test (tab scrolling) replaced by view-model-driven tests.
+Not tested on a real phone: everything visual/audio, performance, battery. No DRAK Studio / Video Studio / Learning work started.
+

@@ -62,3 +62,10 @@ Identity stays **DRAK AI** (no Dahrooga/Saadoun: the newer order forbids them; t
 | Screen sharing (MediaProjection) | Implemented; device test pending (see row 15) |
 | PDF Arabic / CID fonts, audio-file transcription | PLANNED |
 | Real providers, voice, camera, OPPO A3s, signing | BLOCKED (keys / device / owner keystore) |
+| Dahrooga face + expressions (2D) | PASS (JVM mapping + emulator wiring on 27/29/34); look/performance on OPPO A3s NOT TESTED |
+| Charter: local stop/forget, reply review, unverified-claim warning | PASS (deterministic JVM tests) |
+| Persona kill switch, humor setting, honest voice status | PASS (emulator); real Egyptian TTS NOT TESTED |
+| Persona cannot start camera/screen share, grants no permission | PASS (structural + emulator) |
+| Voice: mic denial/grant, no Arabic TTS fallback | existing dictation/speaker tests; Egyptian voice on device NOT TESTED; external voice provider NOT STARTED |
+| Camera vision (phase B) | Implemented; API 29/34 each SKIPPED 1 camera test; real cameras NOT TESTED |
+

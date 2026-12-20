@@ -1,3 +1,6 @@
+> **AMENDMENT 2026-12-20 (newer owner decision, supersedes the scope statements below; the old text is kept as history).**
+> The work branch is now `drak-ai-continue` (the earlier name `drak-ai-meeting-room` is historical). The "3D avatar cancelled" decision still stands for **3D**: no 3D engine, no VRM/GLB, no rigging. The owner has since approved a **2D** character, **Dahrooga (دحروجة)**, as a new phase (Phase C): a Compose-canvas pearl sphere with state-driven expressions, an Egyptian-Arabic conversational persona and a deterministic honesty charter. See `docs/DAHROOGA_CHARACTER_SPEC.md`. This does not authorise DRAK Studio, Video Studio, Learning & Research, or any second character.
+
 # DRAK AI — MASTER BUILD ORDER 2.1 FINAL
 ## Complete Personal AI Operating Environment for Android
 
