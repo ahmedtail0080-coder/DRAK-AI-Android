@@ -168,7 +168,7 @@ private fun HomeRoot(c: AppContainer) {
                     Text(SimpleDateFormat("EEEE d MMMM", Locale("ar")).format(now), fontSize = 13.sp)
                     Text("🔋 $battery  •  " + if (online) "متصل" else "غير متصل (وضع محلي)", fontSize = 12.sp)
                 }
-                CoreFace(state, level, c.core.levelReal.collectAsState().value, animated = !lite, size = 120.dp)
+                com.drak.ai.ui.CharacterFace(c, state, level, c.core.levelReal.collectAsState().value, animated = !lite, size = 130.dp)
             }
             Text(state.label, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color(0xFF82B1FF))
 

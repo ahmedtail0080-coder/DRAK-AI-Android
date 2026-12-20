@@ -65,6 +65,12 @@ class AppContainer(val app: Application) {
         com.drak.ai.camera.VisionController(audit = { stage, detail -> db.audit("camera", "-", "camera_vision", "", stage, detail) })
     }
 
+    /** Temporary expression hints for Dahrooga (welcome, laugh, confusion, curiosity). Idle = no work. */
+    val director by lazy { com.drak.ai.orb.DahroogaDirector(appScope) }
+    /** The persona kill switch (Settings › دحروجة, or the spoken/typed stop command). Off = the plain DRAK Core face and no persona prompt. */
+    val persona by lazy { kotlinx.coroutines.flow.MutableStateFlow(runCatching { db.getSetting("persona.dahrooga") }.getOrNull() != "0") }
+    fun setPersona(on: Boolean) { db.setSetting("persona.dahrooga", if (on) "1" else "0"); persona.value = on; if (!on) director.clear() }
+
     val speaker by lazy { ReplySpeaker(app, core) }
     val permissions by lazy { PermissionCenter(app) }
     val toolContext by lazy { ToolContext(app, db, db, db, apps, db) }

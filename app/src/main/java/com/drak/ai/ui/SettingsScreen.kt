@@ -1,5 +1,6 @@
 package com.drak.ai.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -8,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.drak.ai.core.AppContainer
 import com.drak.ai.tools.SettingsShortcuts
 
@@ -29,6 +31,7 @@ fun SettingsScreen(c: AppContainer, onLiteChanged: (Boolean) -> Unit, onDone: ()
             Text("الوضع الخفيف (بدون حركة مستمرة، أنسب لـ 2GB RAM)", Modifier.weight(1f))
             Switch(lite, { lite = it; c.setLiteMode(it); onLiteChanged(it) })
         }
+        PersonaSettings(c)
         Button(onClick = {
             keys.openAiKey = openai; keys.anthropicKey = anth; keys.geminiKey = gem
             c.db.log("INFO", "settings", "settings saved")
@@ -39,4 +42,33 @@ fun SettingsScreen(c: AppContainer, onLiteChanged: (Boolean) -> Unit, onDone: ()
         Text("DRAK يمكن أن يكون واجهة الهاتف الرئيسية، ويمكنك الرجوع لواجهة الهاتف الأصلية في أي وقت.", style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { SettingsShortcuts.open(c.app, "home") }) { Text("تغيير الواجهة الافتراضية") }
     }
+}
+
+
+/** Dahrooga controls: kill switch, humor level, honest voice status, explicit "remember my style" (a visible, deletable memory item). */
+@Composable
+fun PersonaSettings(c: com.drak.ai.core.AppContainer) {
+    val on by c.persona.collectAsState()
+    var humor by remember { mutableStateOf(com.drak.ai.ai.DahroogaPersona.Humor.of(c.db.getSetting("persona.humor"))) }
+    var saved by remember { mutableStateOf<String?>(null) }
+    val voice by c.speaker.voiceNote.collectAsState()
+    HorizontalDivider()
+    Text("دحروجة", style = MaterialTheme.typography.titleMedium)
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text("تفعيل شخصية دحروجة (إيقافها يرجّع واجهة DRAK Core العادية ويشيل أسلوب الشخصية)", Modifier.weight(1f))
+        Switch(on, { c.setPersona(it) })
+    }
+    Text("درجة المزاح", fontSize = 13.sp)
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        com.drak.ai.ai.DahroogaPersona.Humor.values().forEach { h ->
+            FilterChip(humor == h, { humor = h; c.db.setSetting("persona.humor", h.key) }, label = { Text(h.label) }, modifier = Modifier.padding(end = 6.dp))
+        }
+    }
+    Text("الصوت: $voice", fontSize = 12.sp)
+    Text("دحروجة برنامج: لا تدّعي وعيًا ولا مشاعر، ولا تنفّذ شيئًا إلا عبر الأدوات والموافقات، وتقدر توقفها بكتابة «وقف دحروجة» أو من هنا.", fontSize = 11.sp)
+    OutlinedButton(onClick = {
+        c.db.addMemory("style", "أسلوب التعامل المفضّل: درجة المزاح ${humor.label}.")
+        saved = "اتحفظ في «الذاكرة» وتقدر تعدّله أو تمسحه من هناك."
+    }) { Text("احفظ تفضيلي في الذاكرة") }
+    saved?.let { Text(it, fontSize = 12.sp) }
 }

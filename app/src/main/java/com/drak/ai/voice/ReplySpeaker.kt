@@ -9,6 +9,7 @@ import com.drak.ai.orb.CoreState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.drak.ai.ai.VoiceStyle
 import java.util.Locale
 
 sealed interface SpeakerStatus {
@@ -31,6 +32,9 @@ class ReplySpeaker(context: Context, private val core: CoreController) {
 
     @Volatile var rate: Float = 1.0f
     @Volatile var volume: Float = 1.0f
+    /** What the device can really do, shown to the user as is (never assumed): Egyptian / generic Arabic / no Arabic / no engine. */
+    private val _voiceNote = MutableStateFlow("جارٍ فحص محرك الصوت…")
+    val voiceNote: StateFlow<String> = _voiceNote.asStateFlow()
     private var tts: TextToSpeech? = null
     private var counter = 0
 
@@ -38,8 +42,15 @@ class ReplySpeaker(context: Context, private val core: CoreController) {
         tts = try {
             TextToSpeech(context.applicationContext) { code ->
                 val t = tts
-                if (code != TextToSpeech.SUCCESS || t == null) { _status.value = SpeakerStatus.Unavailable("لا يوجد محرك نطق على هذا الجهاز"); return@TextToSpeech }
-                val ar = t.setLanguage(Locale("ar"))
+                if (code != TextToSpeech.SUCCESS || t == null) { _status.value = SpeakerStatus.Unavailable("لا يوجد محرك نطق على هذا الجهاز"); _voiceNote.value = "لا يوجد محرك نطق؛ الردود تظهر نصًا"; return@TextToSpeech }
+                val eg = t.setLanguage(Locale("ar", "EG"))
+                val egOk = eg != TextToSpeech.LANG_MISSING_DATA && eg != TextToSpeech.LANG_NOT_SUPPORTED
+                val ar = if (egOk) eg else t.setLanguage(Locale("ar"))
+                _voiceNote.value = when {
+                    egOk -> "صوت عربي مصري مثبّت على هذا الجهاز (الجودة تعتمد على المحرك)"
+                    ar != TextToSpeech.LANG_MISSING_DATA && ar != TextToSpeech.LANG_NOT_SUPPORTED -> "صوت عربي عام (غير مصري) — اللهجة المصرية غير متاحة في محرك هذا الجهاز"
+                    else -> "لا يوجد صوت عربي مثبّت؛ الردود تظهر نصًا" 
+                }
                 _status.value = if (ar == TextToSpeech.LANG_MISSING_DATA || ar == TextToSpeech.LANG_NOT_SUPPORTED) {
                     val en = t.setLanguage(Locale.getDefault())
                     if (en == TextToSpeech.LANG_MISSING_DATA || en == TextToSpeech.LANG_NOT_SUPPORTED)
@@ -56,16 +67,18 @@ class ReplySpeaker(context: Context, private val core: CoreController) {
                     override fun onStop(utteranceId: String?, interrupted: Boolean) { finish() }
                 })
             }
-        } catch (e: Exception) { _status.value = SpeakerStatus.Unavailable("تعذّر تشغيل محرك النطق"); null }
+        } catch (e: Exception) { _status.value = SpeakerStatus.Unavailable("تعذّر تشغيل محرك النطق"); _voiceNote.value = "تعذّر تشغيل محرك النطق؛ الردود تظهر نصًا"; null }
     }
 
     private fun finish() { _speaking.value = false; core.resetSpeech(); core.end("tts") }
 
     /** @return true if the utterance was queued. */
-    fun speak(text: String): Boolean {
+    fun speak(text: String, serious: Boolean = false): Boolean {
         val t = tts ?: return false
         if (_status.value !is SpeakerStatus.Ready || text.isBlank()) return false
-        t.setSpeechRate(rate.coerceIn(0.5f, 2f))
+        val style = VoiceStyle.classify(text, serious) // delivery follows the situation: greeting / explaining / joke / serious / alert
+        t.setSpeechRate((rate * style.rate).coerceIn(0.5f, 2f))
+        t.setPitch(style.pitch.coerceIn(0.5f, 2f))
         val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceIn(0f, 1f)) }
         return t.speak(text.take(3000), TextToSpeech.QUEUE_FLUSH, params, "drak-${counter++}") == TextToSpeech.SUCCESS
     }

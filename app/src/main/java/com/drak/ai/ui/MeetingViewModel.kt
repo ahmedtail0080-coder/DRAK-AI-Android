@@ -10,6 +10,8 @@ import com.drak.ai.core.DrakApp
 import com.drak.ai.data.BackupManager
 import com.drak.ai.data.BackupException
 import com.drak.ai.meeting.MeetingManager
+import com.drak.ai.ai.Charter
+import com.drak.ai.ai.VoiceStyle
 import com.drak.ai.model.Ids
 import com.drak.ai.model.Participant
 import com.drak.ai.voice.OpenAiVoiceChannel
@@ -21,6 +23,7 @@ import kotlinx.coroutines.withContext
 
 class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     private val c = (app as DrakApp).container
+    val container get() = c
     val keys = c.keys
     val db = c.db
     val accountant = c.accountant
@@ -107,11 +110,26 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
 
     private var agentJob: Job? = null
     fun ask(choice: String, text: String) {
-        if (text.isBlank() || agent.busy.value) return
+        if (text.isBlank()) return
+        // Charter: stop/silence/cancel/forget are handled here, on the device, before any model can see (or refuse) them.
+        Charter.localCommand(text)?.let { cmd ->
+            speaker.stop()
+            when (cmd) {
+                Charter.LocalCommand.STOP_PERSONA -> { c.setPersona(false); c.db.setSetting("voice.speak", "0"); agentJob?.cancel() }
+                Charter.LocalCommand.STOP_TASKS -> agentJob?.cancel()
+                else -> {}
+            }
+            c.db.audit("persona", "-", "charter_local_command", "user", cmd.name, "")
+            agent.localExchange(text.trim(), Charter.answerFor(cmd)); bump()
+            return
+        }
+        if (agent.busy.value) return
         speaker.stop()
         agentJob = viewModelScope.launch {
             val r = agent.ask(choice, text.trim())
             if (r.ok && db.getSetting("voice.speak") == "1") speaker.speak(r.text)
+            if (r.ok && VoiceStyle.isJoke(r.text)) c.director.laugh()
+            if (r.text.isBlank()) c.director.confused()
             bump()
         }
     }

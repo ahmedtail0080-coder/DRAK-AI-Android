@@ -103,10 +103,12 @@ class DrakAgent(
                 db.addTaskEvent(tid, "provider", pid)
                 try {
                     val history = _lines.value.takeLast(16).map { ChatTurn(if (it.fromUser) "user" else "assistant", it.text) }
+                    var verified = 0 // evidence for the charter: only VERIFIED tool results back an "I did it" claim
                     val session = ToolSession(registry.enabledSpecs()) { name, args ->
                         core.begin("agent", CoreState.EXECUTING)
                         try {
                             val r = registry.run(name, args, toolContext, tid.toString()) { s, a -> approve(tid, s, a) }
+                            if (r.status == com.drak.ai.tools.ToolStatus.VERIFIED) verified++
                             db.addTaskEvent(tid, "tool", "$name → ${r.status}")
                             r.toModelString()
                         } finally { core.begin("agent", CoreState.THINKING) }
@@ -118,9 +120,11 @@ class DrakAgent(
                         onWarning = { w -> db.addTaskEvent(tid, "budget_warning", w) },
                     )
                     val out = withContext(usageCtx) { providers.live(pid).reply(system(), normalize(history), session) }
-                    db.setAgentTaskStatus(tid, TaskStatus.COMPLETED, result = out)
+                    val review = Charter.review(out, Charter.Evidence(verified))
+                    if (!review.clean) db.audit("agent", tid.toString(), "charter", "", "CHARTER_" + review.reasons.joinToString("+") { it.name }, "provider=$pid")
+                    db.setAgentTaskStatus(tid, TaskStatus.COMPLETED, result = review.text)
                     core.end("agent"); core.success("agent-ok")
-                    return reply(out, true)
+                    return reply(review.text, true)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -214,7 +218,13 @@ class DrakAgent(
         return sb.toString()
     }
 
-    private fun system() = SYSTEM + memoryBlock() + "\nCurrent execution mode: ${registry.executionMode.name}. " +
+    private fun personaOn() = db.getSetting("persona.dahrooga") != "0"
+    private fun personaBlock() = if (personaOn()) DahroogaPersona.block(DahroogaPersona.Humor.of(db.getSetting("persona.humor"))) else ""
+
+    /** A turn answered on the device (stop/forget commands): no model, no tool, shown and stored like any exchange. */
+    fun localExchange(user: String, answer: String) { add(true, user); add(false, answer) }
+
+    private fun system() = SYSTEM + personaBlock() + memoryBlock() + "\nCurrent execution mode: ${registry.executionMode.name}. " +
         "In PROPOSE mode tools return STATUS: PROPOSED and nothing is executed: present the proposed steps to the user. " +
         "In READ_ONLY mode only read tools work; explain that changes are not allowed."
 

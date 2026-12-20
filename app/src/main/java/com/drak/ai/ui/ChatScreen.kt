@@ -46,10 +46,10 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
 
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CoreFace(state, level, vm.core.levelReal.collectAsState().value, animated = !lite, size = 84.dp)
+            CharacterFace(vm.container, state, level, vm.core.levelReal.collectAsState().value, animated = !lite, size = 96.dp)
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("DRAK", style = MaterialTheme.typography.titleLarge)
+                Text(if (vm.container.persona.collectAsState().value) "دحروجة · DRAK" else "DRAK", style = MaterialTheme.typography.titleLarge)
                 Text(state.label, fontSize = 13.sp, color = Color(0xFF82B1FF))
             }
         }

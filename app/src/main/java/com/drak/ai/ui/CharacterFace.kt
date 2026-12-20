@@ -1,0 +1,23 @@
+package com.drak.ai.ui
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import com.drak.ai.core.AppContainer
+import com.drak.ai.orb.*
+
+/**
+ * The face of the app: Dahrooga while the persona switch is on, the plain holographic DRAK Core face when it is off.
+ * Expressions come from the real [CoreState] plus short hints; curiosity follows a real camera/screen-share condition.
+ */
+@Composable
+fun CharacterFace(c: AppContainer, state: CoreState, level: Float, levelReal: Boolean, animated: Boolean, size: Dp, modifier: Modifier = Modifier) {
+    val persona by c.persona.collectAsState()
+    if (!persona) { CoreFace(state, level, levelReal, animated, size, modifier); return }
+    val hints by c.director.hints.collectAsState()
+    val cam by c.vision.status.collectAsState()
+    val share by c.screenShare.status.collectAsState()
+    LaunchedEffect(Unit) { c.director.welcomeOnce() }
+    LaunchedEffect(cam.cameraOn, share.active) { c.director.curious(cam.cameraOn || share.active) }
+    DahroogaFace(moodFor(state, hints), level, levelReal, animated, size, modifier)
+}
