@@ -30,6 +30,11 @@ fun FilesScreen(vm: MeetingViewModel) {
         val f = photoFile; photoFile = null
         if (ok && f != null) vm.loadImage(androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".photos", f), deleteAfter = f) else f?.delete()
     }
+    fun launchPhoto() {
+        val f = java.io.File(java.io.File(ctx.cacheDir, "photos").also { it.mkdirs() }, "p_${System.nanoTime()}.jpg"); photoFile = f
+        camera.launch(androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".photos", f))
+    }
+    val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) launchPhoto() }
     val files = remember(tick, local) { db.files.list() }
     val providers = remember(tick) { vm.providers.list().filter { it.config.enabled && it.hasKey } }
     var providerIdx by remember { mutableStateOf(0) }
@@ -45,8 +50,9 @@ fun FilesScreen(vm: MeetingViewModel) {
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             Button(onClick = { imgPicker.launch(arrayOf("image/*")) }) { Text("اختيار صورة") }; Spacer(Modifier.width(6.dp))
             Button(onClick = {
-                val f = java.io.File(java.io.File(ctx.cacheDir, "photos").also { it.mkdirs() }, "p_${System.nanoTime()}.jpg"); photoFile = f
-                camera.launch(androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".photos", f))
+                // Declaring CAMERA makes the system camera intent require it too, so ask first (user-initiated).
+                if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) launchPhoto()
+                else camPerm.launch(android.Manifest.permission.CAMERA)
             }) { Text("التقاط صورة") }
         }
         val visionProviders = providers.filter { it.caps.images }

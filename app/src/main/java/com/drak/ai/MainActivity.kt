@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Root(c: com.drak.ai.core.AppContainer) {
-        val titles = listOf("الغرفة", "DRAK", "النماذج", "المهام", "الأدوات", "الذاكرة", "الأمان", "الإعدادات", "المشاريع", "GitHub", "الاستهلاك", "الاجتماعات", "المحادثات", "المشروعات", "الخطط", "الملفات", "التشخيص", "MCP")
+        val titles = listOf("الغرفة", "DRAK", "النماذج", "المهام", "الأدوات", "الذاكرة", "الأمان", "الإعدادات", "المشاريع", "GitHub", "الاستهلاك", "الاجتماعات", "المحادثات", "المشروعات", "الخطط", "الملفات", "التشخيص", "MCP", "الرؤية")
         var tab by remember { mutableIntStateOf(if (c.providers.list().any { it.config.enabled && it.hasKey }) TAB_CHAT else TAB_SETTINGS) }
         var lite by remember { mutableStateOf(c.liteMode()) }
         var dictated by remember { mutableStateOf<String?>(null) }
@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
                 TAB_FILES -> FilesScreen(vm)
                 TAB_DIAG -> DiagnosticsScreen(vm)
                 TAB_MCP -> McpScreen(vm)
+                TAB_VISION -> com.drak.ai.ui.VisionScreen(vm, lite)
                 TAB_PROJECTS -> ProjectsScreen(vm, onOpenConversation = { tab = TAB_CHAT })
                 TAB_MEETINGS -> com.drak.ai.ui.MeetingsScreen(vm, c)
                 TAB_SECURITY -> SecurityScreen(vm, onRequestMic = { micPerm.launch(Manifest.permission.RECORD_AUDIO) },
@@ -126,7 +127,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val TAB_ROOM = 0; const val TAB_CHAT = 1; const val TAB_MODELS = 2; const val TAB_TASKS = 3
-        const val TAB_TOOLS = 4; const val TAB_MEMORY = 5; const val TAB_SECURITY = 6; const val TAB_SETTINGS = 7; const val TAB_WORKSPACE = 8; const val TAB_GITHUB = 9; const val TAB_USAGE = 10; const val TAB_MEETINGS = 11; const val TAB_CONVS = 12; const val TAB_PROJECTS = 13; const val TAB_PLANS = 14; const val TAB_FILES = 15; const val TAB_DIAG = 16; const val TAB_MCP = 17
+        const val TAB_TOOLS = 4; const val TAB_MEMORY = 5; const val TAB_SECURITY = 6; const val TAB_SETTINGS = 7; const val TAB_WORKSPACE = 8; const val TAB_GITHUB = 9; const val TAB_USAGE = 10; const val TAB_MEETINGS = 11; const val TAB_CONVS = 12; const val TAB_PROJECTS = 13; const val TAB_PLANS = 14; const val TAB_FILES = 15; const val TAB_DIAG = 16; const val TAB_MCP = 17; const val TAB_VISION = 18
         const val EXTRA_TAB = "drak.tab"
         const val EXTRA_COMMAND = "drak.command"
     }

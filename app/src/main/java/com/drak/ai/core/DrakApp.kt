@@ -60,6 +60,11 @@ class AppContainer(val app: Application) {
         com.drak.ai.screen.ScreenShareController(audit = { stage, detail -> db.audit("screen", "-", "screen_share", "", stage, detail) })
     }
 
+    /** One camera session at a time; every stage is audited (never image data). */
+    val vision by lazy {
+        com.drak.ai.camera.VisionController(audit = { stage, detail -> db.audit("camera", "-", "camera_vision", "", stage, detail) })
+    }
+
     val speaker by lazy { ReplySpeaker(app, core) }
     val permissions by lazy { PermissionCenter(app) }
     val toolContext by lazy { ToolContext(app, db, db, db, apps, db) }
