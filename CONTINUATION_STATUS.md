@@ -13,7 +13,7 @@ Unit 198/198; emulator 86/86 on API 27/29/34; Lint 0 errors / 19 warnings / 17 i
 2. Screen sharing (MediaProjection) — implemented in this branch (consent via Android dialog, foreground service + notification, in-app banner with stop, one user-requested still frame attached as pending image; never auto-sent). Real-device/consent flow NOT yet tested; CI results recorded below once run.
 3. Audio-file transcription — not implemented.
 4. PDF Arabic (CID/embedded fonts) — not implemented; PDF extractor is best-effort for simple PDFs.
-5. Workspace: diff/preview before write, restore UI — check `WorkspaceScreen`.
+5. Workspace: diff/preview before write — DONE (see "Stage 0" below).
 6. Real-device (OPPO A3s), real-provider, Context7/MCP live, release signing: BLOCKED (owner keys/device).
 
 ## Owner decisions needed
@@ -25,3 +25,9 @@ Unit 198/198; emulator 86/86 on API 27/29/34; Lint 0 errors / 19 warnings / 17 i
 - Emulator run 50455956851 (success): API 27, 29, 34 all passed (includes `ScreenShareManifestTest`).
 - APK `DRAKAI-debug-fce1045.apk`, 10,456,266 bytes, SHA-256 `44c92937e4c24b20122d18e228726b68773749edb8de57efd9a79dcad0bd4dae`, artifact 17296278222.
 - NOT tested: the real Android consent dialog, virtual display and frame capture (no emulator/phone test drives them); no OPPO A3s test. Lint ForegroundServiceType is suppressed on one call because lint reports a false positive although the manifest declares the type.
+
+## Stage 0 result — Workspace diff preview / safe write (commit 70dbc26 on drak-ai-continue)
+- Every replacement of an existing file (editor save, restore, agent tools) goes through `workspace/ChangeGate`: propose (no write) → explicit approval or cancel → apply re-reads the file and rejects a stale preview (SHA-256 version bound to the document) → backup is created first (even for an empty file; a failed backup blocks the write) → write → read-back → automatic rollback on mismatch. Restore is also previewed first.
+- Agent: `write_project_file` and `restore_project_checkpoint` only propose (return diff + proposalId); `apply_project_change` needs approval and the approval dialog shows the diff.
+- CI build run 50352659427: unit 213/213 (10 new `ChangeGateTest` cases: original unchanged before approval, stale rejected, no replay, backup for empty file, rollback, restore after write), lint 0 errors, OSV 0 vulns; emulator run 50352659566: API 27/29/34 success.
+- NOT tested: real SAF provider behaviour on a phone (tests use an in-memory store; SAF paths verified only by compilation/lint), UI dialogs by hand.
