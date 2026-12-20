@@ -120,7 +120,7 @@ object DahroogaPersona {
 object VoiceStyle {
     enum class Kind(val rate: Float, val pitch: Float) { GREETING(1.0f, 1.1f), EXPLAIN(0.95f, 1.0f), JOKE(1.08f, 1.15f), SERIOUS(0.9f, 0.92f), ALERT(0.95f, 1.05f) }
     fun classify(text: String, serious: Boolean = false): Kind {
-        val n = norm(text.take(200))
+        val n = Charter.norm(text.take(200))
         return when {
             serious -> Kind.SERIOUS
             text.contains("⚠") || n.contains("تحذير") || n.contains("خطا") || n.contains("فشل") -> Kind.ALERT
