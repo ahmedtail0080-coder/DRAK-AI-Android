@@ -31,3 +31,10 @@ Unit 198/198; emulator 86/86 on API 27/29/34; Lint 0 errors / 19 warnings / 17 i
 - Agent: `write_project_file` and `restore_project_checkpoint` only propose (return diff + proposalId); `apply_project_change` needs approval and the approval dialog shows the diff.
 - CI build run 50352659427: unit 213/213 (10 new `ChangeGateTest` cases: original unchanged before approval, stale rejected, no replay, backup for empty file, rollback, restore after write), lint 0 errors, OSV 0 vulns; emulator run 50352659566: API 27/29/34 success.
 - NOT tested: real SAF provider behaviour on a phone (tests use an in-memory store; SAF paths verified only by compilation/lint), UI dialogs by hand.
+
+## Order of 2026-12-20 (comprehensive) — Stage A: foundation audit (commit a6a7674)
+Findings fixed: (1) ChangeGate read files with lossy UTF-8 decoding, so editing a non-UTF-8 file would silently corrupt it → the replacement path now uses strict decoding and refuses such files; (2) rollback result was not verified → now verified and reported honestly (backup id given when it fails); (3) concurrent applies → serialized in-process; (4) truncated approval preview hid how many changes were not shown → now states shown/total; (5) apply output includes old/new SHA-256 prefixes; (6) screen-share service ignored a second START while active → guarded.
+Known limit (documented, not fixable): SAF has no compare-and-swap, so a write by another app between the version check and the write cannot be excluded; mitigated by backup + read-back.
+Lint ForegroundServiceType suppression reviewed: the 4-argument `ServiceCompat.startForeground` passes the mediaProjection type and the manifest declares it, so the suppression is justified (manifest test on API 27/29/34).
+CI build run 50608206979: unit 232/232, lint 0 errors / 20 warnings / 17 info, OSV 86 artifacts 0 vulns; emulator run 50608206984 success on API 27/29/34.
+NOT started yet (in order): MediaProjection extra tests (rotation/tab switching), dual-camera vision, Dahrooga character states, DRAK Studio, Video Studio, Learning & Research, real-device tests (blocked: no device/keys/keystore).
