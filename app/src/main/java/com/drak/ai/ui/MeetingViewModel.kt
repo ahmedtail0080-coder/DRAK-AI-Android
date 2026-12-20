@@ -201,6 +201,14 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
                 .onFailure { notice.value = it.message ?: "تعذّر أخذ اللقطة" }
         }
     }
+    /** A still the user captured with the camera: downsized and EXIF-free, queued as the pending image (nothing is sent). */
+    fun loadImageBytes(bytes: ByteArray) {
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.Default) { com.drak.ai.files.ImagePrep.prepare(bytes) }
+            r.onSuccess { pendingImage.value = it; imageAnswer.value = null; notice.value = "تم الالتقاط. راجع الصورة قبل أي إرسال." }
+                .onFailure { notice.value = "تعذّر تجهيز الصورة: ${it.message?.take(80)}" }
+        }
+    }
     val vision get() = c.vision
     val liveAnswer = MutableStateFlow<String?>(null)
     /** Written when the user consents to the interactive vision mode (one provider, time-limited). */
