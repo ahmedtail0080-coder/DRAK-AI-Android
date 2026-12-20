@@ -51,7 +51,7 @@ class DahroogaUiTest {
         val end = System.currentTimeMillis() + 12_000
         while (System.currentTimeMillis() < end && (app.container.persona.value || rule.onAllNodesWithText("دحروجة والصوت", substring = true).fetchSemanticsNodes().isEmpty())) Thread.sleep(200)
         val shown = rule.onAllNodesWithText("دحروجة والصوت", substring = true).fetchSemanticsNodes().isNotEmpty()
-        if (app.container.persona.value || !shown) fail("DIAG personaStillOn=${app.container.persona.value} replyShown=$shown tree=" + rule.onRoot().printToString().replace("\n", " ").take(900))
+        if (app.container.persona.value || !shown) fail("DIAG personaStillOn=${app.container.persona.value} replyShown=$shown texts=" + rule.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().joinToString(" | ") { n -> (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("") { it.text } ?: "") + (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.EditableText)?.text?.let { "[EDIT:$it]" } ?: "") }.take(1500))
         assertFalse(faceShown())
     }
 
