@@ -109,8 +109,12 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     fun proposePlan(goal: String, onDone: (String?) -> Unit) { viewModelScope.launch { val r = orchestrator.propose(goal, agent.conversationId.value); bump(); onDone(r.exceptionOrNull()?.message) } }
 
     private var agentJob: Job? = null
-    fun ask(choice: String, text: String) {
-        if (text.isBlank()) return
+    /** Text of the last request that failed (no provider, error…), so the screen can put it back in the input box instead of losing it. */
+    val failedText = MutableStateFlow<String?>(null)
+    @Volatile private var asking = false
+    /** @return true only if the request was accepted (not blank, not a duplicate, nothing else running); the caller clears its input box only then. */
+    fun ask(choice: String, text: String): Boolean {
+        if (text.isBlank()) return false
         // Charter: stop/silence/cancel/forget are handled here, on the device, before any model can see (or refuse) them.
         Charter.localCommand(text)?.let { cmd ->
             speaker.stop()
@@ -121,17 +125,20 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
             }
             c.db.audit("persona", "-", "charter_local_command", "user", cmd.name, "")
             agent.localExchange(text.trim(), Charter.answerFor(cmd)); bump()
-            return
+            return true
         }
-        if (agent.busy.value) return
+        if (agent.busy.value || asking) return false
+        asking = true
         speaker.stop()
         agentJob = viewModelScope.launch {
-            val r = agent.ask(choice, text.trim())
+            val r = try { agent.ask(choice, text.trim()) } finally { asking = false }
+            if (!r.ok) failedText.value = text.trim()
             if (r.ok && db.getSetting("voice.speak") == "1") speaker.speak(r.text)
             if (r.ok && VoiceStyle.isJoke(r.text)) c.director.laugh()
             if (r.text.isBlank()) c.director.confused()
             bump()
         }
+        return true
     }
     /** Summarises a conversation with the first usable provider (one metered request; the user triggers it). Result is stored on the conversation. */
     fun summarizeConversation(id: Long) {
@@ -273,13 +280,18 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Update check (never downloads/installs) ----
     val updateResult = MutableStateFlow<com.drak.ai.update.UpdateResult?>(null)
+    val updateChecking = MutableStateFlow(false)
     fun checkUpdate() {
+        if (updateChecking.value) return
+        updateChecking.value = true
         viewModelScope.launch {
+            try {
             val app = getApplication<Application>()
             val ver = try { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0" } catch (e: Exception) { "0" }
             updateResult.value = com.drak.ai.update.UpdateChecker({ url ->
                 try { 200 to com.drak.ai.net.Http.getJson(url, mapOf("Accept" to "application/vnd.github+json")) } catch (e: com.drak.ai.ai.AiException) { (e.code ?: 0) to "" }
             }).check(ver)
+            } finally { updateChecking.value = false }
         }
     }
 

@@ -4,6 +4,9 @@ import android.speech.tts.TextToSpeech
 import com.drak.ai.orb.CoreController
 import com.drak.ai.orb.CoreState
 import com.drak.ai.voice.Dictation
+import com.drak.ai.voice.ListenPhase
+import com.drak.ai.voice.SpeechCallback
+import com.drak.ai.voice.SpeechEngine
 import com.drak.ai.voice.ReplySpeaker
 import com.drak.ai.voice.SpeakerStatus
 import com.drak.ai.voice.TtsEngine
@@ -195,57 +198,94 @@ class VoiceLifecycleTest {
         r.speaker.shutdown() // idempotent
     }
 
-    // ---------- Tests 1 and 3: microphone permission and recognizer ----------
-    private class DictRig(var launchError: Exception? = null) {
+    // ---------- Tests 1 and 3: microphone permission and in-app recognizer ----------
+    class FakeSpeech(var isAvailable: Boolean = true) : SpeechEngine {
+        var cb: SpeechCallback? = null
+        val started = mutableListOf<String>(); var stops = 0; var cancels = 0; var destroys = 0; var failStart: Exception? = null
+        override fun available() = isAvailable
+        override fun start(language: String, cb: SpeechCallback) { failStart?.let { throw it }; started += language; this.cb = cb }
+        override fun stop() { stops++ }
+        override fun cancel() { cancels++ }
+        override fun destroy() { destroys++ }
+    }
+    private class DictRig(avail: Boolean = true) {
         val core = CoreController(TestScope())
-        var launches = 0; val notes = mutableListOf<String>(); val logs = mutableListOf<String>()
-        val d = Dictation(core, { launches++; launchError?.let { throw it } }, { notes += it }, { logs += it })
+        val eng = FakeSpeech(avail); val texts = mutableListOf<String>(); val logs = mutableListOf<String>()
+        val d = Dictation(core, eng, { texts += it }, { logs += it })
+        val state get() = core.state.value
+        val ui get() = d.ui.value
     }
 
     @Test fun deniedMicrophoneNeverListensAndTextStaysAvailable() {
-        val r = DictRig()
-        r.d.onPermissionResult(false)
-        assertEquals(0, r.launches)
-        assertEquals(CoreState.IDLE, r.core.state.value)
-        assertEquals(listOf(Dictation.DENIED), r.notes)
-        assertTrue(Dictation.DENIED.contains("مرفوض") && Dictation.DENIED.contains("الكتابة"))
-        assertEquals(1, r.logs.size)
+        val r = DictRig(); r.d.onPermissionResult(false)
+        assertTrue(r.eng.started.isEmpty()); assertEquals(CoreState.IDLE, r.state); assertEquals(ListenPhase.IDLE, r.ui.phase)
+        assertEquals(Dictation.DENIED, r.ui.message)
+        assertTrue(Dictation.DENIED.contains("مرفوض") && Dictation.DENIED.contains("الكتابة")); assertEquals(1, r.logs.size)
     }
     @Test fun grantingLaterWorksTheUsualWay() {
-        val r = DictRig()
-        r.d.onPermissionResult(false)
-        r.d.onPermissionResult(true)
-        assertEquals(1, r.launches); assertEquals(CoreState.LISTENING, r.core.state.value)
-        assertEquals("مرحبا", r.d.onRecognizerResult(listOf("مرحبا", "بدائل")))
-        assertEquals(CoreState.IDLE, r.core.state.value)
+        val r = DictRig(); r.d.onPermissionResult(false); r.d.onPermissionResult(true)
+        assertEquals(listOf("ar-EG"), r.eng.started); assertEquals(CoreState.LISTENING, r.state); assertEquals(ListenPhase.LISTENING, r.ui.phase)
+        r.eng.cb!!.onFinal("مرحبا"); assertEquals(listOf("مرحبا"), r.texts); assertEquals(CoreState.IDLE, r.state); assertEquals(ListenPhase.IDLE, r.ui.phase)
     }
-    @Test fun missingRecognizerRestoresStateAndExplainsInArabic() {
-        val r = DictRig(launchError = RuntimeException("ActivityNotFoundException stand-in: no recognizer"))
-        r.d.onPermissionResult(true)
-        assertEquals(CoreState.IDLE, r.core.state.value)
-        assertEquals(listOf(Dictation.NO_RECOGNIZER), r.notes)
+    @Test fun partialResultsAreShownThenFinalIsDeliveredOnlyToTheInputNotSent() {
+        val r = DictRig(); r.d.onPermissionResult(true)
+        r.eng.cb!!.onPartial("إزيك"); assertEquals("إزيك", r.ui.partial); assertTrue(r.texts.isEmpty())
+        r.eng.cb!!.onFinal("إزيك يا دحروجة"); assertEquals(listOf("إزيك يا دحروجة"), r.texts)
+    }
+    @Test fun missingRecognizerExplainsInArabicAndNeverListens() {
+        val r = DictRig(avail = false); r.d.onPermissionResult(true)
+        assertEquals(CoreState.IDLE, r.state); assertEquals(Dictation.NO_RECOGNIZER, r.ui.message); assertTrue(r.eng.started.isEmpty())
         assertTrue(Dictation.NO_RECOGNIZER.contains("غير متاح") && Dictation.NO_RECOGNIZER.contains("الكتابة"))
     }
-    @Test fun anyLaunchFailureDoesNotLeaveListening() {
-        val r = DictRig(launchError = SecurityException("blocked"))
-        r.d.onPermissionResult(true)
-        assertEquals(CoreState.IDLE, r.core.state.value); assertEquals(1, r.notes.size)
+    @Test fun startFailureDoesNotLeaveListening() {
+        val r = DictRig(); r.eng.failStart = SecurityException("blocked"); r.d.onPermissionResult(true)
+        assertEquals(CoreState.IDLE, r.state); assertEquals(Dictation.NO_RECOGNIZER, r.ui.message); assertEquals(ListenPhase.IDLE, r.ui.phase)
     }
     @Test fun userCancelReturnsToIdleWithoutInventedText() {
-        val r = DictRig(); r.d.onPermissionResult(true)
-        assertEquals(CoreState.LISTENING, r.core.state.value)
-        assertNull(r.d.onRecognizerResult(null))
-        assertEquals(CoreState.IDLE, r.core.state.value)
+        val r = DictRig(); r.d.onPermissionResult(true); r.d.cancel()
+        assertEquals(1, r.eng.cancels); assertEquals(CoreState.IDLE, r.state); assertEquals(ListenPhase.IDLE, r.ui.phase); assertTrue(r.texts.isEmpty())
+        r.eng.cb!!.onFinal("نص متأخر"); r.eng.cb!!.onPartial("متأخر") // late callbacks of the cancelled session
+        assertTrue(r.texts.isEmpty()); assertEquals(ListenPhase.IDLE, r.ui.phase); assertEquals(CoreState.IDLE, r.state)
     }
-    @Test fun emptyOrBlankRecognitionIsNotTurnedIntoText() {
-        val r = DictRig(); r.d.onPermissionResult(true)
-        assertNull(r.d.onRecognizerResult(emptyList())); assertEquals(CoreState.IDLE, r.core.state.value)
-        r.d.onPermissionResult(true); assertNull(r.d.onRecognizerResult(listOf("  ")))
-        assertEquals(CoreState.IDLE, r.core.state.value)
+    @Test fun retryAfterCancelStartsAFreshSession() {
+        val r = DictRig(); r.d.onPermissionResult(true); r.d.cancel(); r.d.onPermissionResult(true)
+        assertEquals(2, r.eng.started.size); assertEquals(CoreState.LISTENING, r.state)
+        r.eng.cb!!.onFinal("تاني"); assertEquals(listOf("تاني"), r.texts)
+    }
+    @Test fun stopMovesToProcessingThenFinalClears() {
+        val r = DictRig(); r.d.onPermissionResult(true); r.d.stop()
+        assertEquals(1, r.eng.stops); assertEquals(ListenPhase.PROCESSING, r.ui.phase)
+        r.eng.cb!!.onFinal("تمام"); assertEquals(ListenPhase.IDLE, r.ui.phase); assertEquals(CoreState.IDLE, r.state)
+    }
+    @Test fun blankOrMissingResultIsNotTurnedIntoText() {
+        val r = DictRig(); r.d.onPermissionResult(true); r.eng.cb!!.onFinal("  ")
+        assertTrue(r.texts.isEmpty()); assertEquals(Dictation.HEARD_NOTHING, r.ui.message); assertEquals(CoreState.IDLE, r.state)
+        r.d.onPermissionResult(true); r.eng.cb!!.onFinal(null); assertTrue(r.texts.isEmpty())
+    }
+    @Test fun recognizerErrorsEndListeningWithAnArabicReason() {
+        for (code in listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14)) {
+            val r = DictRig(); r.d.onPermissionResult(true); r.eng.cb!!.onError(code)
+            assertEquals("code $code", CoreState.IDLE, r.state); assertEquals(ListenPhase.IDLE, r.ui.phase)
+            assertTrue("code $code", !r.ui.message.isNullOrBlank()); assertTrue(r.texts.isEmpty())
+        }
+    }
+    @Test fun egyptianArabicUnavailableFallsBackToGenericArabicOnce() {
+        val r = DictRig(); r.d.onPermissionResult(true); r.eng.cb!!.onError(13)
+        assertEquals(listOf("ar-EG", "ar"), r.eng.started); assertEquals(CoreState.LISTENING, r.state); assertEquals("ar", r.ui.language)
+        r.eng.cb!!.onError(13) // generic Arabic also unavailable: stop, say so
+        assertEquals(CoreState.IDLE, r.state); assertEquals(Dictation.messageFor(13), r.ui.message); assertEquals(2, r.eng.started.size)
+    }
+    @Test fun secondTapWhileListeningDoesNotStartAnotherSession() {
+        val r = DictRig(); r.d.onPermissionResult(true); r.d.onPermissionResult(true)
+        assertEquals(1, r.eng.started.size)
     }
     @Test fun dictationDoesNotClearAnotherSourcesState() {
         val r = DictRig(); r.core.begin("agent", CoreState.THINKING)
-        r.d.onPermissionResult(true); r.d.onRecognizerResult(null)
-        assertEquals(CoreState.THINKING, r.core.state.value)
+        r.d.onPermissionResult(true); assertEquals(CoreState.LISTENING, r.state); r.d.cancel()
+        assertEquals(CoreState.THINKING, r.state)
+    }
+    @Test fun shutdownDestroysTheEngineAndClearsState() {
+        val r = DictRig(); r.d.onPermissionResult(true); r.d.shutdown()
+        assertEquals(1, r.eng.destroys); assertEquals(CoreState.IDLE, r.state); assertEquals(ListenPhase.IDLE, r.ui.phase)
     }
 }

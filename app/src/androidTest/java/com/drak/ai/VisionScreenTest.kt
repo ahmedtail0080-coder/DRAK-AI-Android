@@ -29,7 +29,7 @@ class VisionScreenTest {
     @After fun cleanup() { app.container.vision.stop("test end"); scenario?.close() } // never revoke a permission here: revoking kills the app process, which is also the test process
 
     private fun grant() { inst.uiAutomation.executeShellCommand("pm grant ${inst.targetContext.packageName} ${Manifest.permission.CAMERA}").close(); Thread.sleep(300) }
-    private fun tab(title: String) { rule.onAllNodesWithText(title)[0].performScrollTo().performClick(); rule.waitForIdle() }
+    private fun tab(title: String) { rule.openPage(title) }
     private fun openVision() { scenario = ActivityScenario.launch(MainActivity::class.java); tab("الرؤية") }
 
     @Test fun openingTheScreenNeverStartsTheCamera() {

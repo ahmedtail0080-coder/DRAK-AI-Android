@@ -18,6 +18,8 @@ import com.drak.ai.diagnostics.DiagnosticsReport
 fun DiagnosticsScreen(vm: MeetingViewModel) {
     val app = vm.getApplication<DrakApp>(); val clip = LocalClipboardManager.current
     var local by remember { mutableStateOf(0) }; var copied by remember { mutableStateOf(false) }
+    var refreshedAt by remember { mutableStateOf<Long?>(null) }
+    val checking by vm.updateChecking.collectAsState()
     val report = remember(local) {
         val a = vm.db.verifyAudit(); val ps = vm.providers.list()
         val ver = try { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
@@ -31,10 +33,13 @@ fun DiagnosticsScreen(vm: MeetingViewModel) {
         if (app.crash.hasCrash()) Text("يوجد سجل انهيار محلي سابق (مُنقَّح).", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         Text(report, fontSize = 11.sp)
         Button(onClick = { clip.setText(AnnotatedString(report)); copied = true }) { Text(if (copied) "نُسخ" else "نسخ التقرير") }
-        Button(onClick = { local++ }) { Text("تحديث") }
+        Button(onClick = { local++; refreshedAt = System.currentTimeMillis() }) { Text("تحديث التقرير") }
+        refreshedAt?.let { Text("تم إنشاء التقرير من جديد الساعة " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(it)), fontSize = 11.sp) }
         HorizontalDivider()
         val upd by vm.updateResult.collectAsState()
-        Button(onClick = { vm.checkUpdate() }) { Text("التحقق من التحديثات") }
+        Button(enabled = !checking, onClick = { vm.checkUpdate() }) { Text(if (checking) "جارٍ التحقق…" else "التحقق من تحديث التطبيق") }
+        if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text("يتحقق فقط من وجود إصدار أحدث؛ لا يحمّل ولا يثبّت شيئًا (يحتاج إنترنت).", fontSize = 11.sp)
         when (val u = upd) {
             null -> {}
             is com.drak.ai.update.UpdateResult.Unavailable -> Text("تعذّر التحقق: ${u.reason}", fontSize = 12.sp)

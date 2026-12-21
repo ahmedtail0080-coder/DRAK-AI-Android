@@ -1,5 +1,6 @@
 package com.drak.ai.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -19,5 +20,5 @@ fun CharacterFace(c: AppContainer, state: CoreState, level: Float, levelReal: Bo
     val share by c.screenShare.status.collectAsState()
     LaunchedEffect(Unit) { c.director.welcomeOnce() }
     LaunchedEffect(cam.cameraOn, share.active) { c.director.curious(cam.cameraOn || share.active) }
-    DahroogaFace(moodFor(state, hints), level, levelReal, animated, size, modifier)
+    DahroogaFace(moodFor(state, hints), level, levelReal, animated, size, modifier.clickable { c.director.touch() })
 }

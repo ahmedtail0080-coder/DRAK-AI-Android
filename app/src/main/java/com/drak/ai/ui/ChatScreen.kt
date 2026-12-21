@@ -34,6 +34,7 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
     val speakerStatus by vm.speaker.status.collectAsState()
     val speaking by vm.speaker.speaking.collectAsState()
     val tick by vm.tick.collectAsState()
+    val listening = state == com.drak.ai.orb.CoreState.LISTENING
     var input by remember { mutableStateOf("") }
     var choice by remember { mutableStateOf("auto") }
     var mode by remember { mutableStateOf(vm.registry.executionMode) }
@@ -44,14 +45,25 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
     LaunchedEffect(dictated) { if (dictated != null) { input = dictated; onDictatedConsumed() } }
     LaunchedEffect(lines.size) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.lastIndex) }
 
-    Column(Modifier.fillMaxSize().padding(12.dp)) {
+    val failed by vm.failedText.collectAsState()
+    LaunchedEffect(failed) { if (failed != null && input.isBlank()) { input = failed!!; vm.failedText.value = null } }
+    var advanced by remember { mutableStateOf(false) }
+    val voiceNote by vm.speaker.voiceNote.collectAsState()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val persona = vm.container.persona.collectAsState().value
+
+    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            CharacterFace(vm.container, state, level, vm.core.levelReal.collectAsState().value, animated = !lite, size = 96.dp)
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(if (vm.container.persona.collectAsState().value) "دحروجة · DRAK" else "DRAK", style = MaterialTheme.typography.titleLarge)
+            CharacterFace(vm.container, state, level, vm.core.levelReal.collectAsState().value, animated = !lite, size = 80.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (persona) "دحروجة · DRAK" else "DRAK", style = MaterialTheme.typography.titleLarge)
                 Text(state.label, fontSize = 13.sp, color = Color(0xFF82B1FF))
             }
+            // simple spoken-reply control: on/off + immediate stop
+            if (speaking) OutlinedButton(onClick = { vm.speaker.stop() }) { Text("⏹ إيقاف") }
+            FilterChip(speak, { speak = !speak; vm.db.setSetting("voice.speak", if (speak) "1" else "0"); if (!speak) vm.speaker.stop() }, label = { Text(if (speak) "🔊" else "🔇") })
+            TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "إخفاء ▲" else "خيارات ▼") }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val conv = remember(convId, busy, tick) { vm.db.conversations.get(convId) }
@@ -61,24 +73,30 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
                 if (proj != null) Text("المشروع: $proj", fontSize = 11.sp, color = Color(0xFF82B1FF))
             }
             TextButton(enabled = !busy, onClick = { vm.agent.newConversation(conv?.projectId); vm.bump() }) { Text("＋ جديدة") }
-            TextButton(onClick = onConversations) { Text("المحادثات") }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(choice == "auto", { choice = "auto" }, label = { Text("تلقائي") })
-            usable.forEach { p -> FilterChip(choice == p.config.id, { choice = p.config.id }, label = { Text(p.config.displayName.substringBefore(" (")) }) }
+        if (advanced) Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("النموذج", fontSize = 11.sp)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(choice == "auto", { choice = "auto" }, label = { Text("تلقائي") })
+                usable.forEach { p -> FilterChip(choice == p.config.id, { choice = p.config.id }, label = { Text(p.config.displayName.substringBefore(" (")) }) }
+            }
+            Text("وضع التنفيذ", fontSize = 11.sp)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ExecutionMode.values().forEach { m -> FilterChip(mode == m, { mode = m; vm.registry.executionMode = m }, label = { Text(m.label) }) }
+            }
+            Text("سرعة الصوت", fontSize = 11.sp)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf(0.8f, 1.0f, 1.3f).forEach { r -> FilterChip(rate == r, { rate = r; vm.speaker.rate = r }, label = { Text("${r}x") }) }
+            }
+            Text("حالة الصوت: $voiceNote", fontSize = 11.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(enabled = speakerStatus is SpeakerStatus.Ready, onClick = { vm.speaker.speak("أهلًا، أنا دحروجة. ده اختبار الصوت.") }) { Text("🔈 جرّب الصوت") }
+                OutlinedButton(onClick = { com.drak.ai.voice.VoiceSetup.open(ctx) }) { Text("تثبيت/اختيار صوت") }
+            }
+            if (speakerStatus !is SpeakerStatus.Ready) Text(com.drak.ai.voice.VoiceSetup.GUIDE, fontSize = 11.sp)
         }
         if (usable.isEmpty()) Text("لا يوجد مزود جاهز: أضف مفتاحًا في الإعدادات وفعّل المزود من تبويب النماذج.", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            ExecutionMode.values().forEach { m ->
-                FilterChip(mode == m, { mode = m; vm.registry.executionMode = m }, label = { Text(m.label) })
-            }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(speak, { speak = !speak; vm.db.setSetting("voice.speak", if (speak) "1" else "0") }, label = { Text(if (speak) "🔊 رد صوتي" else "🔇 بدون صوت") })
-            listOf(0.8f, 1.0f, 1.3f).forEach { r -> FilterChip(rate == r, { rate = r; vm.speaker.rate = r }, label = { Text("${r}x") }) }
-            if (speaking) AssistChip({ vm.speaker.stop() }, { Text("⏹ إيقاف الصوت") })
-        }
-        (speakerStatus as? SpeakerStatus.Unavailable)?.let { if (speak) Text("الصوت غير متاح: ${it.reason}", fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
+        (speakerStatus as? SpeakerStatus.Unavailable)?.let { if (speak) Text("الصوت غير متاح: ${it.reason} — الردود تظهر نصًا.", fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
 
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(lines) { l ->
@@ -92,9 +110,9 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(input, { input = it }, placeholder = { Text("اطلب من DRAK…") }, modifier = Modifier.weight(1f), maxLines = 3)
-            TextButton(onClick = { vm.speaker.stop(); onDictate() }) { Text("🎤") }
+            TextButton(onClick = onDictate) { Text(if (listening) "⏹" else "🎤") }
             if (busy) Button(onClick = { vm.cancelAgent() }) { Text("إلغاء") }
-            else Button(onClick = { vm.ask(choice, input); input = "" }) { Text("إرسال") }
+            else Button(enabled = input.isNotBlank(), onClick = { if (vm.ask(choice, input)) input = "" }) { Text("إرسال") }
         }
     }
 

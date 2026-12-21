@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -31,8 +32,8 @@ private val Mouth = Color(0xFF4A2A6B); private val Blush = Color(0xFFFF8FB1)
 
 /** Mouth openness 0..1. Real word-boundary pulses when [real]; otherwise a gentle estimate (NOT lip-sync). */
 fun dahroogaMouth(mood: Mood, level: Float, real: Boolean, t: Float): Float = when (mood) {
-    Mood.SPEAKING -> if (real) level.coerceIn(0f, 1f) else 0.25f + 0.35f * abs(sin(t * 2f * PI.toFloat() * 3f))
-    Mood.LAUGH -> 0.55f + 0.25f * abs(sin(t * 2f * PI.toFloat() * 4f))
+    Mood.SPEAKING -> if (real) level.coerceIn(0.2f, 1f) else 0.25f + 0.35f * abs(sin(t * 2f * PI.toFloat() * 3f))
+    Mood.LAUGH -> 0.55f // an expression, not speech: the mouth never moves like talking without real sound
     Mood.CURIOUS -> 0.18f
     else -> 0f
 }
@@ -56,7 +57,12 @@ fun DahroogaFace(mood: Mood, level: Float, levelReal: Boolean, animated: Boolean
 
     Canvas(modifier.size(size).semantics { contentDescription = "دحروجة: ${mood.label}" }) {
         val w = this.size.minDimension
-        val bob = if (live) sin(t * 2f * PI.toFloat()) * w * 0.015f else 0f
+        val bobAmp = when (mood) { Mood.LAUGH, Mood.JOY -> 0.03f; Mood.SPEAKING -> 0.022f; else -> 0.015f }
+        val bobSpeed = if (mood == Mood.LAUGH) 3f else 1f
+        val bob = if (live) sin(t * 2f * PI.toFloat() * bobSpeed) * w * bobAmp else 0f
+        // light expressive head tilt (only while animating)
+        val tilt = if (!live) 0f else when (mood) { Mood.CURIOUS -> 7f; Mood.CONFUSED -> -9f; Mood.THINKING -> 3f; else -> sin(t * 2f * PI.toFloat() * 0.5f) * 1.5f }
+        rotate(tilt, Offset(this.size.width / 2, this.size.height / 2)) {
         val c = Offset(this.size.width / 2, this.size.height / 2 - w * 0.04f + bob)
         val r = w * 0.36f
         val tint = when (mood) { Mood.ERROR -> Color(0xFFFF5252); Mood.OFFLINE -> Color(0xFF90A4AE); Mood.SERIOUS -> Color(0xFFFFC107); Mood.JOY, Mood.LAUGH, Mood.WELCOME -> Color(0xFF69F0AE); else -> Ring }
@@ -108,9 +114,9 @@ fun DahroogaFace(mood: Mood, level: Float, levelReal: Boolean, animated: Boolean
         }
 
         // eyes
-        val blink = live && (t % 1f) in 0.94f..0.985f && mood != Mood.OFFLINE
+        val blink = live && ((t % 1f) in 0.94f..0.985f || (t % 1f) in 0.46f..0.49f) && mood != Mood.OFFLINE
         val ex = r * 0.37f; val ey = c.y - r * 0.08f
-        val (eyeScale, look) = when (mood) {
+        val (eyeScale, look0) = when (mood) {
             Mood.LISTENING -> 1.12f to Offset.Zero
             Mood.CURIOUS -> 1.18f to Offset(r * 0.04f, -r * 0.02f)
             Mood.THINKING -> 1.0f to Offset(r * 0.07f, -r * 0.08f)
@@ -119,6 +125,8 @@ fun DahroogaFace(mood: Mood, level: Float, levelReal: Boolean, animated: Boolean
             Mood.ERROR -> 0.85f to Offset.Zero
             else -> 1f to Offset.Zero
         }
+        val drift = if (live && (mood == Mood.IDLE || mood == Mood.WELCOME || mood == Mood.JOY || mood == Mood.SPEAKING)) Offset(sin(t * 2f * PI.toFloat()) * r * 0.05f, cos(t * 2f * PI.toFloat() * 0.5f) * r * 0.03f) else Offset.Zero
+        val look = look0 + drift
         val happyEyes = mood == Mood.JOY || mood == Mood.LAUGH || mood == Mood.WELCOME
         listOf(-1f, 1f).forEach { s ->
             val e = Offset(c.x + s * ex, ey)
@@ -154,6 +162,7 @@ fun DahroogaFace(mood: Mood, level: Float, levelReal: Boolean, animated: Boolean
             mood == Mood.CONFUSED -> drawLine(Mouth, Offset(c.x - r * 0.12f, my + r * 0.06f), Offset(c.x + r * 0.12f, my + r * 0.01f), w * 0.014f, StrokeCap.Round)
             mood == Mood.JOY || mood == Mood.WELCOME -> drawArc(Mouth, 10f, 160f, false, Offset(c.x - r * 0.2f, my - r * 0.14f), Size(r * 0.4f, r * 0.3f), style = Stroke(w * 0.022f, cap = StrokeCap.Round))
             else -> drawArc(Mouth, 20f, 140f, false, Offset(c.x - r * 0.14f, my - r * 0.1f), Size(r * 0.28f, r * 0.18f), style = Stroke(w * 0.014f, cap = StrokeCap.Round))
+        }
         }
     }
 }

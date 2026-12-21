@@ -52,9 +52,18 @@ fun MeetingScreen(
     LaunchedEffect(dictated) { if (dictated != null) { input = dictated; onDictatedConsumed() } }
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.lastIndex) }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(12.dp)) {
+    val coreState by vm.core.state.collectAsState()
+    val coreLevel by vm.core.level.collectAsState()
+    val coreReal by vm.core.levelReal.collectAsState()
+    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("غرفة اجتماع DRAK AI", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            // Dahrooga stays on screen the whole meeting (never recreated per participant); her expression is the real core state.
+            CharacterFace(vm.container, if (running && coreState == com.drak.ai.orb.CoreState.IDLE) com.drak.ai.orb.CoreState.MEETING else coreState, coreLevel, coreReal, animated = true, size = 56.dp)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text("غرفة اجتماع DRAK AI", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(if (running) "الاجتماع جارٍ · ${coreState.label}" else "لا يوجد اجتماع جارٍ", fontSize = 11.sp, color = Color(0xFF82B1FF))
+            }
             TextButton(onClick = { vm.showExport() }) { Text("السجل") }
             TextButton(onClick = onSettings) { Text("الإعدادات") }
         }
@@ -62,8 +71,8 @@ fun MeetingScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("المشاركون", fontSize = 12.sp, modifier = Modifier.weight(1f))
             TextButton(enabled = !running, onClick = {
-                directoryNotice = if (vm.refreshMeetingParticipants()) "تم تحديث قائمة النماذج." else "أنه الاجتماع أولًا لتغيير المشاركين."
-            }) { Text("تحديث النماذج") }
+                directoryNotice = if (vm.refreshMeetingParticipants()) "تم تحديث قائمة المشاركين من إعدادات المزودين المحلية (لا يجلب نماذج جديدة من الإنترنت)." else "أنه الاجتماع أولًا لتغيير المشاركين."
+            }) { Text("تحديث المشاركين") }
         }
         directoryNotice?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) }
 

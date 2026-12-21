@@ -31,7 +31,7 @@ class ScreenShareUiTest {
 
     private fun bannerShown() = rule.onAllNodesWithText(bannerText).fetchSemanticsNodes().isNotEmpty()
     private fun waitBanner(shown: Boolean) = rule.waitUntil(10_000) { bannerShown() == shown }
-    private fun tab(title: String) { rule.onAllNodesWithText(title)[0].performScrollTo().performClick(); rule.waitForIdle() }
+    private fun tab(title: String) { rule.openPage(title) }
 
     private fun launchAndActivate(): ScreenShareController {
         scenario = ActivityScenario.launch(MainActivity::class.java)

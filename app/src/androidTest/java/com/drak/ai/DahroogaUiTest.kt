@@ -24,7 +24,7 @@ class DahroogaUiTest {
 
     @After fun cleanup() { app.container.setPersona(true); scenario?.close() }
 
-    private fun tab(title: String) { rule.onAllNodesWithText(title)[0].performScrollTo().performClick(); rule.waitForIdle() }
+    private fun tab(title: String) { rule.openPage(title) }
     private fun faceShown() = rule.onAllNodes(hasContentDescription("دحروجة:", substring = true)).fetchSemanticsNodes().isNotEmpty()
     private fun dump(): String = rule.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().joinToString(" | ") { n ->
         val sp = androidx.compose.ui.semantics.SemanticsProperties

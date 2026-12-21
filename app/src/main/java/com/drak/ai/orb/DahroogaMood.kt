@@ -15,7 +15,7 @@ enum class Mood(val label: String) {
 }
 
 /** Short-lived, event-driven hints that no [CoreState] can express. All of them expire on their own. */
-data class MoodHints(val welcome: Boolean = false, val laugh: Boolean = false, val curious: Boolean = false, val confused: Boolean = false)
+data class MoodHints(val welcome: Boolean = false, val laugh: Boolean = false, val curious: Boolean = false, val confused: Boolean = false, val touched: Boolean = false)
 
 /**
  * State -> expression. LISTENING exists only while the real dictation source holds it (the microphone is on) and SPEAKING only while the
@@ -31,6 +31,7 @@ fun moodFor(state: CoreState, hints: MoodHints = MoodHints()): Mood = when (stat
     CoreState.OFFLINE -> Mood.OFFLINE
     CoreState.IDLE -> when {
         hints.confused -> Mood.CONFUSED
+        hints.touched -> Mood.JOY // a tap on the face: a brief smile, only while nothing real is happening
         hints.welcome -> Mood.WELCOME
         hints.curious -> Mood.CURIOUS
         else -> Mood.IDLE
@@ -47,6 +48,7 @@ class DahroogaDirector(private val scope: CoroutineScope, private val holdMs: Lo
     /** Greets once per process start; the greeting is a brief expression, not spoken text. */
     fun welcomeOnce() { if (!welcomed) { welcomed = true; flash("welcome", holdMs, { it.copy(welcome = true) }, { it.copy(welcome = false) }) } }
     fun laugh() = flash("laugh", holdMs + 1000, { it.copy(laugh = true) }, { it.copy(laugh = false) })
+    fun touch() = flash("touch", 1200, { it.copy(touched = true) }, { it.copy(touched = false) })
     fun confused() = flash("confused", holdMs, { it.copy(confused = true) }, { it.copy(confused = false) })
     /** Curiosity follows a real condition (camera on / screen shared / an image waiting) and is cleared with it. */
     fun curious(on: Boolean) { jobs.remove("curious")?.cancel(); _hints.value = _hints.value.copy(curious = on) }
