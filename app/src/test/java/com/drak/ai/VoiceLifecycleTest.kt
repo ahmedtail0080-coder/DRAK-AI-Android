@@ -32,7 +32,7 @@ class VoiceLifecycleTest {
         override fun shutdown() { shutdowns++ }
     }
 
-    class Rig(answers: (Locale) -> Int, initCode: Int = TextToSpeech.SUCCESS) {
+    class Rig(initCode: Int = TextToSpeech.SUCCESS, answers: (Locale) -> Int) {
         val scope = TestScope()
         val core = CoreController(scope)
         val engine = FakeEngine(answers)
@@ -73,7 +73,7 @@ class VoiceLifecycleTest {
         assertEquals(CoreState.IDLE, r.core.state.value)
     }
     @Test fun engineInitFailureIsReportedAndSafe() {
-        val r = Rig({ OK }, initCode = TextToSpeech.ERROR)
+        val r = Rig(TextToSpeech.ERROR) { OK }
         assertTrue(r.speaker.status.value is SpeakerStatus.Unavailable)
         assertTrue(r.speaker.voiceNote.value.contains("لا يوجد محرك"))
         assertFalse(r.speaker.speak("مرحبا"))
