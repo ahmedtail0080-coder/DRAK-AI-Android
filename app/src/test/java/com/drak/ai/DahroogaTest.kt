@@ -185,6 +185,6 @@ class DahroogaTest {
         assertTrue(t.contains("Charter.review(out"))
         assertTrue(t.contains("ToolStatus.VERIFIED")) // evidence comes only from VERIFIED results
         val vm = File("src/main/java/com/drak/ai/ui/MeetingViewModel.kt").readText()
-        assertTrue("local commands are handled before the agent is called", vm.indexOf("Charter.localCommand") in 1 until vm.indexOf("agent.busy.value) return"))
+        assertTrue("local commands are handled before the agent is called", vm.indexOf("Charter.localCommand") in 1 until vm.indexOf("agent.busy.value || asking"))
     }
 }
