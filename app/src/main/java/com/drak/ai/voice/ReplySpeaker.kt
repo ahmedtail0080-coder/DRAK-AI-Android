@@ -32,7 +32,7 @@ interface TtsEngine {
 /** Engine callbacks, always tagged with the utterance id they belong to. */
 interface TtsEvents {
     fun onStart(id: String?)
-    fun onRange()
+    fun onRange(id: String?)
     fun onDone(id: String?)
     fun onError(id: String?)
     fun onStop(id: String?)
@@ -48,7 +48,7 @@ class AndroidTts(context: Context, onInit: (Int) -> Unit, private val events: Tt
             if (code == TextToSpeech.SUCCESS) tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = events.onStart(utteranceId)
                 /** Word boundaries (API 26+, engine-dependent): the only real timing signal available. */
-                override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) = events.onRange()
+                override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) = events.onRange(utteranceId)
                 override fun onDone(utteranceId: String?) = events.onDone(utteranceId)
                 @Deprecated("deprecated in API 21") override fun onError(utteranceId: String?) = events.onError(utteranceId)
                 override fun onError(utteranceId: String?, errorCode: Int) = events.onError(utteranceId)
@@ -94,7 +94,7 @@ class ReplySpeaker(private val core: CoreController, factory: TtsFactory) {
 
     private val events = object : TtsEvents {
         override fun onStart(id: String?) { if (id != null && id == currentId) { core.resetSpeech(); _speaking.value = true; core.begin("tts", CoreState.SPEAKING) } }
-        override fun onRange() { if (_speaking.value) core.pulse() }
+        override fun onRange(id: String?) { if (id != null && id == currentId && _speaking.value) core.pulse() }
         override fun onDone(id: String?) { endIfCurrent(id) }
         override fun onError(id: String?) { endIfCurrent(id) }
         override fun onStop(id: String?) { endIfCurrent(id) }

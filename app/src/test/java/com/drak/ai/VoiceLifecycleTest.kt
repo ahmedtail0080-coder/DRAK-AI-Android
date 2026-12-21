@@ -105,7 +105,7 @@ class VoiceLifecycleTest {
         assertFalse(r.speaker.speaking.value); assertEquals(CoreState.IDLE, r.core.state.value)
     }
     @Test fun stopInterruptsEngineAndClearsEverything() {
-        val r = ready(); r.speaker.speak("جملة طويلة"); r.events.onStart(r.lastId); r.events.onRange()
+        val r = ready(); r.speaker.speak("جملة طويلة"); r.events.onStart(r.lastId); r.events.onRange(r.lastId)
         r.speaker.stop()
         assertEquals(1, r.engine.stops)
         assertFalse(r.speaker.speaking.value)
@@ -115,7 +115,7 @@ class VoiceLifecycleTest {
     @Test fun lateCallbacksAfterStopCannotBringSpeakingBack() {
         val r = ready(); r.speaker.speak("جملة"); val old = r.lastId; r.events.onStart(old)
         r.speaker.stop()
-        r.events.onStart(old); r.events.onRange(); // callbacks that were already in flight
+        r.events.onStart(old); r.events.onRange(old); // callbacks that were already in flight
         assertFalse(r.speaker.speaking.value); assertEquals(CoreState.IDLE, r.core.state.value)
         r.events.onStop(old); r.events.onDone(old); r.events.onError(old)
         assertFalse(r.speaker.speaking.value); assertEquals(CoreState.IDLE, r.core.state.value)
@@ -149,10 +149,40 @@ class VoiceLifecycleTest {
         assertFalse(r.speaker.speaking.value); assertEquals(CoreState.IDLE, r.core.state.value)
     }
     @Test fun wordBoundaryOnlyCountsWhileSpeaking() {
-        val r = ready(); r.events.onRange()
+        val r = ready(); r.events.onRange("drak-0")
         assertFalse(r.core.levelReal.value)
-        r.speaker.speak("أ"); r.events.onStart(r.lastId); r.events.onRange()
+        r.speaker.speak("أ"); r.events.onStart(r.lastId); r.events.onRange(r.lastId)
         assertTrue(r.core.levelReal.value)
+    }
+    @Test fun wordBoundaryOfTheCurrentUtteranceMovesTheMouth() {
+        val r = ready(); r.speaker.speak("أ"); val id = r.lastId; r.events.onStart(id)
+        assertFalse(r.core.levelReal.value)
+        r.events.onRange(id)
+        assertTrue(r.core.levelReal.value); assertEquals(1f, r.core.level.value, 0f)
+    }
+    @Test fun wordBoundaryOfAnOldUtteranceIsIgnoredWhileANewOneIsActive() {
+        val r = ready(); r.speaker.speak("A"); val a = r.lastId; r.events.onStart(a)
+        r.speaker.speak("B"); val b = r.lastId
+        r.events.onRange(a)   // old utterance, new one already requested (not started yet)
+        assertFalse(r.core.levelReal.value); assertEquals(0f, r.core.level.value, 0f)
+        r.events.onStart(b)
+        r.events.onRange(a)   // still old after B started
+        assertFalse(r.core.levelReal.value); assertEquals(0f, r.core.level.value, 0f)
+        assertTrue(r.speaker.speaking.value); assertEquals(CoreState.SPEAKING, r.core.state.value)
+        r.events.onRange(b)   // the correct one works
+        assertTrue(r.core.levelReal.value); assertEquals(1f, r.core.level.value, 0f)
+        r.events.onRange(null) // an event without an id is never trusted
+        assertTrue(r.speaker.speaking.value)
+    }
+    @Test fun wordBoundaryAfterStopOrEndIsIgnored() {
+        val r = ready(); r.speaker.speak("A"); val a = r.lastId; r.events.onStart(a)
+        r.speaker.stop()
+        r.events.onRange(a)
+        assertFalse(r.core.levelReal.value); assertEquals(0f, r.core.level.value, 0f)
+        assertFalse(r.speaker.speaking.value); assertEquals(CoreState.IDLE, r.core.state.value)
+        r.speaker.speak("B"); val b = r.lastId; r.events.onStart(b); r.events.onDone(b)
+        r.events.onRange(b) // after natural end
+        assertFalse(r.core.levelReal.value); assertEquals(CoreState.IDLE, r.core.state.value)
     }
     @Test fun shutdownCleansStateAndReleasesTheEngine() {
         val r = ready(); r.speaker.speak("أ"); r.events.onStart(r.lastId)
