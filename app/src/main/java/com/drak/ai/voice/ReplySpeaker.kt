@@ -19,12 +19,64 @@ sealed interface SpeakerStatus {
     data class Unavailable(val reason: String) : SpeakerStatus
 }
 
+/** Minimal seam over the platform engine so the speaking lifecycle can be tested with a controllable fake (real engines are only exercised on devices). */
+interface TtsEngine {
+    fun setLanguage(locale: Locale): Int
+    fun setRateAndPitch(rate: Float, pitch: Float)
+    /** Queues [text] replacing anything playing; true if the engine accepted it. */
+    fun speak(text: String, volume: Float, id: String): Boolean
+    fun stop()
+    fun shutdown()
+}
+
+/** Engine callbacks, always tagged with the utterance id they belong to. */
+interface TtsEvents {
+    fun onStart(id: String?)
+    fun onRange()
+    fun onDone(id: String?)
+    fun onError(id: String?)
+    fun onStop(id: String?)
+}
+
+typealias TtsFactory = (onInit: (Int) -> Unit, events: TtsEvents) -> TtsEngine
+
+/** The real Android TextToSpeech behind [TtsEngine]. */
+class AndroidTts(context: Context, onInit: (Int) -> Unit, private val events: TtsEvents) : TtsEngine {
+    private var tts: TextToSpeech? = null
+    init {
+        tts = TextToSpeech(context) { code ->
+            if (code == TextToSpeech.SUCCESS) tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = events.onStart(utteranceId)
+                /** Word boundaries (API 26+, engine-dependent): the only real timing signal available. */
+                override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) = events.onRange()
+                override fun onDone(utteranceId: String?) = events.onDone(utteranceId)
+                @Deprecated("deprecated in API 21") override fun onError(utteranceId: String?) = events.onError(utteranceId)
+                override fun onError(utteranceId: String?, errorCode: Int) = events.onError(utteranceId)
+                override fun onStop(utteranceId: String?, interrupted: Boolean) = events.onStop(utteranceId)
+            })
+            onInit(code)
+        }
+    }
+    override fun setLanguage(locale: Locale): Int = tts?.setLanguage(locale) ?: TextToSpeech.LANG_NOT_SUPPORTED
+    override fun setRateAndPitch(rate: Float, pitch: Float) { tts?.setSpeechRate(rate); tts?.setPitch(pitch) }
+    override fun speak(text: String, volume: Float, id: String): Boolean {
+        val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
+        return tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, id) == TextToSpeech.SUCCESS
+    }
+    override fun stop() { tts?.stop() }
+    override fun shutdown() { tts?.shutdown(); tts = null }
+}
+
 /**
  * Speaks assistant replies with the device's TextToSpeech engine (offline if the voice data is installed;
  * DRAK never claims offline speech without the engine reporting it ready). The orb shows SPEAKING exactly
- * while the engine is producing audio, and stop() interrupts immediately.
+ * while the engine is producing audio, and stop() interrupts immediately. Callbacks are matched to the
+ * current utterance id, so a late callback from an old/stopped utterance can never flip the state back.
+ * Arabic text is only ever spoken with an Arabic voice; without one the reply stays text.
  */
-class ReplySpeaker(context: Context, private val core: CoreController) {
+class ReplySpeaker(private val core: CoreController, factory: TtsFactory) {
+    constructor(context: Context, core: CoreController) : this(core, { init, ev -> AndroidTts(context.applicationContext, init, ev) })
+
     private val _status = MutableStateFlow<SpeakerStatus>(SpeakerStatus.Starting)
     val status: StateFlow<SpeakerStatus> = _status.asStateFlow()
     private val _speaking = MutableStateFlow(false)
@@ -35,54 +87,61 @@ class ReplySpeaker(context: Context, private val core: CoreController) {
     /** What the device can really do, shown to the user as is (never assumed): Egyptian / generic Arabic / no Arabic / no engine. */
     private val _voiceNote = MutableStateFlow("جارٍ فحص محرك الصوت…")
     val voiceNote: StateFlow<String> = _voiceNote.asStateFlow()
-    private var tts: TextToSpeech? = null
+    private var engine: TtsEngine? = null
+    private var pendingInit: Int? = null
     private var counter = 0
+    @Volatile private var currentId: String? = null
 
-    init {
-        tts = try {
-            TextToSpeech(context.applicationContext) { code ->
-                val t = tts
-                if (code != TextToSpeech.SUCCESS || t == null) { _status.value = SpeakerStatus.Unavailable("لا يوجد محرك نطق على هذا الجهاز"); _voiceNote.value = "لا يوجد محرك نطق؛ الردود تظهر نصًا"; return@TextToSpeech }
-                val eg = t.setLanguage(Locale("ar", "EG"))
-                val egOk = eg != TextToSpeech.LANG_MISSING_DATA && eg != TextToSpeech.LANG_NOT_SUPPORTED
-                val ar = if (egOk) eg else t.setLanguage(Locale("ar"))
-                _voiceNote.value = when {
-                    egOk -> "صوت عربي مصري مثبّت على هذا الجهاز (الجودة تعتمد على المحرك)"
-                    ar != TextToSpeech.LANG_MISSING_DATA && ar != TextToSpeech.LANG_NOT_SUPPORTED -> "صوت عربي عام (غير مصري) — اللهجة المصرية غير متاحة في محرك هذا الجهاز"
-                    else -> "لا يوجد صوت عربي مثبّت؛ الردود تظهر نصًا" 
-                }
-                _status.value = if (ar == TextToSpeech.LANG_MISSING_DATA || ar == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    val en = t.setLanguage(Locale.getDefault())
-                    if (en == TextToSpeech.LANG_MISSING_DATA || en == TextToSpeech.LANG_NOT_SUPPORTED)
-                        SpeakerStatus.Unavailable("بيانات الصوت العربي غير مثبّتة (ثبّتها من إعدادات تحويل النص إلى كلام)")
-                    else SpeakerStatus.Ready   // works, but not with an Arabic voice
-                } else SpeakerStatus.Ready
-                t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) { core.resetSpeech(); _speaking.value = true; core.begin("tts", CoreState.SPEAKING) }
-                    /** Word boundaries (API 26+, engine-dependent): the only real timing signal available; absent on engines that do not emit it. */
-                    override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) { core.pulse() }
-                    override fun onDone(utteranceId: String?) { finish() }
-                    @Deprecated("deprecated in API 21") override fun onError(utteranceId: String?) { finish() }
-                    override fun onError(utteranceId: String?, errorCode: Int) { finish() }
-                    override fun onStop(utteranceId: String?, interrupted: Boolean) { finish() }
-                })
-            }
-        } catch (e: Exception) { _status.value = SpeakerStatus.Unavailable("تعذّر تشغيل محرك النطق"); _voiceNote.value = "تعذّر تشغيل محرك النطق؛ الردود تظهر نصًا"; null }
+    private val events = object : TtsEvents {
+        override fun onStart(id: String?) { if (id != null && id == currentId) { core.resetSpeech(); _speaking.value = true; core.begin("tts", CoreState.SPEAKING) } }
+        override fun onRange() { if (_speaking.value) core.pulse() }
+        override fun onDone(id: String?) { endIfCurrent(id) }
+        override fun onError(id: String?) { endIfCurrent(id) }
+        override fun onStop(id: String?) { endIfCurrent(id) }
     }
 
+    init {
+        engine = try {
+            factory({ code -> onEngineInit(code) }, events)
+        } catch (e: Exception) { _status.value = SpeakerStatus.Unavailable("تعذّر تشغيل محرك النطق"); _voiceNote.value = "تعذّر تشغيل محرك النطق؛ الردود تظهر نصًا"; null }
+        pendingInit?.let { pendingInit = null; onEngineInit(it) }
+    }
+
+    private fun isMissing(r: Int) = r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED
+
+    private fun onEngineInit(code: Int) {
+        val t = engine
+        if (t == null) { if (code == TextToSpeech.SUCCESS) pendingInit = code else noEngine(); return }
+        if (code != TextToSpeech.SUCCESS) { noEngine(); return }
+        val eg = t.setLanguage(Locale("ar", "EG"))
+        // Only a country-level match is Egyptian; LANG_AVAILABLE means the engine has Arabic but not the Egyptian variant.
+        val egyptian = eg == TextToSpeech.LANG_COUNTRY_AVAILABLE || eg == TextToSpeech.LANG_COUNTRY_VAR_AVAILABLE
+        val arabicOk = egyptian || !isMissing(if (isMissing(eg)) t.setLanguage(Locale("ar")) else eg)
+        when {
+            egyptian -> { _voiceNote.value = "صوت عربي مصري مثبّت على هذا الجهاز (الجودة تعتمد على المحرك)"; _status.value = SpeakerStatus.Ready }
+            arabicOk -> { t.setLanguage(Locale("ar")); _voiceNote.value = "صوت عربي عام (غير مصري) — اللهجة المصرية غير متاحة في محرك هذا الجهاز"; _status.value = SpeakerStatus.Ready }
+            else -> { _voiceNote.value = "لا يوجد صوت عربي مثبّت؛ الردود تظهر نصًا"; _status.value = SpeakerStatus.Unavailable("بيانات الصوت العربي غير مثبّتة (ثبّتها من إعدادات تحويل النص إلى كلام)") }
+        }
+    }
+
+    private fun noEngine() { _status.value = SpeakerStatus.Unavailable("لا يوجد محرك نطق على هذا الجهاز"); _voiceNote.value = "لا يوجد محرك نطق؛ الردود تظهر نصًا" }
+
+    private fun endIfCurrent(id: String?) { if (id != null && id == currentId) { currentId = null; finish() } }
     private fun finish() { _speaking.value = false; core.resetSpeech(); core.end("tts") }
 
     /** @return true if the utterance was queued. */
     fun speak(text: String, serious: Boolean = false): Boolean {
-        val t = tts ?: return false
+        val t = engine ?: return false
         if (_status.value !is SpeakerStatus.Ready || text.isBlank()) return false
         val style = VoiceStyle.classify(text, serious) // delivery follows the situation: greeting / explaining / joke / serious / alert
-        t.setSpeechRate((rate * style.rate).coerceIn(0.5f, 2f))
-        t.setPitch(style.pitch.coerceIn(0.5f, 2f))
-        val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceIn(0f, 1f)) }
-        return t.speak(text.take(3000), TextToSpeech.QUEUE_FLUSH, params, "drak-${counter++}") == TextToSpeech.SUCCESS
+        t.setRateAndPitch((rate * style.rate).coerceIn(0.5f, 2f), style.pitch.coerceIn(0.5f, 2f))
+        val id = "drak-${counter++}"
+        currentId = id   // from now on only this utterance may change the speaking state; older callbacks are ignored
+        val ok = t.speak(text.take(3000), volume.coerceIn(0f, 1f), id)
+        if (!ok) { currentId = null; finish() }
+        return ok
     }
 
-    fun stop() { tts?.stop(); finish() }
-    fun shutdown() { runCatching { tts?.stop(); tts?.shutdown() }; tts = null; finish() }
+    fun stop() { currentId = null; runCatching { engine?.stop() }; finish() }
+    fun shutdown() { currentId = null; runCatching { engine?.stop(); engine?.shutdown() }; engine = null; finish() }
 }

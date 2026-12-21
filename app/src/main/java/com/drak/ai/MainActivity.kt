@@ -19,13 +19,13 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.drak.ai.core.container
-import com.drak.ai.orb.CoreState
 import com.drak.ai.ui.*
 
 class MainActivity : ComponentActivity() {
     private val vm: MeetingViewModel by viewModels()
     private var startTab by mutableIntStateOf(-1)
     private var startCommand by mutableStateOf<String?>(null)
+    private val speechLauncher = mutableStateOf<(() -> Unit)?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,27 +67,26 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(startTab) { if (startTab in titles.indices) { tab = startTab; startTab = -1 } }
         LaunchedEffect(startCommand) { startCommand?.let { cmd -> tab = 1; vm.ask("auto", cmd); startCommand = null } }
 
+        val dictation = remember {
+            com.drak.ai.voice.Dictation(
+                c.core,
+                launchRecognizer = { speechLauncher.value?.invoke() },
+                notify = { android.widget.Toast.makeText(this@MainActivity, it, android.widget.Toast.LENGTH_LONG).show() },
+                log = { c.db.log("WARN", "voice", it) },
+            )
+        }
         val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-            c.core.end("dictation")
-            r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { dictated = it }
+            dictation.onRecognizerResult(r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS))?.let { dictated = it }
+        }
+        speechLauncher.value = {
+            speech.launch(
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG"),
+            )
         }
         val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-            if (ok) {
-                c.core.begin("dictation", CoreState.LISTENING)
-                runCatching {
-                    speech.launch(
-                        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG"),
-                    )
-                }.onFailure {
-                    c.core.end("dictation")
-                    android.widget.Toast.makeText(this@MainActivity, "لا يوجد محرك تعرف على الكلام على هذا الجهاز", android.widget.Toast.LENGTH_LONG).show()
-                }
-            } else {
-                c.db.log("WARN", "voice", "microphone permission denied")
-                android.widget.Toast.makeText(this@MainActivity, "إذن الميكروفون مرفوض؛ يمكنك منحه من تبويب الأمان", android.widget.Toast.LENGTH_LONG).show()
-            }
+            dictation.onPermissionResult(ok)
             vm.bump()
         }
         val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::backupTo) }

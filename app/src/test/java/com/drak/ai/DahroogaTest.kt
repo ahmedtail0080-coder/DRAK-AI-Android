@@ -169,7 +169,7 @@ class DahroogaTest {
         val root = File("src/main/java/com/drak/ai"); assumeTrue(root.isDirectory)
         val offenders = root.walkTopDown().filter { it.extension == "kt" && it.name != "CoreState.kt" }
             .filter { f -> f.readLines().any { it.contains("CoreState.LISTENING") && it.contains("begin(") } }.map { it.name }.toList()
-        assertEquals(listOf("MainActivity.kt"), offenders) // the microphone is on only when dictation runs
+        assertEquals(listOf("Dictation.kt"), offenders) // the microphone path lives in one place (MainActivity only forwards results to it)
     }
 
     @Test fun onlySpeechSourcesSetTheSpeakingState() {
