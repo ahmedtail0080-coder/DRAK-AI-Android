@@ -228,3 +228,19 @@ Covered by tests: mic/stop/cancel flow logic (VoiceLifecycleTest, JVM, fake engi
 | WorkspaceScreen | إلغاء | `restoreCandidate = null` | NOT TESTED (handler found) |
 
 Totals: 218 controls found — 136 with a handler found and not individually tested, 82 need a manual look. PASS: 0 individually; see the test list above for flows that were exercised. This table must be completed by pressing each button on the device.
+
+
+## Update after the closing pass (code commit 8cf9531)
+Controls now exercised by an automated test (emulator Compose tests on API 27/29/34 unless noted) — these are the only rows that may be called PASS:
+| Screen | Control | Evidence | Status |
+|---|---|---|---|
+| Chat | إرسال (disabled when empty; enabled after typing; visible with keyboard) | ChatFlowUiTest | PASS (emulator) |
+| Chat | 🎤 present | ChatFlowUiTest | PASS (shown); real mic NOT TESTED |
+| Chat | خيارات ▼ (opens advanced, "جرّب الصوت" appears) | ChatFlowUiTest | PASS (emulator) |
+| Chat | duplicate/blank send, failed text kept | ChatFlowUiTest (view model) + failed-text restore into the box | PASS (emulator) |
+| Listening bar | تم / إلغاء / أعد المحاولة / حسنًا | ListeningBarUiTest (fake recognizer) | PASS (Mock) |
+| Meeting room | تحديث المشاركين (shows local-refresh notice), بدء الاجتماع present, Dahrooga shown | ChatFlowUiTest | PASS (emulator) |
+| Diagnostics | تحديث التقرير (shows time), التحقق من تحديث التطبيق (shows a result) | ChatFlowUiTest | PASS (emulator) |
+| Navigation | 5 sections, every page reachable | NavTest (JVM) + existing UI tests via the real navigation | PASS |
+| Screen share / Vision / Meetings list / Persona switch | earlier UI tests | PASS (emulator) |
+Everything else in the table above remains NOT TESTED or MANUAL CHECK until pressed on a device. Meeting start/stop/interrupt/send and the model-provider-dependent flows were NOT exercised by any test (they need a provider); they are in the manual plan.
