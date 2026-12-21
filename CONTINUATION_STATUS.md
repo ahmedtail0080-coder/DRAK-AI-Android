@@ -56,3 +56,6 @@ CI: build 50689610820 — unit 282/282, lint 0 errors / 25 warnings / 17 info, O
 Debugging notes: three CI cycles went to (1) a missing `Charter.` qualifier, (2) charter false positive on "مش عندي وعي" and a missing feminine stop form (found by my own tests), (3) a flaky emulator UI test (tab scrolling) replaced by view-model-driven tests.
 Not tested on a real phone: everything visual/audio, performance, battery. No DRAK Studio / Video Studio / Learning work started.
 
+
+## Phase C voice tests (code commit d0f779d, build run 50762693340, emulator run 50762693305)
+Added `VoiceLifecycleTest` (23 JVM tests) and fixed 3 voice defects (stale TTS callbacks, false "Egyptian" label, Arabic text to a non-Arabic voice). Unit 305/305, lint 0 errors/25 warnings, OSV 105/0; emulators API 27 103/103, API 29 and 34 102 pass + 1 skipped (camera). APK `DRAKAI-debug-d0f779d.apk` 12,455,027 bytes, SHA-256 `77639096e04166767a3a05a2e513c17df884d5e179c478b2f098c0f4fe51c15a`. Real-phone voice tests still pending.

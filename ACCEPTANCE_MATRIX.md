@@ -69,3 +69,4 @@ Identity stays **DRAK AI** (no Dahrooga/Saadoun: the newer order forbids them; t
 | Voice: mic denial/grant, no Arabic TTS fallback | existing dictation/speaker tests; Egyptian voice on device NOT TESTED; external voice provider NOT STARTED |
 | Camera vision (phase B) | Implemented; API 29/34 each SKIPPED 1 camera test; real cameras NOT TESTED |
 
+| Voice: mic denial, TTS Arabic availability, no recognizer, stop during speech | PASS on JVM (Mock engine, 23 tests added); emulator SpeakerTest PASS (real engine status only); Real Device NOT TESTED |
