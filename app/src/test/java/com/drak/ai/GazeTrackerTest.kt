@@ -38,7 +38,7 @@ class GazeTrackerTest {
     @Test fun rotationMappingKeepsTheFrameUpright() {
         // 640x480 sensor frame, rotated 90 clockwise into a 60x80 upright image: the sensor's top-left corner ends up at the top-right
         assertEquals(0 to 479, GazePolicy.source(0, 0, 60, 80, 640, 480, 90))
-        assertEquals(0 to 0, GazePolicy.source(59, 0, 60, 80, 640, 480, 90).let { (x, y) -> x to (y - y + 0) })
+        assertEquals(0 to 0, GazePolicy.source(59, 0, 60, 80, 640, 480, 90).let { (x, _) -> x to 0 })
         assertEquals(639 to 479, GazePolicy.source(0, 0, 80, 60, 640, 480, 180))
         assertEquals(0 to 0, GazePolicy.source(0, 0, 80, 60, 640, 480, 0))
         assertEquals(639 to 0, GazePolicy.source(0, 0, 60, 80, 640, 480, 270))

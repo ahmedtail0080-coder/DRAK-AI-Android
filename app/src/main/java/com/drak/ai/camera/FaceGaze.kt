@@ -11,8 +11,9 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Optional, user-enabled face POSITION tracking with the front camera and Android's built-in android.media.FaceDetector
@@ -22,7 +23,7 @@ import java.util.concurrent.Executors
  */
 class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
     private var provider: ProcessCameraProvider? = null
-    private var executor: ExecutorService? = null
+    private var executor: ThreadPoolExecutor? = null
     private var lastAnalysis = 0L
 
     fun hasFrontCamera(): Boolean = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FRONT)
@@ -32,7 +33,7 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
         future.addListener({
             try {
                 val p = future.get(); provider = p
-                val exec = Executors.newSingleThreadExecutor(); executor = exec
+                val exec = ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, LinkedBlockingQueue()); executor = exec
                 val analysis = ImageAnalysis.Builder().setTargetResolution(Size(320, 240))
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
                 analysis.setAnalyzer(exec) { img -> try { analyse(img) } finally { img.close() } }
