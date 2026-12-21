@@ -24,6 +24,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 
 private val Pearl = Color(0xFFF6F8FF); private val PearlShade = Color(0xFFC9D4F2); private val Ring = Color(0xFF2F8CFF)
