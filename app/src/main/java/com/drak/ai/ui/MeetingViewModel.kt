@@ -112,6 +112,8 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     /** Text of the last request that failed (no provider, error…), so the screen can put it back in the input box instead of losing it. */
     val failedText = MutableStateFlow<String?>(null)
     @Volatile private var asking = false
+    /** Spoken replies are ON by default when the device really has an Arabic voice (Ready), and stay under the user's explicit choice once they toggle it. */
+    fun voiceReplyOn(): Boolean = when (db.getSetting("voice.speak")) { "1" -> true; "0" -> false; else -> speaker.status.value is com.drak.ai.voice.SpeakerStatus.Ready }
     /** @return true only if the request was accepted (not blank, not a duplicate, nothing else running); the caller clears its input box only then. */
     fun ask(choice: String, text: String): Boolean {
         if (text.isBlank()) return false
@@ -133,7 +135,7 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
         agentJob = viewModelScope.launch {
             val r = try { agent.ask(choice, text.trim()) } finally { asking = false }
             if (!r.ok) failedText.value = text.trim()
-            if (r.ok && db.getSetting("voice.speak") == "1") speaker.speak(r.text)
+            if (r.ok && voiceReplyOn()) speaker.speak(r.text)
             if (r.ok && VoiceStyle.isJoke(r.text)) c.director.laugh()
             if (r.text.isBlank()) c.director.confused()
             bump()

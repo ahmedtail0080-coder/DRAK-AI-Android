@@ -14,7 +14,7 @@ import com.drak.ai.voice.ListenPhase
 
 /** In-app listening indicator, shown above every screen while the microphone is really capturing, and the reason when it could not. */
 @Composable
-fun ListeningBar(d: Dictation) {
+fun ListeningBar(d: Dictation, onRetry: () -> Unit = {}) {
     val ui by d.ui.collectAsState()
     when {
         ui.phase != ListenPhase.IDLE -> Column(Modifier.fillMaxWidth().background(Color(0xFF0D47A1)).padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -28,6 +28,7 @@ fun ListeningBar(d: Dictation) {
         }
         ui.message != null -> Row(Modifier.fillMaxWidth().background(Color(0xFF4E342E)).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(ui.message!!, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            if (ui.message != Dictation.DENIED && ui.message != Dictation.NO_RECOGNIZER) TextButton(onClick = { d.dismissMessage(); onRetry() }) { Text("أعد المحاولة") }
             TextButton(onClick = { d.dismissMessage() }) { Text("حسنًا") }
         }
     }

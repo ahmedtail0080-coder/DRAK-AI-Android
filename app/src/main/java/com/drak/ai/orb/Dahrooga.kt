@@ -45,7 +45,7 @@ fun dahroogaMouth(mood: Mood, level: Float, real: Boolean, t: Float): Float = wh
  * [animated]=false (Lite mode) or app not RESUMED draws one still frame: no infinite animation in the background.
  */
 @Composable
-fun DahroogaFace(mood: Mood, level: Float, levelReal: Boolean, animated: Boolean, size: Dp = 160.dp, modifier: Modifier = Modifier) {
+fun DahroogaFace(mood: Mood, level: Float, levelReal: Boolean, animated: Boolean, size: Dp = 160.dp, modifier: Modifier = Modifier, gaze: com.drak.ai.camera.Gaze? = null) {
     val owner = LocalLifecycleOwner.current
     var resumed by remember { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     DisposableEffect(owner) {
@@ -127,7 +127,8 @@ fun DahroogaFace(mood: Mood, level: Float, levelReal: Boolean, animated: Boolean
             else -> 1f to Offset.Zero
         }
         val drift = if (live && (mood == Mood.IDLE || mood == Mood.WELCOME || mood == Mood.JOY || mood == Mood.SPEAKING)) Offset(sin(t * 2f * PI.toFloat()) * r * 0.05f, cos(t * 2f * PI.toFloat() * 0.5f) * r * 0.03f) else Offset.Zero
-        val look = look0 + drift
+        // a real face position (opt-in tracking) overrides the idle drift; otherwise she looks around on her own
+        val look = if (gaze != null && mood != Mood.OFFLINE) Offset(gaze.x * r * 0.09f, gaze.y * r * 0.07f) else look0 + drift
         val happyEyes = mood == Mood.JOY || mood == Mood.LAUGH || mood == Mood.WELCOME
         listOf(-1f, 1f).forEach { s ->
             val e = Offset(c.x + s * ex, ey)

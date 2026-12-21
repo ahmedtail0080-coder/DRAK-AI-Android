@@ -20,5 +20,6 @@ fun CharacterFace(c: AppContainer, state: CoreState, level: Float, levelReal: Bo
     val share by c.screenShare.status.collectAsState()
     LaunchedEffect(Unit) { c.director.welcomeOnce() }
     LaunchedEffect(cam.cameraOn, share.active) { c.director.curious(cam.cameraOn || share.active) }
-    DahroogaFace(moodFor(state, hints), level, levelReal, animated, size, modifier.clickable { c.director.touch() })
+    val gaze by c.gazeTracker.gaze.collectAsState()
+    DahroogaFace(moodFor(state, hints), level, levelReal, animated, size, modifier.clickable { c.director.touch() }, gaze)
 }

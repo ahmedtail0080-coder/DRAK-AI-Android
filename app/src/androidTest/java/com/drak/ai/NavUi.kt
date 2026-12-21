@@ -15,3 +15,10 @@ fun ComposeTestRule.openPage(legacyTitle: String) {
     onAllNodesWithText(sec.title)[0].performScrollTo().performClick(); waitForIdle()
     if (sec.pages.first() != id) { onAllNodesWithText(Nav.label(id))[0].performScrollTo().performClick(); waitForIdle() }
 }
+
+/** The meeting room is the second page of the "الاجتماعات" section. */
+fun ComposeTestRule.openRoom() {
+    val sec = Nav.sections[Nav.sectionOf(MainActivity.TAB_ROOM)]
+    onAllNodesWithText(sec.title)[0].performScrollTo().performClick(); waitForIdle()
+    onAllNodesWithText(Nav.label(MainActivity.TAB_ROOM))[0].performScrollTo().performClick(); waitForIdle()
+}

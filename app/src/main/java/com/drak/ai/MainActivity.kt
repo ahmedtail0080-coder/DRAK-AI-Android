@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
 
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             com.drak.ai.ui.ScreenShareBanner(vm)
-            com.drak.ai.ui.ListeningBar(dictation)
+            com.drak.ai.ui.ListeningBar(dictation) { vm.speaker.stop(); micPerm.launch(Manifest.permission.RECORD_AUDIO) }
             val section = Nav.sectionOf(tab)
             ScrollableTabRow(selectedTabIndex = section, edgePadding = 0.dp) {
                 Nav.sections.forEachIndexed { i, sec -> Tab(section == i, { if (i != section) tab = sec.pages.first() }, text = { Text(sec.title) }) }

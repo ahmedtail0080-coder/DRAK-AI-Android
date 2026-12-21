@@ -38,7 +38,7 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
     var input by remember { mutableStateOf("") }
     var choice by remember { mutableStateOf("auto") }
     var mode by remember { mutableStateOf(vm.registry.executionMode) }
-    var speak by remember { mutableStateOf(vm.db.getSetting("voice.speak") == "1") }
+    var speak by remember(speakerStatus) { mutableStateOf(vm.voiceReplyOn()) }
     var rate by remember { mutableStateOf(vm.speaker.rate) }
     val usable = remember(tick, busy) { vm.providers.list().filter { it.config.enabled && it.hasKey } }
     val list = rememberLazyListState()
@@ -53,6 +53,7 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
     val persona = vm.container.persona.collectAsState().value
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(12.dp)) {
+        FaceTrackingEffect(vm.container, lite)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             CharacterFace(vm.container, state, level, vm.core.levelReal.collectAsState().value, animated = !lite, size = 80.dp)
             Spacer(Modifier.width(10.dp))

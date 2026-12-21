@@ -58,6 +58,21 @@ fun PersonaSettings(c: com.drak.ai.core.AppContainer) {
         Text("تفعيل شخصية دحروجة (إيقافها يرجّع واجهة DRAK Core العادية ويشيل أسلوب الشخصية)", Modifier.weight(1f))
         Switch(on, { c.setPersona(it) })
     }
+    val gazeOn by c.gazeEnabled.collectAsState()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val camPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) c.setGaze(true) else android.widget.Toast.makeText(ctx, "إذن الكاميرا مرفوض؛ التتبع لم يُفعَّل", android.widget.Toast.LENGTH_LONG).show()
+    }
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text("خلّي عيون دحروجة تتابع مكان وجهي (اختياري)", Modifier.weight(1f))
+        Switch(gazeOn, { want ->
+            if (!want) c.setGaze(false)
+            else if (!c.faceGaze.hasFrontCamera()) android.widget.Toast.makeText(ctx, "لا توجد كاميرا أمامية على هذا الجهاز", android.widget.Toast.LENGTH_LONG).show()
+            else if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) c.setGaze(true)
+            else camPerm.launch(android.Manifest.permission.CAMERA)
+        })
+    }
+    Text("يستخدم الكاميرا الأمامية فقط أثناء فتح شاشة المحادثة، بمعالجة محلية لموضع الوجه فقط: لا يتعرف على هويتك، ولا يحفظ صورًا، ولا يرسل شيئًا لأي مزود، ويتوقف عند مغادرة الشاشة أو الخلفية أو وضع Lite. دقته على الهاتف الحقيقي لم تُختبر بعد.", fontSize = 11.sp)
     Text("درجة المزاح", fontSize = 13.sp)
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         com.drak.ai.ai.DahroogaPersona.Humor.values().forEach { h ->

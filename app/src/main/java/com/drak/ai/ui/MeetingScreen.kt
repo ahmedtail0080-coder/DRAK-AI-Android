@@ -74,6 +74,8 @@ fun MeetingScreen(
                 directoryNotice = if (vm.refreshMeetingParticipants()) "تم تحديث قائمة المشاركين من إعدادات المزودين المحلية (لا يجلب نماذج جديدة من الإنترنت)." else "أنه الاجتماع أولًا لتغيير المشاركين."
             }) { Text("تحديث المشاركين") }
         }
+        Text("تحديث المشاركين محلي: يعيد قراءة قائمة المزودين المضبوطة في التطبيق ولا يجلب نماذج من الإنترنت.", fontSize = 10.sp)
+        if (!voiceAvailable) Text("صوت الاجتماع يحتاج إعداد مزود OpenAI ومفتاحه (الإعدادات ← النماذج)؛ بدونه يعمل الاجتماع نصًا فقط.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
         directoryNotice?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) }
 
         // Configured providers, including user-added compatible endpoints.

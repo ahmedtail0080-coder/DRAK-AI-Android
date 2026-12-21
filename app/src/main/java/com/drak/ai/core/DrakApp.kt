@@ -69,6 +69,11 @@ class AppContainer(val app: Application) {
     val director by lazy { com.drak.ai.orb.DahroogaDirector(appScope) }
     /** The persona kill switch (Settings › دحروجة, or the spoken/typed stop command). Off = the plain DRAK Core face and no persona prompt. */
     val persona by lazy { kotlinx.coroutines.flow.MutableStateFlow(runCatching { db.getSetting("persona.dahrooga") }.getOrNull() != "0") }
+    val faceGaze by lazy { com.drak.ai.camera.FaceGaze(app, gazeTracker) }
+    val gazeTracker by lazy { com.drak.ai.camera.GazeTracker() }
+    /** Opt-in face-position tracking (front camera, local only). Off by default; needs the user's switch AND Android's camera permission. */
+    val gazeEnabled by lazy { kotlinx.coroutines.flow.MutableStateFlow(runCatching { db.getSetting("persona.gaze") }.getOrNull() == "1") }
+    fun setGaze(on: Boolean) { db.setSetting("persona.gaze", if (on) "1" else "0"); gazeEnabled.value = on; if (!on) gazeTracker.reset() }
     fun setPersona(on: Boolean) { db.setSetting("persona.dahrooga", if (on) "1" else "0"); persona.value = on; if (!on) director.clear() }
 
     val speaker by lazy { ReplySpeaker(app, core) }
