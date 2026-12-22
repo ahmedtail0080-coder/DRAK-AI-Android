@@ -21,12 +21,16 @@ class SigningScriptTest {
     @Test fun secretsAreUploadedFromFilesNotArguments() {
         val c = code(); assertTrue(c.contains("gh secret set \"\$1\" -R \"\$REPO\" < \"\$2\"")); assertFalse(c.contains("--body \"\$PASS"))
     }
-    @Test fun refusesToReplaceWithoutExplicitConfirmationAndRollsBack() {
-        val c = code(); assertTrue(c.contains("--replace") && c.contains("REPLACE KEY")); assertTrue(c.contains("gh secret delete")); assertTrue(c.contains("umask 077"))
-        assertTrue(c.contains("chmod 600") && c.contains("chmod 700"))
+    @Test fun replacingAnExistingKeyIsDisabledAndFailuresRollBack() {
+        val t = text(); val c = code()
+        assertTrue(t.contains("--replace) echo \"ERROR: --replace is disabled")); assertFalse(c.contains("REPLACE KEY"))
+        assertTrue(c.contains("gh secret delete")); assertTrue(c.contains("umask 077")); assertTrue(c.contains("chmod 600") && c.contains("chmod 700"))
+    }
+    @Test fun recoveryBundleIsEncryptedAndTestedBeforeUpload() {
+        val c = code(); assertTrue(c.contains("openssl enc -aes-256-cbc -pbkdf2")); assertTrue(c.indexOf("open_bundle \"\$BUNDLE\"") < c.indexOf("put DRAKAI_TEST_KEYSTORE_B64"))
     }
     @Test fun checksToolsLoginAndPermissionsFirst() {
-        val c = code(); listOf("gh keytool openssl base64", "gh auth status", ".permissions.admin", "--check").forEach { assertTrue(it, c.contains(it)) }
+        val c = code(); listOf("gh keytool openssl base64", "gh auth status", ".permissions.admin", "--check", "state: PARTIAL").forEach { assertTrue(it, c.contains(it)) }
     }
     @Test fun noKeystoreOrPasswordIsCommitted() {
         val root = generateSequence(File(".").absoluteFile) { it.parentFile }.firstOrNull { File(it, "settings.gradle.kts").isFile || File(it, "settings.gradle").isFile } ?: return

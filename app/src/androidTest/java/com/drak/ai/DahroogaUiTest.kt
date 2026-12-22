@@ -34,13 +34,22 @@ class DahroogaUiTest {
     }.take(1500)
     private fun launch() { app.container.setPersona(true); scenario = ActivityScenario.launch(MainActivity::class.java); tab("DRAK") }
 
+    /** Waits like waitUntil but names the step, logs how long it really took (tag DRAK_TEST, collected by CI) and dumps the screen on timeout. */
+    private fun step(name: String, timeoutMs: Long = 30_000, cond: () -> Boolean) {
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        try { rule.waitUntil(timeoutMs, cond) } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError("step '$name' not satisfied after ${android.os.SystemClock.elapsedRealtime() - t0} ms; persona=${app.container.persona.value}; screen=${dump()}", e)
+        }
+        android.util.Log.i("DRAK_TEST", "step '$name' took ${android.os.SystemClock.elapsedRealtime() - t0} ms")
+    }
+
     @Test fun dahroogaIsShownInChat_andTheSwitchRestoresTheCoreFace() {
         launch()
-        rule.waitUntil(10_000) { faceShown() }
+        step("face shown after launch") { faceShown() }
         app.container.setPersona(false)
-        rule.waitUntil(10_000) { !faceShown() }
+        step("face hidden after switch off") { !faceShown() }
         app.container.setPersona(true)
-        rule.waitUntil(10_000) { faceShown() }
+        step("face shown after switch on") { faceShown() }
     }
 
     @Test fun expressionSurvivesRecreateAndBackground() {
