@@ -74,3 +74,10 @@ Problem confirmed in code: debug APKs used the runner's per-run `debug.keystore`
 Mechanism proof (throw-away keys, self-test workflow): same key → identical cert in two consecutive builds; different key → different cert; wrong reference rejected; emulator API 27: same-cert update keeps data, different-cert update refused with INSTALL_FAILED_UPDATE_INCOMPATIBLE.
 STATUS: persistent key NOT configured → `apk` job = BLOCKED (no APK delivered by design). Owner must run tools/make-test-keystore.sh once. The signer of previously delivered APKs cannot be recovered.
 Tests on c595190: unit 331/331, lint 0 errors/25 warnings, OSV 105/0, emulators API 27 113/113, API 29 112 + 1 skipped, API 34 113/113. One earlier emulator run (5d8e6b3, API 34) failed a single DahroogaUiTest once and passed on rerun: treat as an intermittent emulator flake, not yet root-caused.
+
+## Round "final comprehensive order" (12-22 23:18) — progress log
+- Start HEAD `187e951`; main unchanged at `800547f`.
+- `961ebb2`: `brain/ModelRegistry.kt` (register, EvalGate, activate, rollback), `brain/BrainStatus.kt` (no silent cloud fallback), `learning/LessonPipeline.kt` (candidate→verified→approved→training, source rights, secrets redacted), `storage/ResilientStore.kt` (primary SD / internal fallback, pending sync). CI: unit 365/365, emulators 27/29/34 green (112+1 skipped camera on 29/34), lint 0 errors, OSV 0 vulns.
+- Docs: `docs/DRAK_LLM.md` (no weights exist; no training run; base model not finally chosen).
+- NOT DONE yet: Android SAF `BlobStore` implementation + UI for SD folder choice; encrypted SD content; wiring brain/lessons into the meeting room + UI; new home screen per reference image; DRAK Device QA Bridge; API 34 flaky test root cause (diagnostics only); continuous voice mode; remote model list refresh; Release build; signed APK (waits for user key setup).
+- Signing: still waiting for the user to run `tools/make-test-keystore.sh` in Termux; no APK is delivered until cert match is verified.
