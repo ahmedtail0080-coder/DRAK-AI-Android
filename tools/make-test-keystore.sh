@@ -54,7 +54,11 @@ cleanup() {
     [ "$CREATED_VAR" = "1" ] && gh variable delete "$VAR" -R "$REPO" >/dev/null 2>&1 || true
     [ -n "$CLEAN_OUT" ] && rm -f "$CLEAN_OUT" "$CLEAN_OUT.credentials"
     [ -n "$CLEAN_BUNDLE" ] && rm -f "$CLEAN_BUNDLE"
-    [ $rc -ne 0 ] && echo "FAILED (exit $rc). What this run created on GitHub was removed again; nothing pre-existing was touched." >&2
+    if [ $rc -ne 0 ]; then
+      if [ "$MODE" = "restore" ]; then echo "FAILED (exit $rc). Nothing was written." >&2
+      elif [ ${#CREATED_SECRETS[@]} -gt 0 ] || [ "$CREATED_VAR" = "1" ]; then echo "FAILED (exit $rc). What this run created on GitHub was removed again; nothing pre-existing was touched." >&2
+      else echo "FAILED (exit $rc). Nothing was changed on GitHub." >&2; fi
+    fi
   fi
   if [ -d "$WORK" ]; then for f in "$WORK"/* "$WORK"/*/*; do [ -f "$f" ] && { shred -u "$f" 2>/dev/null || rm -f "$f"; }; done; rm -rf "$WORK"; fi
   exit $rc
@@ -84,9 +88,13 @@ open_bundle() { # bundle destdir rpwfile
 if [ "$MODE" = "restore" ]; then
   [ -f "$BUNDLE_IN" ] || die "usage: $0 --restore bundle.enc out.jks"
   [ -n "$OUT" ] && [ ! -e "$OUT" ] && [ ! -e "$OUT.credentials" ] || die "choose a NEW output path (existing files are never overwritten)"
-  printf 'Recovery password (hidden): ' >&2; IFS= read -rs RP </dev/tty; echo >&2
-  printf %s "$RP" > "$WORK/rpw"; unset RP
-  [ -n "${DRAKAI_RECOVERY_PASSWORD_FILE:-}" ] && cat "$DRAKAI_RECOVERY_PASSWORD_FILE" > "$WORK/rpw"
+  if [ -n "${DRAKAI_RECOVERY_PASSWORD_FILE:-}" ]; then cat "$DRAKAI_RECOVERY_PASSWORD_FILE" > "$WORK/rpw"
+  else
+    [ -r /dev/tty ] || die "an interactive terminal is needed to ask for the recovery password."
+    printf 'Recovery password (hidden): ' >&2; IFS= read -rs RP </dev/tty; echo >&2
+    printf %s "$RP" > "$WORK/rpw"; unset RP
+  fi
+  chmod 600 "$WORK/rpw"
   FP="$(open_bundle "$BUNDLE_IN" "$WORK" "$WORK/rpw")" || die "could not open the bundle: wrong recovery password, damaged file, or altered content. Nothing was written."
   cat "$WORK/x/keystore.jks" > "$OUT"; chmod 600 "$OUT"
   cat "$WORK/x/credentials.txt" > "$OUT.credentials"; chmod 600 "$OUT.credentials"

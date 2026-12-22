@@ -11,26 +11,27 @@
 - **DRAK AI signing self-test** workflow proves the mechanism with throw-away keys: same key → identical certificate in two consecutive builds; different key → different certificate; wrong reference → rejected; on an emulator, a same-certificate update keeps app data and a different-certificate update is refused.
 
 ## One-time setup (owner)
-Use `tools/make-test-keystore.sh`. Run it yourself; it is never run for you. What it does and guarantees:
-- `--check` first: verifies tools (`gh`, `keytool`, `openssl`, `base64`), that you are logged in to GitHub, that you are admin of the repository and can write secrets/variables, and whether a key already exists. Creates nothing.
-- Creating: random password, 4096-bit key, keystore file mode 600, private temp dir mode 700, the password is passed to programs only through files/stdin (never as a command-line argument) and is never printed.
-- It refuses to run if the secrets already exist. Replacing the key needs `--replace` **and** typing `REPLACE KEY`, because it makes every APK built with the old key un-updatable in place.
-- Any upload failure removes what that run uploaded, so there is never a half-finished setup (the build then simply says BLOCKED).
-- Afterwards **back up the keystore file outside the repository** (it cannot be recovered from GitHub).
+Use `tools/make-test-keystore.sh`. Run it yourself; it is never run for you, and it has only been tested against a fake `gh` (automated tests, no real GitHub account), **never on real Termux or against the real repository**.
+- `--check`: tools (`gh keytool openssl base64 tr awk mktemp chmod wc cut grep sed tar dirname head cat rm cmp`), GitHub login, admin permission, and the current state: **NONE** (ready), **PARTIAL** (lists present/missing names, exits with failure, changes nothing) or **COMPLETE** (already set; nothing to do). Creates nothing, prints no values.
+- Create: random password, 4096-bit key, key file mode 600, private temp dir mode 700, passwords only through files/stdin (never command-line arguments), nothing secret is printed. It runs only when NOTHING is configured. If any secret or the variable already exists (even one), it stops without changing anything. **Replacing/rotating a key is disabled** (`--replace` refuses): `gh secret set` overwrites the old value and the old value could not be restored.
+- Recovery bundle: before anything is uploaded the script asks you for a **recovery password** (12+ characters, different from everything else), creates `<key>-recovery.enc` (the keystore, store and key passwords, alias and certificate SHA-256 packed together and encrypted with AES-256-CBC, PBKDF2-SHA256, 600000 iterations), then decrypts it again and compares it to the key. If that fails nothing is uploaded. Limitation: this is password-based encryption plus an internal SHA-256 manifest, not authenticated encryption; a tampered or wrong-password bundle is rejected on restore, but keep the recovery password strong and private.
+- If any upload fails, only the secrets this run created are deleted again and the local key and bundle are removed, so no half-finished setup remains (the build then says BLOCKED).
+- Restore/verify on your own computer: `bash tools/make-test-keystore.sh --restore key-recovery.enc restored.jks` (asks for the recovery password, writes `restored.jks` and `restored.jks.credentials`, mode 600, refuses to overwrite, prints the certificate SHA-256).
+- **Back up only the encrypted bundle** (to a PC, private cloud or password-manager attachment) and keep the recovery password separately. Do **not** copy the plain `.jks` to a shared folder such as Download; a `.jks` alone is not a complete backup (you also need its password).
 
-### From the phone (Termux, Android 8.1+)
+### From the phone (Termux, Android 8.1+) — not yet tried on a real Termux
 1. Install **Termux from F-Droid** (the Play Store build is outdated).
-2. In Termux: `pkg update && pkg install gh openjdk-17 openssl-tool coreutils gawk curl`
-3. Log in: `gh auth login` → GitHub.com → HTTPS → "Login with a web browser". It shows a one-time code and a link; open the link in the phone browser, enter the code, approve. (Use the repository owner's account.)
-4. Get the script: `curl -fsSLO https://raw.githubusercontent.com/ahmedtail0080-coder/DRAK-AI-Android/drak-ai-continue/tools/make-test-keystore.sh`
-5. Check first (creates nothing): `bash make-test-keystore.sh --check`
-6. Create: `bash make-test-keystore.sh`
-7. Back up the key: `termux-setup-storage` (allow), then `cp ~/drakai-test.jks ~/storage/shared/Download/drakai-test.jks` and move that file to a safe place (cloud/PC). Do not send it to anyone.
-8. Tell Claude the setup is done. The build is then run, the certificate and both packages are verified, and only then is an APK delivered.
-Do not paste any password, key or token into the chat or the repository.
+2. `pkg update && pkg install gh openjdk-17 openssl-tool coreutils gawk grep sed tar diffutils curl`
+3. `gh auth login` → GitHub.com → HTTPS → "Login with a web browser" (code + link; use the repository owner's account).
+4. `curl -fsSLO https://raw.githubusercontent.com/ahmedtail0080-coder/DRAK-AI-Android/drak-ai-continue/tools/make-test-keystore.sh`
+5. `bash make-test-keystore.sh --check` (must say NONE / ready)
+6. `bash make-test-keystore.sh` (you will type the recovery password twice; nothing is shown while typing)
+7. Move `~/drakai-test-recovery.enc` somewhere safe outside the phone. Optionally delete the plain `~/drakai-test.jks` only after the bundle is safely stored and you have verified it with `--restore` on a computer.
+8. Tell Claude the setup is complete. Do not paste passwords, keys or tokens anywhere.
+If a command is missing or Termux behaves differently, send the error text (it contains no secrets) and the script will be adjusted.
 
 ### From a computer
-Same: `gh auth login`, then `bash tools/make-test-keystore.sh --check`, then `bash tools/make-test-keystore.sh`, then back up `~/drakai-test.jks`.
+`gh auth login`, `bash tools/make-test-keystore.sh --check`, `bash tools/make-test-keystore.sh`, then store the encrypted bundle and verify it with `--restore`.
 
 After setup: push any commit or re-run **DRAK AI build**; the `apk` job builds, verifies and delivers. Build twice and compare `SIGNER_CERT.txt`: the digest must be identical and equal to the variable `DRAKAI_TEST_CERT_SHA256`.
 
