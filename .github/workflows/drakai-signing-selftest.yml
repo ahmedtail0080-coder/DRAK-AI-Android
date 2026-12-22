@@ -34,8 +34,11 @@ jobs:
       - name: Certificates (apksigner)
         run: |
           set -e
+          bash ci/verify-signature.sh out/A1.apk || true   # show the raw result in the log
+          ls "$ANDROID_HOME"/build-tools
           c() { bash ci/verify-signature.sh out/$1.apk | awk -F= '/SIGNER_CERT_SHA256/{print $2}'; }
           A1=$(c A1); A2=$(c A2); B1=$(c B1)
+          [ -n "$A1" ] && [ -n "$A2" ] && [ -n "$B1" ] || { echo "SELFTEST FAIL: could not read a certificate digest"; exit 1; }
           echo "A1=$A1"; echo "A2=$A2"; echo "B1=$B1"
           [ "$A1" = "$A2" ] && echo "SELFTEST two consecutive builds, same key: identical certificate = OK" || { echo "SELFTEST FAIL: certificates differ for the same key"; exit 1; }
           [ "$A1" != "$B1" ] && echo "SELFTEST different key: different certificate = OK" || { echo "SELFTEST FAIL: different keys gave the same certificate"; exit 1; }
