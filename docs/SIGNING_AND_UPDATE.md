@@ -10,11 +10,29 @@
 - The artifact also contains `DRAKAI-debug-test-package-<sha>.apk`: the same build with package `com.drak.ai.test`, which installs **next to** the real app and cannot touch its data.
 - **DRAK AI signing self-test** workflow proves the mechanism with throw-away keys: same key → identical certificate in two consecutive builds; different key → different certificate; wrong reference → rejected; on an emulator, a same-certificate update keeps app data and a different-certificate update is refused.
 
-## One-time setup (owner, on your own computer)
-1. `gh auth login` (GitHub CLI), then from a clone: `bash tools/make-test-keystore.sh`
-   It creates `~/drakai-test.jks`, stores the key and a random password in GitHub Secrets, and sets the public variable `DRAKAI_TEST_CERT_SHA256`. Nothing secret is printed or enters the repository or any chat.
-2. **Back up `~/drakai-test.jks`** (external drive/password manager). If it is lost, later APKs can no longer update the installed app.
-3. Push any commit (or re-run **DRAK AI build**): the `apk` job builds and verifies. Run it twice and compare `SIGNER_CERT.txt`: the digest must be identical to the variable.
+## One-time setup (owner)
+Use `tools/make-test-keystore.sh`. Run it yourself; it is never run for you. What it does and guarantees:
+- `--check` first: verifies tools (`gh`, `keytool`, `openssl`, `base64`), that you are logged in to GitHub, that you are admin of the repository and can write secrets/variables, and whether a key already exists. Creates nothing.
+- Creating: random password, 4096-bit key, keystore file mode 600, private temp dir mode 700, the password is passed to programs only through files/stdin (never as a command-line argument) and is never printed.
+- It refuses to run if the secrets already exist. Replacing the key needs `--replace` **and** typing `REPLACE KEY`, because it makes every APK built with the old key un-updatable in place.
+- Any upload failure removes what that run uploaded, so there is never a half-finished setup (the build then simply says BLOCKED).
+- Afterwards **back up the keystore file outside the repository** (it cannot be recovered from GitHub).
+
+### From the phone (Termux, Android 8.1+)
+1. Install **Termux from F-Droid** (the Play Store build is outdated).
+2. In Termux: `pkg update && pkg install gh openjdk-17 openssl-tool coreutils gawk curl`
+3. Log in: `gh auth login` → GitHub.com → HTTPS → "Login with a web browser". It shows a one-time code and a link; open the link in the phone browser, enter the code, approve. (Use the repository owner's account.)
+4. Get the script: `curl -fsSLO https://raw.githubusercontent.com/ahmedtail0080-coder/DRAK-AI-Android/drak-ai-continue/tools/make-test-keystore.sh`
+5. Check first (creates nothing): `bash make-test-keystore.sh --check`
+6. Create: `bash make-test-keystore.sh`
+7. Back up the key: `termux-setup-storage` (allow), then `cp ~/drakai-test.jks ~/storage/shared/Download/drakai-test.jks` and move that file to a safe place (cloud/PC). Do not send it to anyone.
+8. Tell Claude the setup is done. The build is then run, the certificate and both packages are verified, and only then is an APK delivered.
+Do not paste any password, key or token into the chat or the repository.
+
+### From a computer
+Same: `gh auth login`, then `bash tools/make-test-keystore.sh --check`, then `bash tools/make-test-keystore.sh`, then back up `~/drakai-test.jks`.
+
+After setup: push any commit or re-run **DRAK AI build**; the `apk` job builds, verifies and delivers. Build twice and compare `SIGNER_CERT.txt`: the digest must be identical and equal to the variable `DRAKAI_TEST_CERT_SHA256`.
 
 ## Which certificate is on the phone now?
 Earlier APKs (`b089251`, `672cebb`, `8cf9531`) were signed with per-run random keys; those keys were never kept and cannot be recovered, so **none of them can be matched by a new key**. A new APK signed with the persistent key will therefore *not* update an app installed from one of those. This is a one-time break.
