@@ -28,7 +28,21 @@ android {
             keyPassword = System.getenv("DRAKAI_KEY_PASSWORD")
         }
     }
+    // Debug/test APKs that are DELIVERED must be signed with the owner's persistent test key (GitHub Secrets -> env). Without these variables Gradle
+    // falls back to the machine's throw-away debug key, which is fine locally; the CI "apk" job refuses to deliver in that case.
+    val testKs = System.getenv("DRAKAI_TEST_KEYSTORE_PATH")
+    if (testKs != null) signingConfigs.create("persistentTest") {
+        storeFile = file(testKs)
+        storePassword = System.getenv("DRAKAI_TEST_KEYSTORE_PASSWORD")
+        keyAlias = System.getenv("DRAKAI_TEST_KEY_ALIAS")
+        keyPassword = System.getenv("DRAKAI_TEST_KEY_PASSWORD")
+    }
     buildTypes {
+        getByName("debug") {
+            if (testKs != null) signingConfig = signingConfigs.getByName("persistentTest")
+            // Optional separate package for a side-by-side test install that cannot touch the installed app: -PdrakAppIdSuffix=.test
+            (project.findProperty("drakAppIdSuffix") as String?)?.let { applicationIdSuffix = it }
+        }
         release {
             isMinifyEnabled = false
             if (ksPath != null) signingConfig = signingConfigs.getByName("release")

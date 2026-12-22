@@ -32,16 +32,6 @@ jobs:
         run: |
           ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon > deps.txt 2>&1 || true
           python3 ci/dep-audit.py deps.txt
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon 2>&1 | tee assemble.log; exit ${PIPESTATUS[0]}
-      - name: Name APK and compute SHA-256
-        run: |
-          mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/DRAKAI-debug-${GITHUB_SHA::7}.apk
-          (cd dist && sha256sum *.apk | tee SHA256SUMS.txt)
-          ls -l dist
-      - uses: actions/upload-artifact@v4
-        with: { name: drakai-debug-apk, path: dist/* }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -61,4 +51,49 @@ jobs:
           path: |
             unit-tests.log
             lint.log
-            assemble.log
+
+  # APK delivery. Signed ONLY with the owner's persistent test key (GitHub Secrets) and delivered ONLY if its certificate equals the
+  # reference digest (repository variable DRAKAI_TEST_CERT_SHA256). A random per-run debug key is never delivered.
+  apk:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.DRAKAI_TEST_KEYSTORE_B64 != '' && secrets.DRAKAI_TEST_KEYSTORE_PASSWORD != '' && secrets.DRAKAI_TEST_KEY_ALIAS != '' && secrets.DRAKAI_TEST_KEY_PASSWORD != '' }}
+      REF_CERT: ${{ vars.DRAKAI_TEST_CERT_SHA256 }}
+    steps:
+      - name: Check signing configuration
+        run: |
+          if [ "$HAS_KEY" != "true" ] || [ -z "$REF_CERT" ]; then
+            echo "## APK DELIVERY: BLOCKED" >> $GITHUB_STEP_SUMMARY
+            echo "Persistent test signing key or reference certificate is not configured. No APK was produced. Run tools/make-test-keystore.sh once (see docs/SIGNING_AND_UPDATE.md)." >> $GITHUB_STEP_SUMMARY
+            echo "::error::APK SIGNING BLOCKED: secrets DRAKAI_TEST_* or variable DRAKAI_TEST_CERT_SHA256 missing"; exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Decode persistent test key
+        run: |
+          echo "${{ secrets.DRAKAI_TEST_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/test.jks"
+          echo "DRAKAI_TEST_KEYSTORE_PATH=$RUNNER_TEMP/test.jks" >> $GITHUB_ENV
+      - name: Build debug APK and separate-package test APK
+        env:
+          DRAKAI_TEST_KEYSTORE_PASSWORD: ${{ secrets.DRAKAI_TEST_KEYSTORE_PASSWORD }}
+          DRAKAI_TEST_KEY_ALIAS: ${{ secrets.DRAKAI_TEST_KEY_ALIAS }}
+          DRAKAI_TEST_KEY_PASSWORD: ${{ secrets.DRAKAI_TEST_KEY_PASSWORD }}
+        run: |
+          mkdir -p dist
+          ./gradlew :app:assembleDebug --no-daemon -q
+          cp app/build/outputs/apk/debug/app-debug.apk dist/DRAKAI-debug-${GITHUB_SHA::7}.apk
+          ./gradlew :app:clean :app:assembleDebug -PdrakAppIdSuffix=.test --no-daemon -q
+          cp app/build/outputs/apk/debug/app-debug.apk dist/DRAKAI-debug-test-package-${GITHUB_SHA::7}.apk
+      - name: Verify signature and certificate against the reference (stops delivery on mismatch)
+        run: |
+          for f in dist/*.apk; do echo "== $f"; bash ci/verify-signature.sh "$f" "$REF_CERT" | tee -a signer.txt || { echo "::error::certificate mismatch or invalid signature: $f"; exit 1; }; done
+          (cd dist && sha256sum *.apk | tee SHA256SUMS.txt)
+          cp signer.txt dist/SIGNER_CERT.txt; ls -l dist
+      - uses: actions/upload-artifact@v4
+        with: { name: drakai-debug-apk, path: dist/* }

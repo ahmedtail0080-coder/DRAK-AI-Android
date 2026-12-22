@@ -1,0 +1,62 @@
+name: DRAK AI signing self-test
+# Proves the signing MECHANISM with throw-away keys generated inside the runner (never delivered, never the owner's key):
+#  - Gradle signs with the key given by environment variables
+#  - two consecutive builds with the same key have the same certificate; a different key gives a different one
+#  - ci/verify-signature.sh rejects a certificate that differs from the reference
+#  - on an emulator: a same-cert update keeps app data, a different-cert update is refused
+on:
+  workflow_dispatch:
+  push:
+    branches: [ drak-ai-continue ]
+    paths: [ 'app/build.gradle.kts', 'ci/verify-signature.sh', 'ci/update-check.sh', '.github/workflows/drakai-signing-selftest.yml', '.github/workflows/drakai-build.yml' ]
+jobs:
+  mechanism:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v4
+        with: { packages: 'platform-tools platforms;android-34 build-tools;34.0.0' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Create two throw-away keys (A and B)
+        run: |
+          for k in A B; do keytool -genkeypair -keystore "$RUNNER_TEMP/$k.jks" -alias t -keyalg RSA -keysize 2048 -validity 30 -storepass selftest-$k -keypass selftest-$k -dname "CN=selftest $k" >/dev/null; done
+      - name: Build 1 and 2 with key A, build 3 with key B
+        run: |
+          mkdir -p out
+          build() { # key outname
+            DRAKAI_TEST_KEYSTORE_PATH="$RUNNER_TEMP/$1.jks" DRAKAI_TEST_KEYSTORE_PASSWORD=selftest-$1 DRAKAI_TEST_KEY_ALIAS=t DRAKAI_TEST_KEY_PASSWORD=selftest-$1 \
+              ./gradlew :app:clean :app:assembleDebug --no-daemon -q && cp app/build/outputs/apk/debug/app-debug.apk out/$2.apk
+          }
+          build A A1; build A A2; build B B1
+          ls -l out
+      - name: Certificates (apksigner)
+        run: |
+          set -e
+          c() { bash ci/verify-signature.sh out/$1.apk | awk -F= '/SIGNER_CERT_SHA256/{print $2}'; }
+          A1=$(c A1); A2=$(c A2); B1=$(c B1)
+          echo "A1=$A1"; echo "A2=$A2"; echo "B1=$B1"
+          [ "$A1" = "$A2" ] && echo "SELFTEST two consecutive builds, same key: identical certificate = OK" || { echo "SELFTEST FAIL: certificates differ for the same key"; exit 1; }
+          [ "$A1" != "$B1" ] && echo "SELFTEST different key: different certificate = OK" || { echo "SELFTEST FAIL: different keys gave the same certificate"; exit 1; }
+          bash ci/verify-signature.sh out/A2.apk "$A1" | grep -q "CERT_MATCH=OK" && echo "SELFTEST matching reference accepted = OK"
+          if bash ci/verify-signature.sh out/B1.apk "$A1" >/dev/null; then echo "SELFTEST FAIL: wrong certificate was accepted"; exit 1; else echo "SELFTEST wrong certificate rejected (delivery would stop) = OK"; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: selftest-apks-throwaway-keys, path: out/*.apk, retention-days: 1 }
+  update-keeps-data:
+    needs: mechanism
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: actions/download-artifact@v4
+        with: { name: selftest-apks-throwaway-keys, path: out }
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 27
+          arch: x86_64
+          target: default
+          script: bash ci/update-check.sh out/A1.apk out/A2.apk out/B1.apk
