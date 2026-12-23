@@ -28,6 +28,12 @@ jobs:
       - name: Lint summary (from XML report)
         if: always()
         run: python3 ci/lint-summary.py app/build/reports/lint-results-debug.xml --fail-on-error
+      - name: Release variant compiles (unsigned; proves the release build works, is NOT a deliverable)
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon 2>&1 | tee release-build.log; test ${PIPESTATUS[0]} -eq 0
+          f=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "RELEASE_UNSIGNED_BUILD: ok file=$(basename $f) bytes=$(stat -c %s $f) sha256=$(sha256sum $f | cut -d' ' -f1) (unsigned or signed only if owner secrets exist; not delivered)"
+          if ls app/build/outputs/apk/release/ | grep -q unsigned; then echo "RELEASE_SIGNING: unsigned (BLOCKED: owner release keystore not configured)"; fi
       - name: Dependency vulnerability audit (OSV.dev)
         run: |
           ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon > deps.txt 2>&1 || true
