@@ -34,10 +34,23 @@ class DahroogaUiTest {
     }.take(1500)
     private fun launch() { app.container.setPersona(true); scenario = ActivityScenario.launch(MainActivity::class.java); tab("DRAK") }
 
+    private fun pollWithFrames(timeoutMs: Long, cond: () -> Boolean) {
+        val end = android.os.SystemClock.elapsedRealtime() + timeoutMs
+        while (true) {
+            rule.waitForIdle()
+            if (cond()) return
+            if (android.os.SystemClock.elapsedRealtime() > end) throw androidx.compose.ui.test.ComposeTimeoutException("condition not met within $timeoutMs ms")
+            Thread.sleep(20)
+        }
+    }
+
     /** Waits like waitUntil but names the step, logs how long it really took (tag DRAK_TEST, collected by CI) and dumps the screen on timeout. */
     private fun step(name: String, timeoutMs: Long = 30_000, cond: () -> Boolean) {
         val t0 = android.os.SystemClock.elapsedRealtime()
-        try { rule.waitUntil(timeoutMs, cond) } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+        // Root cause of the API 34 flake (proved by DRAK_UI/DRAK_TEST logs: the recomposition after a state change ran exactly 15.0 s later, when the
+        // timeout handler called printToString): rule.waitUntil only sleeps and polls, it never makes Compose process a frame. On the API 34 emulator
+        // vsync is irregular, so the pending recomposition could wait forever. Syncing with Compose (waitForIdle) on every poll drives the frame clock.
+        try { pollWithFrames(timeoutMs, cond) } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
             val merged = runCatching { rule.onRoot().printToString(maxDepth = 12) }.getOrDefault("?")
             val unmerged = runCatching { rule.onRoot(useUnmergedTree = true).printToString(maxDepth = 14) }.getOrDefault("?")
             // how long does the main thread take to run a posted task right now (stall vs. stale state), and how many collectors does the persona flow have
@@ -73,10 +86,10 @@ class DahroogaUiTest {
     }
 
     @Test fun expressionSurvivesRecreateAndBackground() {
-        launch(); rule.waitUntil(10_000) { faceShown() }
-        scenario!!.recreate(); tab("DRAK"); rule.waitUntil(10_000) { faceShown() }
+        launch(); pollWithFrames(10_000L) { faceShown() }
+        scenario!!.recreate(); tab("DRAK"); pollWithFrames(10_000L) { faceShown() }
         scenario!!.moveToState(Lifecycle.State.CREATED); scenario!!.moveToState(Lifecycle.State.RESUMED)
-        tab("DRAK"); rule.waitUntil(10_000) { faceShown() }
+        tab("DRAK"); pollWithFrames(10_000L) { faceShown() }
     }
 
     private fun vm(): com.drak.ai.ui.MeetingViewModel {
@@ -84,16 +97,16 @@ class DahroogaUiTest {
         scenario!!.onActivity { v = androidx.lifecycle.ViewModelProvider(it)[com.drak.ai.ui.MeetingViewModel::class.java] }
         return v!!
     }
-    private fun waitLine(vm: com.drak.ai.ui.MeetingViewModel, part: String) = rule.waitUntil(10_000) { vm.agent.lines.value.any { !it.fromUser && it.text.contains(part) } }
+    private fun waitLine(vm: com.drak.ai.ui.MeetingViewModel, part: String) = pollWithFrames(10_000L) { vm.agent.lines.value.any { !it.fromUser && it.text.contains(part) } }
 
     /** Goes through the view model (the same entry the chat screen's send button calls) so the test does not depend on tab scrolling. */
     @Test fun stopCommandWorksWithoutAnyProvider_andDisablesThePersona() {
         launch()
         val v = vm()
         scenario!!.onActivity { v.ask("auto", "وقف دحروجة") }
-        rule.waitUntil(10_000) { !app.container.persona.value }
+        pollWithFrames(10_000L) { !app.container.persona.value }
         waitLine(v, "دحروجة والصوت")
-        rule.waitUntil(10_000) { !faceShown() }
+        pollWithFrames(10_000L) { !faceShown() }
     }
 
     @Test fun forgetCommandDeletesNothing() {
