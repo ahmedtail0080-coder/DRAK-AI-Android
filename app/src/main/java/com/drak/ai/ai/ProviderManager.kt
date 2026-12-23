@@ -124,10 +124,8 @@ class ProviderManager(
     fun setModel(id: String, model: String) { store.getProvider(id)?.let { store.upsertProvider(it.copy(model = model.trim())) } }
     fun remove(id: String) { if (!isBuiltIn(id)) { store.deleteProvider(id); keys.setProviderKey(id, "") } }
 
-    /** @return error text, or null when added. */
-    fun addCustom(name: String, baseUrl: String, model: String, key: String): String? {
-        if (name.isBlank() || model.isBlank()) return "الاسم والنموذج مطلوبان"
-        val b = normalizeBase(baseUrl)
+    /** HTTPS only, except plain HTTP to the device itself (local model server). Returns an Arabic error or null. */
+    private fun checkBase(b: String): String? {
         val uri = runCatching { URI(b) }.getOrNull() ?: return "عنوان الخادم غير صالح"
         val scheme = uri.scheme?.lowercase()
         val host = uri.host?.lowercase()
@@ -136,6 +134,28 @@ class ProviderManager(
         if (scheme != "https" && !(scheme == "http" && host in localHttpHosts)) {
             return "استخدم HTTPS؛ HTTP مسموح فقط للخادم المحلي (localhost أو 127.0.0.1 أو 10.0.2.2)"
         }
+        return null
+    }
+
+    fun brain(): ProviderConfig? = store.getProvider(Ids.DRAK)
+
+    /** Sets up (or updates) the private DRAK LLM server. The token is optional and is stored encrypted, never shown again. @return error text or null. */
+    fun configureBrain(baseUrl: String, model: String, token: String): String? {
+        if (model.isBlank()) return "اسم النموذج مطلوب"
+        val b = normalizeBase(baseUrl)
+        checkBase(b)?.let { return it }
+        val old = brain()
+        store.upsertProvider(ProviderConfig(Ids.DRAK, ProviderKind.OPENAI_COMPATIBLE.name, "DRAK LLM (خادم خاص)", b, model.trim(), old?.enabled ?: true, null, null, null))
+        if (token.isNotBlank()) keys.setProviderKey(Ids.DRAK, token.trim())
+        return null
+    }
+    fun clearBrain() { store.deleteProvider(Ids.DRAK); keys.setProviderKey(Ids.DRAK, "") }
+
+    /** @return error text, or null when added. */
+    fun addCustom(name: String, baseUrl: String, model: String, key: String): String? {
+        if (name.isBlank() || model.isBlank()) return "الاسم والنموذج مطلوبان"
+        val b = normalizeBase(baseUrl)
+        checkBase(b)?.let { return it }
         val id = "custom_" + name.trim().lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifEmpty { System.currentTimeMillis().toString() }
         if (store.getProvider(id) != null) return "يوجد مزود بنفس الاسم"
         store.upsertProvider(ProviderConfig(id, ProviderKind.OPENAI_COMPATIBLE.name, name.trim(), b, model.trim(), true, null, null, null))

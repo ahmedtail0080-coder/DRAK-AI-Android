@@ -111,8 +111,14 @@ object QaRunner {
             val l = c.providers.list().filter { it.config.enabled }; val k = l.count { it.hasKey }
             (if (k > 0) QaStatus.PASS else QaStatus.BLOCKED) to "enabled=${l.size} withKey=$k (no live call is made by QA)"
         }; onProgress(out.size)
-        check(out, "brain.status", "drak-llm", "DRAK LLM private server configured", "set the private server address (not available yet in settings)") {
-            QaStatus.BLOCKED to "no private-server endpoint setting exists yet; no trained weights exist"
+        check(out, "brain.status", "drak-llm", "DRAK LLM private server configured and last test OK", "Models tab → DRAK LLM: enter the server address and run the connection test") {
+            val b = c.providers.brain()
+            when {
+                b == null -> QaStatus.BLOCKED to "no private server configured; no trained DRAK weights exist"
+                b.lastStatus == "OK" -> QaStatus.PASS to "last connection test OK (not re-run by QA)"
+                b.lastStatus == "FAILED" -> QaStatus.FAIL to "last connection test failed"
+                else -> QaStatus.BLOCKED to "configured but never tested"
+            }
         }; onProgress(out.size)
         check(out, "crash.log", "stability", "No recorded crashes") {
             val has = (ctx.applicationContext as com.drak.ai.core.DrakApp).crash.hasCrash()

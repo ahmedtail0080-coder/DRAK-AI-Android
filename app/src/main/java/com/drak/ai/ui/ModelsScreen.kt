@@ -30,6 +30,7 @@ fun ModelsScreen(vm: MeetingViewModel) {
     var fallback by remember { mutableStateOf(vm.db.getSetting("router.fallback") == "1") }
 
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { BrainCard(vm) }
         item {
             Text("إدارة النماذج", style = MaterialTheme.typography.titleLarge)
             Text("المفاتيح من الإعدادات. المزودات المدفوعة لا تُستخدم قبل إدخال مفتاحك وتفعيلها. لا يُرسل أي طلب دون أمر منك.", fontSize = 12.sp)

@@ -1,5 +1,6 @@
 package com.drak.ai.ai
 
+import com.drak.ai.model.Ids
 import com.drak.ai.data.DrakDb
 import com.drak.ai.data.TaskStatus
 import com.drak.ai.model.ChatTurn
@@ -153,7 +154,9 @@ class DrakAgent(
         // Prefer tool-capable providers, but retain text-only compatible servers as chat fallbacks.
         val withTools = ModelRouter.rank(candidates, TaskNeeds(tools = true), preferred)
         val chatOnly = ModelRouter.rank(candidates, TaskNeeds(tools = false), preferred).filterNot { it.supportsTools }
-        val ranked = (withTools + chatOnly).distinctBy { it.id }.map { it.id }
+        var ranked = (withTools + chatOnly).distinctBy { it.id }.map { it.id }
+        // DRAK LLM is the core brain: when the private server is set up, automatic routing uses ONLY it. Company APIs are used for core chat only if the user turns cloud fallback on (or picks one explicitly).
+        if (Ids.DRAK in ranked && db.getSetting("brain.cloudFallback") != "1") ranked = listOf(Ids.DRAK)
         return when {
             choice == "auto" -> ranked
             db.getSetting("router.fallback") == "1" -> listOf(choice) + ranked.filter { it != choice }

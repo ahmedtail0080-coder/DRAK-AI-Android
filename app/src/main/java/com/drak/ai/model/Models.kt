@@ -36,4 +36,6 @@ object Ids {
     const val CHATGPT = "chatgpt"
     const val CLAUDE = "claude"
     const val GEMINI = "gemini"
+    /** The private DRAK LLM server (OpenAI-compatible endpoint the owner hosts). */
+    const val DRAK = "drak-llm"
 }
