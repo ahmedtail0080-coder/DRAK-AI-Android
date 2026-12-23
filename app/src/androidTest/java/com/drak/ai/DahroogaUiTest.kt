@@ -38,9 +38,15 @@ class DahroogaUiTest {
     private fun step(name: String, timeoutMs: Long = 30_000, cond: () -> Boolean) {
         val t0 = android.os.SystemClock.elapsedRealtime()
         try { rule.waitUntil(timeoutMs, cond) } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
-            val merged = runCatching { rule.onRoot().printToString(maxDepth = 12) }.getOrDefault("?").take(2500)
-            val unmerged = runCatching { rule.onRoot(useUnmergedTree = true).printToString(maxDepth = 14) }.getOrDefault("?").take(2500)
-            throw AssertionError("step '$name' not satisfied after ${android.os.SystemClock.elapsedRealtime() - t0} ms; persona=${app.container.persona.value}; screen=${dump()}\nMERGED_TREE=$merged\nUNMERGED_TREE=$unmerged", e)
+            val merged = runCatching { rule.onRoot().printToString(maxDepth = 12) }.getOrDefault("?")
+            val unmerged = runCatching { rule.onRoot(useUnmergedTree = true).printToString(maxDepth = 14) }.getOrDefault("?")
+            // how long does the main thread take to run a posted task right now (stall vs. stale state), and how many collectors does the persona flow have
+            val lat = LongArray(1) { -1 }; val t1 = android.os.SystemClock.elapsedRealtime(); val latch = java.util.concurrent.CountDownLatch(1)
+            android.os.Handler(android.os.Looper.getMainLooper()).post { lat[0] = android.os.SystemClock.elapsedRealtime() - t1; latch.countDown() }
+            latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            val info = "persona=${app.container.persona.value} subscribers=${app.container.persona.subscriptionCount.value} mainThreadLatencyMs=${lat[0]}"
+            for ((n, tree) in listOf("MERGED" to merged, "UNMERGED" to unmerged)) tree.chunked(3000).forEachIndexed { i, ch -> android.util.Log.e("DRAK_TEST", "$name $n[$i] $info\n$ch") }
+            throw AssertionError("step '$name' not satisfied after ${android.os.SystemClock.elapsedRealtime() - t0} ms; $info; screen=${dump()}", e)
         }
         android.util.Log.i("DRAK_TEST", "step '$name' took ${android.os.SystemClock.elapsedRealtime() - t0} ms")
     }
