@@ -47,6 +47,7 @@ fun MemoryScreen(vm: MeetingViewModel) {
 
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SdMemoryCard(vm)
+        LessonsCard(vm)
         Text("ما يتذكره DRAK", style = MaterialTheme.typography.titleLarge)
         Text("لا يُحفظ شيء تلقائيًا كحقيقة دائمة. كلمات المرور والمفاتيح وأرقام البطاقات لا تُحفظ. تتبع الذاكرة نطاقها: العام يراه الكل، وذاكرة المشروع تراها محادثات ذلك المشروع فقط.", fontSize = 11.sp)
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

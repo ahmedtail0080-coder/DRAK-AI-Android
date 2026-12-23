@@ -126,6 +126,7 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
     val memory by lazy { MemoryRepo(this, this) }
     val plans by lazy { com.drak.ai.ai.PlanRepo(this) }
     val files by lazy { FileRepo(this) }
+    val lessons by lazy { LessonRepo(this) }
     /** Project of the conversation the agent is currently serving; memories saved by the agent's tool go to this scope (null = global). */
     @Volatile var memoryScopeProject: Long? = null
 

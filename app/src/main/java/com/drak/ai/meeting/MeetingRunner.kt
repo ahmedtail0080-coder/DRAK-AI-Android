@@ -62,6 +62,8 @@ class MeetingRunner(
     private val accountant: UsageAccountant?,
     private val clock: () -> Long = System::currentTimeMillis,
     private val perModelTimeoutMs: Long = 60_000,
+    /** Called once with the finished outcome (never for failed/cancelled meetings). Errors in it never affect the meeting. */
+    private val onOutcome: (Long, MeetingRecord, Outcome) -> Unit = { _, _, _ -> },
 ) {
     private val _state = MutableStateFlow(RunState())
     val state: StateFlow<RunState> = _state.asStateFlow()
@@ -201,6 +203,7 @@ class MeetingRunner(
             val goal = rec.goal + if (rec.context.isNotBlank()) "\nContext from the manager: ${rec.context}" else ""
             val outcome = withTimeout(rec.maxMinutes * 60_000L) { MeetingCoordinator(members, rec.managerId, cfg, sink, budgetView, ledger).run(goal) }
             summary = outcome.summary?.toJson()?.toString()
+            runCatching { onOutcome(id, rec, outcome) }
             reason = outcome.stopReason.name
             status = when (outcome.stopReason) {
                 StopReason.NEEDS_REVIEW -> MeetingStatus.INTERRUPTED

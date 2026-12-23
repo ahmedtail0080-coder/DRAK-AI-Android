@@ -20,8 +20,8 @@ data class Lesson(
 /** Per-source rights flag: can outputs of this provider be used to train our weights? Unknown = no. */
 data class SourceRights(val retrievalAllowed: Boolean, val trainingAllowed: Boolean)
 
-class LessonPipeline(private val rights: Map<String, SourceRights> = emptyMap()) {
-    private val items = LinkedHashMap<String, Lesson>()
+class LessonPipeline(private val rights: Map<String, SourceRights> = emptyMap(), initial: List<Lesson> = emptyList()) {
+    private val items = LinkedHashMap<String, Lesson>().also { m -> initial.forEach { m[it.id] = it } }
     fun all() = items.values.toList()
     fun get(id: String) = items[id]
 
@@ -64,4 +64,21 @@ class LessonPipeline(private val rights: Map<String, SourceRights> = emptyMap())
 
     fun trainingSet() = items.values.filter { it.stage == LessonStage.TRAINING_READY }
     fun memorySet() = items.values.filter { it.stage == LessonStage.APPROVED || it.stage == LessonStage.TRAINING_READY }
+}
+
+/** Default rights: what a meeting concluded may be remembered, but is never training data unless the user's own words. Unknown sources are rejected. */
+object LessonRights {
+    const val MEETING = "meeting-consensus"
+    const val USER = "user"
+    val default = mapOf(MEETING to SourceRights(retrievalAllowed = true, trainingAllowed = false), USER to SourceRights(true, true))
+}
+
+/** Candidate lessons from a finished meeting: only what the participants AGREED on plus the recommendation. Opinions/disagreements/unverified items are never lessons. */
+object LessonExtractor {
+    fun fromMeeting(meetingId: Long, goal: String, agreements: List<String>, recommendation: String, structured: Boolean): List<Lesson> {
+        if (!structured) return emptyList()
+        val skill = goal.trim().replace(Regex("\\s+"), " ").take(40).ifBlank { "اجتماع" }
+        val texts = (agreements.map { it.trim() } + recommendation.trim()).filter { it.length >= 12 }.distinct().take(8)
+        return texts.mapIndexed { i, t -> Lesson("m$meetingId-$i", skill, t.take(600), LessonRights.MEETING, "meeting:$meetingId") }
+    }
 }

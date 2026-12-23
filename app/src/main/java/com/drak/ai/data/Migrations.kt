@@ -116,6 +116,11 @@ object Migrations {
                 "supported INTEGER NOT NULL, truncated INTEGER NOT NULL DEFAULT 0, note TEXT, part_label TEXT NOT NULL DEFAULT 'جزء', parts TEXT NOT NULL DEFAULT '[]', added_at INTEGER NOT NULL)",
             "CREATE INDEX idx_files_project ON files(project_id)",
         ),
+        // v10: learning lessons (candidate -> verified -> approved -> training_ready); text only, secrets redacted before insert
+        listOf(
+            "CREATE TABLE lessons(id TEXT PRIMARY KEY, skill TEXT NOT NULL, text TEXT NOT NULL, source_model TEXT NOT NULL, context TEXT NOT NULL, sensitive INTEGER NOT NULL DEFAULT 0, " +
+                "stage TEXT NOT NULL, reject_reason TEXT, checks TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)",
+        ),
     )
     val LATEST = steps.size
 }

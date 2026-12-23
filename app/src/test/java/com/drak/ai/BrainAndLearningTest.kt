@@ -79,4 +79,17 @@ class BrainAndLearningTest {
         assertEquals(LessonStage.VERIFIED, p.approve("s")!!.stage)
         assertEquals(LessonStage.APPROVED, p.approve("s", true)!!.stage)
     }
+
+    @Test fun meetingExtractionOnlyUsesAgreementsAndRecommendation() {
+        val ls = LessonExtractor.fromMeeting(7, "  بناء   تطبيق  ", listOf("اتفقوا على استخدام Room للتخزين", "قصير"), "ابدأوا بنموذج أولي صغير ثم اختبروه", true)
+        assertEquals(2, ls.size); assertTrue(ls.all { it.sourceModel == LessonRights.MEETING && it.stage == LessonStage.CANDIDATE })
+        assertEquals("بناء تطبيق", ls[0].skill); assertEquals("m7-0", ls[0].id)
+        assertTrue(LessonExtractor.fromMeeting(1, "g", listOf("اتفقوا على شيء طويل كفاية"), "توصية طويلة كفاية", false).isEmpty())
+    }
+    @Test fun meetingLessonsAreMemoryOnlyNeverTraining() {
+        val p = LessonPipeline(LessonRights.default)
+        val l = LessonExtractor.fromMeeting(1, "g", emptyList(), "توصية طويلة كفاية هنا", true).single()
+        p.propose(l); p.verify(l.id, "manual-user-check", true); p.approve(l.id); p.promoteToTraining(l.id)
+        assertEquals(LessonStage.APPROVED, p.get(l.id)!!.stage); assertTrue(p.trainingSet().isEmpty())
+    }
 }
