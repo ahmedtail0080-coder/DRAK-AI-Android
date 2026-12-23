@@ -36,15 +36,18 @@ class DahroogaUiTest {
 
     private fun pollWithFrames(timeoutMs: Long, cond: () -> Boolean) {
         val end = android.os.SystemClock.elapsedRealtime() + timeoutMs
-        while (true) {
-            // Drive Compose explicitly: let the main looper deliver the StateFlow update, then run recomposition + layout frames ourselves.
-            rule.runOnUiThread { }
-            rule.mainClock.autoAdvance = false
-            repeat(3) { rule.mainClock.advanceTimeByFrame() }
-            if (cond()) return
-            if (android.os.SystemClock.elapsedRealtime() > end) throw androidx.compose.ui.test.ComposeTimeoutException("condition not met within $timeoutMs ms")
-            Thread.sleep(20)
-        }
+        try {
+            while (true) {
+                // Drive Compose explicitly: let the main looper deliver the StateFlow update, then run recomposition + layout frames ourselves.
+                rule.runOnUiThread { }
+                rule.mainClock.autoAdvance = false
+                repeat(3) { rule.mainClock.advanceTimeByFrame() }
+                rule.mainClock.autoAdvance = true
+                if (cond()) return
+                if (android.os.SystemClock.elapsedRealtime() > end) throw androidx.compose.ui.test.ComposeTimeoutException("condition not met within $timeoutMs ms")
+                Thread.sleep(20)
+            }
+        } finally { rule.mainClock.autoAdvance = true }
     }
 
     /** Waits like waitUntil but names the step, logs how long it really took (tag DRAK_TEST, collected by CI) and dumps the screen on timeout. */
