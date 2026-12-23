@@ -96,4 +96,21 @@ class ProvidersTest {
         assertTrue(pm.test("claude").contains("لا يوجد"))
         assertEquals(0, server.requestCount)
     }
+
+    @Test fun drakBrainConfigureTestAndClear() {
+        assertNull(pm.brain())
+        assertNotNull(pm.configureBrain("http://example.com", "drak-1", ""))              // plain HTTP to a remote host is refused
+        assertNotNull(pm.configureBrain("https://gpu.example.com", "", ""))              // model name required
+        assertNull(pm.configureBrain("http://127.0.0.1:${server.port}", "drak-1", "tok-123456"))
+        val c = pm.brain()!!
+        assertEquals("drak-llm", c.id); assertTrue(pm.info("drak-llm")!!.hasKey)
+        server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"OK"}}]}"""))
+        // not routed through the OPENAI base-url override: the brain uses its own configured address
+        val r = runBlocking { pm.test("drak-llm") }
+        assertTrue(r, r.startsWith("متصل"))
+        assertEquals("OK", pm.brain()!!.lastStatus)
+        val req = server.takeRequest()
+        assertTrue(req.path!!.endsWith("/chat/completions")); assertEquals("Bearer tok-123456", req.getHeader("Authorization"))
+        pm.clearBrain(); assertNull(pm.brain())
+    }
 }
