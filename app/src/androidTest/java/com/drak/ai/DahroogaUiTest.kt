@@ -36,19 +36,16 @@ class DahroogaUiTest {
 
     private fun pollWithFrames(timeoutMs: Long, cond: () -> Boolean) {
         val end = android.os.SystemClock.elapsedRealtime() + timeoutMs
-        try {
-            while (true) {
-                // Drive Compose explicitly: let the main looper deliver the StateFlow update, then run recomposition + layout frames ourselves.
-                rule.runOnUiThread { }
-                rule.mainClock.autoAdvance = false
-                repeat(3) { rule.mainClock.advanceTimeByFrame() }
-                rule.mainClock.autoAdvance = true
-                if (cond()) return
-                if (android.os.SystemClock.elapsedRealtime() > end) throw androidx.compose.ui.test.ComposeTimeoutException("condition not met within $timeoutMs ms")
-                Thread.sleep(20)
-            }
-        } finally { rule.mainClock.autoAdvance = true }
+        while (true) {
+            rule.waitForIdle()
+            if (cond()) return
+            if (android.os.SystemClock.elapsedRealtime() > end) throw androidx.compose.ui.test.ComposeTimeoutException("condition not met within $timeoutMs ms")
+            Thread.sleep(20)
+        }
     }
+
+    /** A user flips the switch on the main thread. Flipping the StateFlow from the instrumentation thread races with Compose's test dispatcher (see CI logs run 51328453035: the collector never ran for 15 s). */
+    private fun setPersonaOnMain(on: Boolean) { rule.runOnUiThread { app.container.setPersona(on) } }
 
     /** Waits like waitUntil but names the step, logs how long it really took (tag DRAK_TEST, collected by CI) and dumps the screen on timeout. */
     private fun step(name: String, timeoutMs: Long = 30_000, cond: () -> Boolean) {
@@ -73,9 +70,9 @@ class DahroogaUiTest {
     @Test fun dahroogaIsShownInChat_andTheSwitchRestoresTheCoreFace() {
         launch()
         step("face shown after launch") { faceShown() }
-        app.container.setPersona(false)
+        setPersonaOnMain(false)
         step("face hidden after switch off") { !faceShown() }
-        app.container.setPersona(true)
+        setPersonaOnMain(true)
         step("face shown after switch on") { faceShown() }
     }
 
@@ -84,9 +81,9 @@ class DahroogaUiTest {
         launch(); step("initial face") { faceShown() }
         val delays = longArrayOf(0, 10, 50, 120, 0, 30, 300, 5, 80, 0, 200, 15)
         for (round in 0 until 3) for ((i, d) in delays.withIndex()) {
-            app.container.setPersona(false); if (d > 0) Thread.sleep(d)
+            setPersonaOnMain(false); if (d > 0) Thread.sleep(d)
             step("hidden r$round/$i", 15_000) { !faceShown() }
-            app.container.setPersona(true)
+            setPersonaOnMain(true)
             step("shown r$round/$i", 15_000) { faceShown() }
         }
     }
