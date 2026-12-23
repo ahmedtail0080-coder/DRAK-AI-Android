@@ -14,6 +14,7 @@ import com.drak.ai.orb.*
 @Composable
 fun CharacterFace(c: AppContainer, state: CoreState, level: Float, levelReal: Boolean, animated: Boolean, size: Dp, modifier: Modifier = Modifier) {
     val persona by c.persona.collectAsState()
+    if (com.drak.ai.BuildConfig.DEBUG) SideEffect { android.util.Log.i("DRAK_UI", "CharacterFace composed persona=$persona flow=${c.persona.value}") }
     // if/else with separate composables (no early return): each branch has its own state and effects, so a persona flip always swaps the whole subtree.
     if (persona) DahroogaBranch(c, state, level, levelReal, animated, size, modifier)
     else CoreFace(state, level, levelReal, animated, size, modifier)
@@ -21,6 +22,7 @@ fun CharacterFace(c: AppContainer, state: CoreState, level: Float, levelReal: Bo
 
 @Composable
 private fun DahroogaBranch(c: AppContainer, state: CoreState, level: Float, levelReal: Boolean, animated: Boolean, size: Dp, modifier: Modifier) {
+    if (com.drak.ai.BuildConfig.DEBUG) SideEffect { android.util.Log.i("DRAK_UI", "DahroogaBranch composed") }
     val hints by c.director.hints.collectAsState()
     val cam by c.vision.status.collectAsState()
     val share by c.screenShare.status.collectAsState()
