@@ -28,6 +28,7 @@ class AppContainer(val app: Application) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val db by lazy { DrakDb(app, anchor = AuditAnchor(KeystoreMacKey("drak_audit_anchor_hmac"), PrefsAnchorStorage(app))) }
     val keys by lazy { KeyStore(app) }
+    val sdMemory by lazy { com.drak.ai.storage.SdMemoryService(app, db) }
     val core by lazy { CoreController(appScope) }
     val apps by lazy { AndroidAppCatalog(app) }
     val accountant by lazy {

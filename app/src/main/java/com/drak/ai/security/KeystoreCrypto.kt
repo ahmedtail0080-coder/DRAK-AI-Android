@@ -15,6 +15,9 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class KeystoreCrypto(private val alias: String = "drak_master_v1") {
 
+    /** The non-exportable master key, for encrypting blobs (e.g. SD snapshots). Never leaves the Keystore. */
+    fun secretKey(): SecretKey = key()
+
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(alias, null) as? SecretKey)?.let { return it }

@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         dictationRef?.cancel() // never keep the microphone open while the app is not visible
+        Thread { runCatching { applicationContext.container.sdMemory.autoSaveIfDue() } }.start()
         super.onStop()
     }
 

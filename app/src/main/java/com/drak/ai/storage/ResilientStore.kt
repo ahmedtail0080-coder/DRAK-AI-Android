@@ -58,6 +58,23 @@ class ResilientStore(
         catch (e: Exception) { fallback.read(name) }
     }
 
+    /** All names visible right now (primary when reachable, plus the fallback). */
+    fun names(): Set<String> {
+        val a = try { if (primary.isAvailable()) primary.list() else emptyList() } catch (e: Exception) { emptyList() }
+        return (a + fallback.list()).toSet()
+    }
+    fun delete(name: String) {
+        try { if (primary.isAvailable()) primary.delete(name) } catch (e: Exception) { /* card gone: the fallback copy is removed below */ }
+        fallback.delete(name); pending.remove(name)
+    }
+    fun status(): StorageStatus {
+        val up = try { primary.isAvailable() } catch (e: Exception) { false }
+        val free = try { if (up) primary.freeBytes() else 0L } catch (e: Exception) { 0L }
+        val n = names()
+        val bytes = n.sumOf { (try { read(it)?.size } catch (e: Exception) { null } ?: 0).toLong() }
+        return StorageStatus(up, free, n.size, pending.size, bytes)
+    }
+
     /** Copies pending items to the primary. Returns the number synced; failures stay pending. */
     fun sync(): Int {
         if (primaryProblem(0) != null) return 0
