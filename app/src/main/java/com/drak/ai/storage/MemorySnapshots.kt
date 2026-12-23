@@ -1,7 +1,6 @@
 package com.drak.ai.storage
 
 import java.security.GeneralSecurityException
-import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -17,8 +16,10 @@ interface BlobCipher {
 class AesGcmCipher(private val key: () -> SecretKey) : BlobCipher {
     private val magic = "DRK1".toByteArray()
     override fun encrypt(plain: ByteArray): ByteArray {
-        val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
-        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, key(), GCMParameterSpec(128, iv))
+        // The provider must generate the IV: Android Keystore keys refuse a caller-provided IV (found by the QA bridge on emulators API 27/29/34).
+        val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, key())
+        val iv = c.iv
+        check(iv.size == 12) { "unexpected IV size ${iv.size}" }
         return magic + iv + c.doFinal(plain)
     }
     override fun decrypt(data: ByteArray): ByteArray? = try {
