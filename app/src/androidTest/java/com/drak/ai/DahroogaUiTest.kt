@@ -37,7 +37,10 @@ class DahroogaUiTest {
     private fun pollWithFrames(timeoutMs: Long, cond: () -> Boolean) {
         val end = android.os.SystemClock.elapsedRealtime() + timeoutMs
         while (true) {
-            rule.waitForIdle()
+            // Drive Compose explicitly: let the main looper deliver the StateFlow update, then run recomposition + layout frames ourselves.
+            rule.runOnUiThread { }
+            rule.mainClock.autoAdvance = false
+            repeat(3) { rule.mainClock.advanceTimeByFrame() }
             if (cond()) return
             if (android.os.SystemClock.elapsedRealtime() > end) throw androidx.compose.ui.test.ComposeTimeoutException("condition not met within $timeoutMs ms")
             Thread.sleep(20)
