@@ -81,3 +81,8 @@ Tests on c595190: unit 331/331, lint 0 errors/25 warnings, OSV 105/0, emulators 
 - Docs: `docs/DRAK_LLM.md` (no weights exist; no training run; base model not finally chosen).
 - NOT DONE yet: Android SAF `BlobStore` implementation + UI for SD folder choice; encrypted SD content; wiring brain/lessons into the meeting room + UI; new home screen per reference image; DRAK Device QA Bridge; API 34 flaky test root cause (diagnostics only); continuous voice mode; remote model list refresh; Release build; signed APK (waits for user key setup).
 - Signing: still waiting for the user to run `tools/make-test-keystore.sh` in Termux; no APK is delivered until cert match is verified.
+
+## Round "final comprehensive order" — closing state (12-23)
+HEAD `ef387d8` (+ this log commit). main unchanged (`800547f`). CI on `ef387d8`: unit 392/392; emulators API 27 122/122, API 29 121 + 1 skipped (camera), API 34 122/122; lint 0 errors; OSV 0 vulns; release variant compiles unsigned (BLOCKED for signing).
+Done: home screen, SD memory (SAF + AES-GCM + fallback), lessons wired to meetings, QA bridge (found and fixed a real Keystore IV bug), continuous voice loop, DRAK LLM private-server path + licence review, API 34 flake root-caused to the test harness (instrumentation-thread StateFlow flips; main-thread flips pass a 36-flip stress on 27/29/34).
+Not done: designed art asset for Dahrooga, real-device tests (OPPO A3s), real server test of DRAK LLM, trained weights, signed APK (owner key), button audit completion, SD on a real card, lessons in backup codec.
