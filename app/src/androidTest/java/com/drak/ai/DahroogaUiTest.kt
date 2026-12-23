@@ -38,7 +38,9 @@ class DahroogaUiTest {
     private fun step(name: String, timeoutMs: Long = 30_000, cond: () -> Boolean) {
         val t0 = android.os.SystemClock.elapsedRealtime()
         try { rule.waitUntil(timeoutMs, cond) } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
-            throw AssertionError("step '$name' not satisfied after ${android.os.SystemClock.elapsedRealtime() - t0} ms; persona=${app.container.persona.value}; screen=${dump()}", e)
+            val merged = runCatching { rule.onRoot().printToString(maxDepth = 12) }.getOrDefault("?").take(2500)
+            val unmerged = runCatching { rule.onRoot(useUnmergedTree = true).printToString(maxDepth = 14) }.getOrDefault("?").take(2500)
+            throw AssertionError("step '$name' not satisfied after ${android.os.SystemClock.elapsedRealtime() - t0} ms; persona=${app.container.persona.value}; screen=${dump()}\nMERGED_TREE=$merged\nUNMERGED_TREE=$unmerged", e)
         }
         android.util.Log.i("DRAK_TEST", "step '$name' took ${android.os.SystemClock.elapsedRealtime() - t0} ms")
     }
@@ -50,6 +52,18 @@ class DahroogaUiTest {
         step("face hidden after switch off") { !faceShown() }
         app.container.setPersona(true)
         step("face shown after switch on") { faceShown() }
+    }
+
+    /** Hunts the intermittent API 34 failure: flips the persona switch many times, quickly and slowly, and requires the face to follow every flip. */
+    @Test fun personaSwitchFollowsEveryFlip_stress() {
+        launch(); step("initial face") { faceShown() }
+        val delays = longArrayOf(0, 10, 50, 120, 0, 30, 300, 5, 80, 0, 200, 15)
+        for (round in 0 until 3) for ((i, d) in delays.withIndex()) {
+            app.container.setPersona(false); if (d > 0) Thread.sleep(d)
+            step("hidden r$round/$i", 15_000) { !faceShown() }
+            app.container.setPersona(true)
+            step("shown r$round/$i", 15_000) { faceShown() }
+        }
     }
 
     @Test fun expressionSurvivesRecreateAndBackground() {
