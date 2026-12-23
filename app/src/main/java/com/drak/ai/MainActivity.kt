@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Root(c: com.drak.ai.core.AppContainer) {
-        var tab by remember { mutableIntStateOf(if (c.providers.list().any { it.config.enabled && it.hasKey }) TAB_CHAT else TAB_SETTINGS) }
+        var tab by remember { mutableIntStateOf(TAB_HOME) }
         var lite by remember { mutableStateOf(c.liteMode()) }
         var dictated by remember { mutableStateOf<String?>(null) }
 
@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
                 Nav.sections[section].pages.forEach { p -> FilterChip(tab == p, { tab = p }, label = { Text(Nav.label(p)) }) }
             }
             when (tab) {
+                TAB_HOME -> HomeScreen(vm, lite, onMeeting = { tab = TAB_MEETINGS }, onChat = { tab = TAB_CHAT }, onFiles = { tab = TAB_FILES }, onSettings = { tab = TAB_SETTINGS }, onMic = { dictate(); tab = TAB_CHAT })
                 TAB_ROOM -> MeetingScreen(vm, dictated, { dictated = null }, dictate) { tab = TAB_SETTINGS }
                 TAB_CHAT -> ChatScreen(vm, lite, dictated, { dictated = null }, dictate, onConversations = { tab = TAB_CONVS })
                 TAB_MODELS -> ModelsScreen(vm)
@@ -141,7 +142,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val TAB_ROOM = 0; const val TAB_CHAT = 1; const val TAB_MODELS = 2; const val TAB_TASKS = 3
-        const val TAB_TOOLS = 4; const val TAB_MEMORY = 5; const val TAB_SECURITY = 6; const val TAB_SETTINGS = 7; const val TAB_WORKSPACE = 8; const val TAB_GITHUB = 9; const val TAB_USAGE = 10; const val TAB_MEETINGS = 11; const val TAB_CONVS = 12; const val TAB_PROJECTS = 13; const val TAB_PLANS = 14; const val TAB_FILES = 15; const val TAB_DIAG = 16; const val TAB_MCP = 17; const val TAB_VISION = 18
+        const val TAB_TOOLS = 4; const val TAB_MEMORY = 5; const val TAB_SECURITY = 6; const val TAB_SETTINGS = 7; const val TAB_WORKSPACE = 8; const val TAB_GITHUB = 9; const val TAB_USAGE = 10; const val TAB_MEETINGS = 11; const val TAB_CONVS = 12; const val TAB_PROJECTS = 13; const val TAB_PLANS = 14; const val TAB_FILES = 15; const val TAB_DIAG = 16; const val TAB_MCP = 17; const val TAB_VISION = 18; const val TAB_HOME = 19
         const val EXTRA_TAB = "drak.tab"
         const val EXTRA_COMMAND = "drak.command"
     }
