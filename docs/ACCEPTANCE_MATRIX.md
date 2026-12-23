@@ -16,7 +16,7 @@ Legend: **IT** = IMPLEMENTED AND TESTED (automated: JVM unit tests and/or emulat
 | DRAK LLM | Private OpenAI-compatible server config/test, core routing only to it, cloud fallback opt-in | IT (compile + unit) / INDT (never run against a real server) | no server exists |
 | DRAK LLM | Release registry, eval gate, rollback | IT (JVM) | in-memory only; not persisted/wired to UI |
 | DRAK LLM | Trained weights, training run, benchmark vs other models | **NI / BLOCKED (GPU, data, licence review)** | `docs/DRAK_LLM.md` |
-| DRAK LLM | Base model decision | **NI** — licences not read from primary sources yet | |
+| DRAK LLM | Base model | Provisional: Qwen3-8B (Apache-2.0 per its HF page); Gemma rejected; Llama/Mistral licences not read; Arabic quality unmeasured | `docs/DRAK_LLM.md` |
 | Meeting | Roles, multi-model rounds, summary (pre-existing) | IT (mock providers) | no real provider keys tested |
 | Learning | Lesson pipeline + DB + review card; meetings propose lessons; approved → memory only | IT (unit) / INDT (UI on device) | no weight training exists (BLOCKED) |
 | SD memory | SAF folder pick, AES-GCM snapshots, verify-before-rotate, fallback + sync, restore | IT (JVM: removal/full/corrupt/tamper) / INDT (real SAF + real SD card) | Keystore key lost on reinstall → snapshots unreadable (documented); lessons not in backup codec |

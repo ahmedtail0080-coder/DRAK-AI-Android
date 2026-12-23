@@ -5,9 +5,9 @@
 |---|---|
 | Release registry (register / eval gate / activate / rollback) | IMPLEMENTED AND TESTED (JVM unit tests, `BrainAndLearningTest`) |
 | Status resolver (no silent cloud fallback) | IMPLEMENTED AND TESTED (JVM) |
-| Chat transport to a private server | Uses the existing OpenAI-compatible provider kind (self-hosted llama.cpp / vLLM / Ollama on a loopback or private address is detected as "local", unbilled). NOT DEVICE-TESTED, NOT TESTED against a real server |
+| Chat transport to a private server | **Models tab → "DRAK LLM"**: address (HTTPS only; plain HTTP only to the device itself), model name, optional token (stored encrypted), real connection test. When set, automatic chat routes ONLY to it; company APIs are used for core chat only if the user turns "cloud fallback" on. Tested against a mock server (emulator tests). NOT tested against a real model server. Setup steps: `docs/DRAK_LLM_SERVER.md` |
 | **Trained weights** | **NONE. No DRAK-specific weights exist.** No training was run. No GPU was available. Nothing here is a trained model |
-| Base model chosen | **Not finally chosen** (see below); needs a licence read from the model card + an Arabic/Egyptian evaluation run on a GPU host |
+| Base model | **Provisional choice: Qwen3-8B** (licence shown on its Hugging Face page: `apache-2.0`, with a LICENSE file; retrieved 2026-12-07). Final adoption still needs an Arabic/Egyptian evaluation run on a GPU host and the repo's own LICENSE text kept with any redistribution |
 | Quality vs ChatGPT/Claude | **Not measured. No claim is made.** |
 
 ## Independence rule
@@ -15,14 +15,12 @@ Core replies must not depend on ChatGPT / Claude / Gemini APIs. External provide
 advisers only. When the private server is missing or unreachable, `BrainStatusResolver` reports
 `NOT_CONFIGURED` / `UNREACHABLE` and the app says so; only deterministic local commands (Charter) keep working.
 
-## Candidate bases (shortlist — licence text must be re-read from each model card before adoption)
-Selection criteria: permissive licence that allows modification, fine-tuning and redistribution of derivatives;
-Arabic quality; size that fits a rented/own GPU with 4-bit quantisation; active tooling (LoRA/QLoRA, GGUF).
-- Qwen family — generally published under Apache-2.0 (some sizes use a separate Qwen licence: check per size). Strong multilingual/Arabic. Preferred starting point.
-- Mistral small/7B-class — Apache-2.0 for several releases; weaker Arabic.
-- Gemma — "Gemma Terms of Use" (use restrictions, not OSI open source): legal review needed before redistributing derivatives.
-- Llama — Meta community licence (attribution, acceptable-use policy, scale clause): review needed.
-I did not read these licences from the primary sources in this session; the above is a shortlist, not a legal opinion.
+## Licence review (what was actually read)
+- **Qwen3-8B** — Hugging Face model page metadata: `License: apache-2.0`; the repo has a `LICENSE` file (retrieved via fetch, stored copy 2026-12-07). The licence *text itself* was not displayed, so keep the repo's LICENSE file with any redistribution. A news report (eWeek, Aug 2026) says the large "Max"-class Qwen model uses a custom licence with a revenue-based clause while mid-size models are Apache-2.0: **check each size/version separately**.
+- **Gemma** — Google's Gemma Terms of Use page read (2026-11-17 copy): custom agreement, not described as open source; use restrictions via a Prohibited Use Policy, pass-on obligations for redistributed derivatives, Google may restrict usage remotely, and "Model Derivatives" include models trained on Gemma outputs/distillation. **Not chosen** (obligations + distillation clause make it a poor fit as a base we fine-tune and keep).
+- **Llama / Mistral** — licence pages were NOT read in this session: no claim made.
+Selection criteria: permissive licence that allows modification/fine-tuning/redistribution of derivatives; Arabic quality (to be measured with the eval suites); size that fits a rented/own GPU with 4-bit quantisation; LoRA/QLoRA + GGUF tooling.
+This is not legal advice.
 
 ## Running it (what the phone does and does not do)
 OPPO A3s (2 GB RAM) is the client only: UI, voice, camera, storage. The model runs on a private host the user
