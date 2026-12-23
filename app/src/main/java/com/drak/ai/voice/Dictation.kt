@@ -40,6 +40,8 @@ class Dictation(
     private val onText: (String) -> Unit,
     private val log: (String) -> Unit = {},
     private val languages: List<String> = listOf("ar-EG", "ar"),
+    /** Called at the end of every session: [delivered] = text was handed to [onText]; [message] = reason when it ended without text (null = user cancelled). */
+    private val onEnded: (delivered: Boolean, message: String?) -> Unit = { _, _ -> },
 ) {
     private val _ui = MutableStateFlow(ListenUi())
     val ui: StateFlow<ListenUi> = _ui.asStateFlow()
@@ -91,7 +93,7 @@ class Dictation(
     private fun finishWith(text: String?) {
         val t = text?.trim().orEmpty()
         if (t.isEmpty()) { end(HEARD_NOTHING); return }
-        end(null)
+        end(null, delivered = true)
         onText(t)
     }
 
@@ -103,13 +105,15 @@ class Dictation(
         end(messageFor(code))
     }
 
-    private fun end(message: String?) { core.end(SOURCE); _ui.value = ListenUi(message = message) }
+    private fun end(message: String?, delivered: Boolean = false) { core.end(SOURCE); _ui.value = ListenUi(message = message); onEnded(delivered, message) }
 
     companion object {
         const val SOURCE = "dictation"
         const val DENIED = "إذن الميكروفون مرفوض؛ يمكنك منحه من تبويب الأمان، والكتابة تعمل كالمعتاد"
         const val NO_RECOGNIZER = "التعرف على الكلام غير متاح على هذا الجهاز؛ يمكنك الكتابة بدلًا منه"
         const val HEARD_NOTHING = "لم أسمع كلامًا واضحًا؛ جرّب مرة أخرى أو اكتب"
+        /** Messages that mean "nobody spoke" (as opposed to a real failure). */
+        fun isQuiet(message: String) = message == HEARD_NOTHING || message == messageFor(6) || message == messageFor(7)
         fun messageFor(code: Int): String = when (code) {
             1, 2, 4, 11 -> "تعذّر الاتصال بخدمة التعرف على الكلام (قد تحتاج إنترنت)؛ يمكنك الكتابة"
             3 -> "مشكلة في تسجيل الصوت من الميكروفون"

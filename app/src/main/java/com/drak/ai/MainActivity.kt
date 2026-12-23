@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
     private var startTab by mutableIntStateOf(-1)
     private var startCommand by mutableStateOf<String?>(null)
     private var dictationRef: com.drak.ai.voice.Dictation? = null
+    private var loopStopper: (String) -> Unit = {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        loopStopper("التطبيق خرج من الشاشة؛ أوقفتُ المحادثة الصوتية")
         dictationRef?.cancel() // never keep the microphone open while the app is not visible
         Thread { runCatching { applicationContext.container.sdMemory.autoSaveIfDue() } }.start()
         super.onStop()
@@ -77,16 +79,36 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(startTab) { if (startTab in Nav.pageLabels.indices) { tab = startTab; startTab = -1 } }
         LaunchedEffect(startCommand) { startCommand?.let { cmd -> tab = 1; vm.ask("auto", cmd); startCommand = null } }
 
+        var loopRef by remember { mutableStateOf<com.drak.ai.voice.ConversationLoop?>(null) }
         val dictation = remember {
             com.drak.ai.voice.Dictation(
                 c.core, com.drak.ai.voice.AndroidSpeech(this@MainActivity),
-                onText = { dictated = it },
+                onText = { t -> val l = loopRef; if (l != null && l.active) l.onHeard(t) else dictated = t },
                 log = { c.db.log("WARN", "voice", it) },
+                onEnded = { delivered, msg -> loopRef?.onListenEnded(delivered, msg) },
             ).also { dictationRef = it }
         }
+        val micGranted = { androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        val loop = remember {
+            com.drak.ai.voice.ConversationLoop(
+                listen = { if (!micGranted() || !dictation.ui.value.phase.let { it == com.drak.ai.voice.ListenPhase.IDLE }) false else { vm.speaker.stop(); dictation.onPermissionResult(true); dictation.ui.value.phase == com.drak.ai.voice.ListenPhase.LISTENING } },
+                send = { t -> vm.ask("auto", t) { ok, spoke -> loopRef?.onReply(ok, spoke) } },
+            ).also { loopRef = it; loopStopper = { r -> it.stop(r) } }
+        }
+        val speaking by vm.speaker.speaking.collectAsState()
+        val convUi by loop.ui.collectAsState()
+        // spoken reply finished -> listen again; if the voice never starts within 5 s (engine problem) do not hang
+        LaunchedEffect(convUi.phase, speaking) {
+            if (convUi.phase == com.drak.ai.voice.ConvPhase.SPEAKING) {
+                if (speaking) { while (vm.speaker.speaking.value) kotlinx.coroutines.delay(150); kotlinx.coroutines.delay(400); loop.onSpeechDone() }
+                else { kotlinx.coroutines.delay(5000); if (!vm.speaker.speaking.value) loop.onSpeechDone() }
+            }
+        }
         DisposableEffect(Unit) { onDispose { dictation.shutdown(); dictationRef = null } }
+        var voiceChatAfterGrant by remember { mutableStateOf(false) }
         val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-            dictation.onPermissionResult(ok)
+            if (voiceChatAfterGrant) { voiceChatAfterGrant = false; if (ok) loopRef?.start() else dictation.onPermissionResult(false) }
+            else dictation.onPermissionResult(ok)
             vm.bump()
         }
         val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::backupTo) }
@@ -103,6 +125,7 @@ class MainActivity : ComponentActivity() {
 
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             com.drak.ai.ui.ScreenShareBanner(vm)
+            com.drak.ai.ui.ConversationBar(loop) { dictation.cancel(); vm.speaker.stop() }
             com.drak.ai.ui.ListeningBar(dictation) { vm.speaker.stop(); micPerm.launch(Manifest.permission.RECORD_AUDIO) }
             val section = Nav.sectionOf(tab)
             ScrollableTabRow(selectedTabIndex = section, edgePadding = 0.dp) {
@@ -117,7 +140,7 @@ class MainActivity : ComponentActivity() {
             when (tab) {
                 TAB_HOME -> HomeScreen(vm, lite, onMeeting = { tab = TAB_MEETINGS }, onChat = { tab = TAB_CHAT }, onFiles = { tab = TAB_FILES }, onSettings = { tab = TAB_SETTINGS }, onMic = { dictate(); tab = TAB_CHAT })
                 TAB_ROOM -> MeetingScreen(vm, dictated, { dictated = null }, dictate) { tab = TAB_SETTINGS }
-                TAB_CHAT -> ChatScreen(vm, lite, dictated, { dictated = null }, dictate, onConversations = { tab = TAB_CONVS })
+                TAB_CHAT -> ChatScreen(vm, lite, dictated, { dictated = null }, dictate, onConversations = { tab = TAB_CONVS }, onVoiceChat = { if (loop.active) { loop.stop("أوقفتَ المحادثة الصوتية"); dictation.cancel(); vm.speaker.stop() } else if (micGranted()) loop.start() else { voiceChatAfterGrant = true; micPerm.launch(Manifest.permission.RECORD_AUDIO) } }, voiceChatOn = convUi.active)
                 TAB_MODELS -> ModelsScreen(vm)
                 TAB_TASKS -> TasksScreen(vm)
                 TAB_TOOLS -> ToolsScreen(vm)

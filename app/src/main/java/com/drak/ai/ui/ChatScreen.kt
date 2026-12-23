@@ -24,7 +24,7 @@ import com.drak.ai.tools.Risk
 import com.drak.ai.voice.SpeakerStatus
 
 @Composable
-fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictatedConsumed: () -> Unit, onDictate: () -> Unit, onConversations: () -> Unit = {}) {
+fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictatedConsumed: () -> Unit, onDictate: () -> Unit, onConversations: () -> Unit = {}, onVoiceChat: () -> Unit = {}, voiceChatOn: Boolean = false) {
     val convId by vm.agent.conversationId.collectAsState()
     val lines by vm.agent.lines.collectAsState()
     val busy by vm.agent.busy.collectAsState()
@@ -92,6 +92,7 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
             Text("حالة الصوت: $voiceNote", fontSize = 11.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(enabled = speakerStatus is SpeakerStatus.Ready, onClick = { vm.speaker.speak("أهلًا، أنا دحروجة. ده اختبار الصوت.") }) { Text("🔈 جرّب الصوت") }
+                OutlinedButton(onClick = onVoiceChat) { Text(if (voiceChatOn) "⏹ إنهاء المحادثة الصوتية" else "🎙 محادثة صوتية مستمرة") }
                 OutlinedButton(onClick = { com.drak.ai.voice.VoiceSetup.open(ctx) }) { Text("تثبيت/اختيار صوت") }
             }
             if (speakerStatus !is SpeakerStatus.Ready) Text(com.drak.ai.voice.VoiceSetup.GUIDE, fontSize = 11.sp)

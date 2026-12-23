@@ -115,7 +115,7 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     /** Spoken replies are ON by default when the device really has an Arabic voice (Ready), and stay under the user's explicit choice once they toggle it. */
     fun voiceReplyOn(): Boolean = when (db.getSetting("voice.speak")) { "1" -> true; "0" -> false; else -> speaker.status.value is com.drak.ai.voice.SpeakerStatus.Ready }
     /** @return true only if the request was accepted (not blank, not a duplicate, nothing else running); the caller clears its input box only then. */
-    fun ask(choice: String, text: String): Boolean {
+    fun ask(choice: String, text: String, onDone: ((ok: Boolean, spoke: Boolean) -> Unit)? = null): Boolean {
         if (text.isBlank()) return false
         // Charter: stop/silence/cancel/forget are handled here, on the device, before any model can see (or refuse) them.
         Charter.localCommand(text)?.let { cmd ->
@@ -127,6 +127,7 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
             }
             c.db.audit("persona", "-", "charter_local_command", "user", cmd.name, "")
             agent.localExchange(text.trim(), Charter.answerFor(cmd)); bump()
+            onDone?.invoke(false, false)   // local stop/silence commands also end a voice conversation
             return true
         }
         if (agent.busy.value || asking) return false
@@ -135,10 +136,11 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
         agentJob = viewModelScope.launch {
             val r = try { agent.ask(choice, text.trim()) } finally { asking = false }
             if (!r.ok) failedText.value = text.trim()
-            if (r.ok && voiceReplyOn()) speaker.speak(r.text)
+            val spoke = r.ok && voiceReplyOn() && speaker.speak(r.text)
             if (r.ok && VoiceStyle.isJoke(r.text)) c.director.laugh()
             if (r.text.isBlank()) c.director.confused()
             bump()
+            onDone?.invoke(r.ok, spoke)
         }
         return true
     }
