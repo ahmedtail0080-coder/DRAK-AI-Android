@@ -41,7 +41,8 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
         val active = brainRegistry.active() ?: return false
         return active.status == com.drak.ai.brain.ReleaseStatus.ACTIVE &&
             config.model == "drak-llm" && config.lastStatus == "OK" && config.lastOkAt != null
-    }    val speaker = c.speaker
+    }
+    val speaker = c.speaker
 
     private fun readMeetingDirectory(): Pair<List<Participant>, Map<String, Boolean>> {
         val infos = providers.list()
