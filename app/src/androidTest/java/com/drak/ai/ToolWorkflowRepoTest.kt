@@ -168,6 +168,25 @@ class ToolWorkflowRepoTest {
         assertEquals("RUNNING", repo.run(runId)!!.state)
         db.close()
     }
+    @Test fun migrationFromVersionElevenMarksOldRunningWorkAsInterrupted() {
+        val name = "tw_restart_migrate_${System.nanoTime()}.db"
+        names += name
+        val file = context.getDatabasePath(name).also { it.parentFile?.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            for (i in 0 until 11) Migrations.steps[i].forEach { old.execSQL(it) }
+            old.execSQL("INSERT INTO tool_workflows(id,name,description,current_version,enabled,created_at,updated_at) VALUES('createApp','app','',1,1,1,1)")
+            old.execSQL("INSERT INTO tool_workflow_versions(workflow_id,version,definition_json,sha256,created_at) VALUES('createApp',1,'{}','legacy-hash',1)")
+            old.execSQL("INSERT INTO tool_workflow_runs(workflow_id,version,state,created_at,updated_at) VALUES('createApp',1,'RUNNING',2,2)")
+            old.version = 11
+        }
+
+        val upgraded = DrakDb(context, name)
+        assertEquals(12, upgraded.readableDatabase.version)
+        val repo = ToolWorkflowRepo(upgraded, processSessionId = "new-process-after-upgrade")
+        assertEquals(1, repo.recoverInterruptedRuns(now = 3))
+        assertEquals("INTERRUPTED", repo.run(1)!!.state)
+        upgraded.close()
+    }
     @Test fun migrationFromVersionTenAddsWorkflowTablesWithoutLosingExistingTables() {
         val name = "tw_migrate_${System.nanoTime()}.db"
         names += name
