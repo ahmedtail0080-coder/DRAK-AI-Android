@@ -39,10 +39,12 @@ class ToolWorkflowPlanParserTest {
               "title":"إنشاء تطبيق",
               "steps":[
                 {"id":"generate","tool":"project.generate","arguments":{"brief":"تطبيق ملاحظات","offline":true,"maxFiles":8}},
-                {"id":"build","tool":"project.build","arguments":{"source":{"$fromStep":"generate"}},"dependsOn":["generate"]}
+                {"id":"build","tool":"project.build","arguments":{"source":{"${'$'}fromStep":"generate"}},"dependsOn":["generate"]}
               ]
             }
         """.trimIndent()
+
+        assertTrue(raw.contains(36.toChar().toString() + "fromStep"))
 
         val p = ToolWorkflowPlanParser.parse(raw, "createApp", specs)
         assertEquals("إنشاء تطبيق", p.title)
@@ -75,7 +77,7 @@ class ToolWorkflowPlanParserTest {
     @Test fun forwardStepReferenceIsRejected() {
         val raw = """
             {"title":"x","steps":[
-              {"id":"build","tool":"project.build","arguments":{"source":{"$fromStep":"generate"}}},
+              {"id":"build","tool":"project.build","arguments":{"source":{"${'$'}fromStep":"generate"}}},
               {"id":"generate","tool":"project.generate","arguments":{"brief":"x"}}
             ]}
         """.trimIndent()

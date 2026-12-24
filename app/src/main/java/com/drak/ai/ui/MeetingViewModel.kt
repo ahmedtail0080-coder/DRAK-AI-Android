@@ -33,6 +33,17 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     val permissions = c.permissions
 
     val providers = c.providers
+    val brainRegistry = c.brainRegistry
+
+    /** A connected endpoint is not an approved brain. Require an active persisted release and a successful real connection test. */
+    private fun isDRAKReleaseApproved(): Boolean {
+        val config = providers.brain() ?: return false
+        val active = brainRegistry.active() ?: return false
+        val testedWeights = providers.verifiedDRAKWeightsSha256() ?: return false
+        return active.status == com.drak.ai.brain.ReleaseStatus.ACTIVE &&
+            active.weightsSha256.equals(testedWeights, ignoreCase = true) &&
+            config.model == "drak-llm" && config.lastStatus == "OK" && config.lastOkAt != null
+    }
     val speaker = c.speaker
 
     private fun readMeetingDirectory(): Pair<List<Participant>, Map<String, Boolean>> {
@@ -90,7 +101,7 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
         planner = { goal, specs ->
             val allowCloud = db.getSetting("brain.cloudFallback") == "1"
             val pid = com.drak.ai.ai.ModelRouter.rankCoreBrain(
-                providers.candidates(), Ids.DRAK, cloudFallback = allowCloud,
+                providers.candidates(), Ids.DRAK, cloudFallback = allowCloud, drakApproved = isDRAKReleaseApproved(),
                 preferredId = db.getSetting("router.preferred"),
                 needs = com.drak.ai.ai.TaskNeeds(tools = false),
             ).firstOrNull()?.id ?: throw IllegalStateException(
@@ -125,7 +136,7 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val allowCloud = db.getSetting("brain.cloudFallback") == "1"
                 val pid = com.drak.ai.ai.ModelRouter.rankCoreBrain(
-                    providers.candidates(), Ids.DRAK, cloudFallback = allowCloud,
+                    providers.candidates(), Ids.DRAK, cloudFallback = allowCloud, drakApproved = isDRAKReleaseApproved(),
                     preferredId = db.getSetting("router.preferred"),
                     needs = com.drak.ai.ai.TaskNeeds(tools = false),
                 ).firstOrNull()?.id ?: throw IllegalStateException(
@@ -204,7 +215,7 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val allowCloud = db.getSetting("brain.cloudFallback") == "1"
             val pid = com.drak.ai.ai.ModelRouter.rankCoreBrain(
-                providers.candidates(), Ids.DRAK, cloudFallback = allowCloud,
+                providers.candidates(), Ids.DRAK, cloudFallback = allowCloud, drakApproved = isDRAKReleaseApproved(),
                 preferredId = db.getSetting("router.preferred"),
                 needs = com.drak.ai.ai.TaskNeeds(tools = false),
             ).firstOrNull()?.id

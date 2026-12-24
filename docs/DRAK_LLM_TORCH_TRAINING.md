@@ -58,6 +58,16 @@ Example structure (replace the examples with real files and verified rights):
 
 Each source file is UTF-8 text, one document per line. A source is rejected unless `license_verified=true` and `license_evidence` contains a non-empty reference to the exact licence/rights review, in addition to `rights_training=true`. This is an owner attestation plus an audit reference, not an automatic legal verification service. The owner must actually read the legal terms and retain proof of training rights. Do not label a source CC0/CC-BY or owner-owned unless it truly has those rights.
 
+For conversational assistant training, a source may use `kind: "chat_jsonl"`. Each UTF-8 line is a JSON object with a `messages` array, for example:
+
+```json
+{"messages":[{"role":"system","content":"أنت دحروجة."},{"role":"user","content":"ازيك؟"},{"role":"assistant","content":"أنا بخير، أقدر أساعدك إزاي؟"}]}
+```
+
+The reader accepts an optional first `system` message, then alternating `user` and `assistant` messages, and requires the final message to be an assistant response. Tool/function roles, malformed records, empty messages and oversized conversations are rejected. The project BPE tokenizer maps `<|system|>`, `<|user|>` and `<|assistant|>` to dedicated reserved token IDs; these are not ordinary byte fragments. Each document receives its own EOS marker and generation stops on EOS or an unexpected new user/system marker.
+
+Plain-text corpora alone train general text continuation; they do not teach DRAK the assistant turn structure. To train an assistant, include enough lawfully usable, reviewed conversations with high-quality assistant responses. For private chat exports, keep `kind: "user_chat"`; the data gate refuses them unless the exact source ID is explicitly approved, and approval still requires the owner to have the rights and privacy basis to use that data.
+
 The existing data gate rejects unknown/unlicensed sources, sources without explicit training rights, model-generated data by default, and private user chats/device files by default. Explicit source-ID approval is available for exceptional private sources, but it is not a recommendation to train on private content. Never approve a source if the owner lacks the right to use it.
 
 The data pipeline normalizes Arabic Unicode, removes tatweel, deduplicates documents, redacts common secret/PII patterns, and deterministically splits documents into train/validation/test. This is a baseline safety pipeline, not a complete legal or privacy review.

@@ -129,6 +129,8 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
     val lessons by lazy { LessonRepo(this) }
     /** Saved, versioned composite workflows; definitions are declarative data, never executable source code. */
     val toolWorkflows by lazy { ToolWorkflowRepo(this) }
+    /** Durable, evaluation-gated DRAK model releases and rollback history. */
+    val brainReleases by lazy { BrainReleaseRepo(this) }
     /** Project of the conversation the agent is currently serving; memories saved by the agent's tool go to this scope (null = global). */
     @Volatile var memoryScopeProject: Long? = null
 

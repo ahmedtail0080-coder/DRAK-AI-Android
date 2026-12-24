@@ -134,6 +134,28 @@ object Migrations {
             "CREATE INDEX idx_tool_workflow_enabled ON tool_workflows(enabled, updated_at)",
             "CREATE INDEX idx_tool_workflow_runs ON tool_workflow_runs(workflow_id, created_at)",
         ),
+        // v12: mark the process that owns each RUNNING workflow so restarts can interrupt stale runs safely.
+        listOf(
+            "ALTER TABLE tool_workflow_runs ADD COLUMN active_session_id TEXT NOT NULL DEFAULT ''",
+        ),
+        // v13: serialize active work per workflow, preserving older duplicate rows as interrupted evidence.
+        listOf(
+            "UPDATE tool_workflow_runs SET state='INTERRUPTED', error='duplicate active run reconciled during schema migration' " +
+                "WHERE state='RUNNING' AND id NOT IN (SELECT MAX(id) FROM tool_workflow_runs WHERE state='RUNNING' GROUP BY workflow_id)",
+            "CREATE UNIQUE INDEX idx_workflow_single_running ON tool_workflow_runs(workflow_id) WHERE state='RUNNING'",
+        ),
+        // v14: durable DRAK model release registry and evaluation evidence.
+        listOf(
+            "CREATE TABLE brain_releases(version TEXT PRIMARY KEY, base_model TEXT NOT NULL, license TEXT NOT NULL, weights_sha256 TEXT NOT NULL, quantization TEXT NOT NULL DEFAULT 'none', status TEXT NOT NULL CHECK(status IN ('CANDIDATE','ACTIVE','RETIRED','REJECTED')), eval_present INTEGER NOT NULL DEFAULT 0, safety_failures INTEGER NOT NULL DEFAULT 0)",
+            "CREATE TABLE brain_eval_scores(version TEXT NOT NULL, suite TEXT NOT NULL, score REAL NOT NULL, PRIMARY KEY(version,suite), FOREIGN KEY(version) REFERENCES brain_releases(version) ON DELETE CASCADE)",
+            "CREATE TABLE brain_activation_history(id INTEGER PRIMARY KEY AUTOINCREMENT, version TEXT NOT NULL, activated_at INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX idx_brain_single_active ON brain_releases(status) WHERE status='ACTIVE'",
+            "CREATE INDEX idx_brain_eval_version ON brain_eval_scores(version)",
+        ),
+        // v15: bind every evaluation report to exact weights, dataset and evidence digests.
+        listOf(
+            "CREATE TABLE brain_eval_metadata(version TEXT PRIMARY KEY, weights_sha256 TEXT NOT NULL, dataset_sha256 TEXT NOT NULL, evidence_sha256 TEXT NOT NULL, evaluator_version TEXT NOT NULL, evaluated_at INTEGER NOT NULL, FOREIGN KEY(version) REFERENCES brain_releases(version) ON DELETE CASCADE)",
+        ),
     )
     val LATEST = steps.size
 }

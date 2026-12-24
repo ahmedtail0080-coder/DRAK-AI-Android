@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.drak.ai.data.DrakDb
 import com.drak.ai.data.Migrations
+import com.drak.ai.data.ToolWorkflowRepo
 import com.drak.ai.tools.ToolWorkflowPlan
 import com.drak.ai.tools.ToolWorkflowStep
 import com.drak.ai.tools.WorkflowValue
@@ -135,6 +136,101 @@ class ToolWorkflowRepoTest {
         db.close()
     }
 
+    @Test fun restartMarksPriorProcessRunsInterruptedAndNeverReplaysThem() {
+        val db = open()
+        val oldProcess = ToolWorkflowRepo(db, processSessionId = "process-before-restart")
+        oldProcess.save("تطبيق", "", plan(), enableAfterSave = true, now = 1)
+        val oldRun = oldProcess.beginRun("createApp", now = 2)!!
+        oldProcess.recordStep(oldRun, 0, "generate", "project.generate", "VERIFIED", "VERIFIED", "step completed", now = 3)
+
+        val newProcess = ToolWorkflowRepo(db, processSessionId = "process-after-restart")
+        assertEquals(1, newProcess.recoverInterruptedRuns(now = 4))
+        assertEquals("INTERRUPTED", newProcess.run(oldRun)!!.state)
+        assertEquals("step completed", newProcess.runSteps(oldRun).single().detail)
+
+        // A stale process cannot overwrite the interruption with a late completion callback.
+        oldProcess.finishRun(oldRun, "COMPLETED", now = 5)
+        assertEquals("INTERRUPTED", newProcess.run(oldRun)!!.state)
+        assertTrue(runCatching {
+            oldProcess.recordStep(oldRun, 1, "late", "project.test", "VERIFIED", "VERIFIED", "stale callback", now = 5)
+        }.isFailure)
+        assertEquals(1, newProcess.runSteps(oldRun).size)
+
+        // The owner can explicitly review and start a fresh run; the previous step is never replayed.
+        val freshRun = newProcess.beginRun("createApp", now = 6)!!
+        assertNotEquals(oldRun, freshRun)
+        assertEquals("RUNNING", newProcess.run(freshRun)!!.state)
+        db.close()
+    }
+
+    @Test fun recoveryDoesNotInterruptRunsOwnedByCurrentProcessSession() {
+        val db = open()
+        val repo = ToolWorkflowRepo(db, processSessionId = "same-process")
+        repo.save("تطبيق", "", plan(), enableAfterSave = true, now = 1)
+        val runId = repo.beginRun("createApp", now = 2)!!
+        assertEquals(0, repo.recoverInterruptedRuns(now = 3))
+        assertEquals("RUNNING", repo.run(runId)!!.state)
+        db.close()
+    }
+    @Test fun migrationFromVersionElevenMarksOldRunningWorkAsInterrupted() {
+        val name = "tw_restart_migrate_${System.nanoTime()}.db"
+        names += name
+        val file = context.getDatabasePath(name).also { it.parentFile?.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            for (i in 0 until 11) Migrations.steps[i].forEach { old.execSQL(it) }
+            old.execSQL("INSERT INTO tool_workflows(id,name,description,current_version,enabled,created_at,updated_at) VALUES('createApp','app','',1,1,1,1)")
+            old.execSQL("INSERT INTO tool_workflow_versions(workflow_id,version,definition_json,sha256,created_at) VALUES('createApp',1,'{}','legacy-hash',1)")
+            old.execSQL("INSERT INTO tool_workflow_runs(workflow_id,version,state,created_at,updated_at) VALUES('createApp',1,'RUNNING',2,2)")
+            old.version = 11
+        }
+
+        val upgraded = DrakDb(context, name)
+        assertEquals(13, upgraded.readableDatabase.version)
+        val repo = ToolWorkflowRepo(upgraded, processSessionId = "new-process-after-upgrade")
+        assertEquals(1, repo.recoverInterruptedRuns(now = 3))
+        assertEquals("INTERRUPTED", repo.run(1)!!.state)
+        upgraded.close()
+    }
+    @Test fun databaseConstraintRejectsTwoRunningRowsForOneWorkflow() {
+        val db = open()
+        val repo = ToolWorkflowRepo(db, processSessionId = "single-owner")
+        repo.save("تطبيق", "", plan(), enableAfterSave = true, now = 1)
+        val runId = repo.beginRun("createApp", now = 2)!!
+        assertNotNull(repo.run(runId))
+        assertTrue(runCatching {
+            db.writableDatabase.execSQL(
+                "INSERT INTO tool_workflow_runs(workflow_id,version,state,created_at,updated_at,active_session_id) VALUES(?,?,?,?,?,?)",
+                arrayOf("createApp", 1, "RUNNING", 3, 3, "single-owner"),
+            )
+        }.isFailure)
+        assertEquals(1, db.readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM tool_workflow_runs WHERE workflow_id=? AND state='RUNNING'",
+            arrayOf("createApp"),
+        ).use { it.moveToFirst(); it.getInt(0) })
+        db.close()
+    }
+
+    @Test fun migrationFromVersionTwelveReconcilesDuplicateRunningRowsBeforeUniqueIndex() {
+        val name = "tw_v13_migrate_${System.nanoTime()}.db"
+        names += name
+        val file = context.getDatabasePath(name).also { it.parentFile?.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            for (i in 0 until 12) Migrations.steps[i].forEach { old.execSQL(it) }
+            old.execSQL("INSERT INTO tool_workflows(id,name,description,current_version,enabled,created_at,updated_at) VALUES('createApp','app','',1,1,1,1)")
+            old.execSQL("INSERT INTO tool_workflow_versions(workflow_id,version,definition_json,sha256,created_at) VALUES('createApp',1,'{}','legacy-hash',1)")
+            old.execSQL("INSERT INTO tool_workflow_runs(workflow_id,version,state,created_at,updated_at,active_session_id) VALUES('createApp',1,'RUNNING',2,2,'old-a')")
+            old.execSQL("INSERT INTO tool_workflow_runs(workflow_id,version,state,created_at,updated_at,active_session_id) VALUES('createApp',1,'RUNNING',3,3,'old-b')")
+            old.version = 12
+        }
+
+        val upgraded = DrakDb(context, name)
+        assertEquals(13, upgraded.readableDatabase.version)
+        val states = upgraded.readableDatabase.rawQuery(
+            "SELECT state FROM tool_workflow_runs ORDER BY id", null,
+        ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        assertEquals(listOf("INTERRUPTED", "RUNNING"), states)
+        upgraded.close()
+    }
     @Test fun migrationFromVersionTenAddsWorkflowTablesWithoutLosingExistingTables() {
         val name = "tw_migrate_${System.nanoTime()}.db"
         names += name
