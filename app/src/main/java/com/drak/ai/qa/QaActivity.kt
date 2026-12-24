@@ -49,7 +49,12 @@ class QaActivity : ComponentActivity() {
         var apkMessage by remember { mutableStateOf<String?>(null) }
         val releaseUrl = remember { intent.getStringExtra("release_apk_url") }
         val releaseSha = remember { intent.getStringExtra("release_apk_sha256") }
-        val releaseName = remember { intent.getStringExtra("release_apk_name") ?: "DRAKAI-update.apk" }
+        val releaseName = remember {
+            (intent.getStringExtra("release_apk_name") ?: "DRAKAI-update.apk")
+                .filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
+                .take(80)
+                .ifBlank { "DRAKAI-update.apk" }
+        }
         val releaseTag = remember { intent.getStringExtra("release_tag") ?: "" }
         val scope = rememberCoroutineScope()
         val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
