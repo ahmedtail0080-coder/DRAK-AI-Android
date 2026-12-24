@@ -21,6 +21,7 @@ data class ApkCandidateReport(
     val debuggable: Boolean?,
     val certificateSha256: String?,
     val reasons: List<String>,
+    val warnings: List<String> = emptyList(),
 ) {
     val canInstall: Boolean get() = state == ApkValidationState.VALID
     fun summary(): String = buildString {
@@ -32,7 +33,8 @@ data class ApkCandidateReport(
         appendLine("Debuggable: $debuggable")
         appendLine("Certificate SHA-256: $certificateSha256")
         append("State: $state")
-        reasons.forEach { appendLine(); append("- $it") }
+        warnings.forEach { appendLine(); append("WARNING: $it") }
+        reasons.forEach { appendLine(); append("ERROR: $it") }
     }.trim()
 }
 
@@ -45,13 +47,16 @@ class ApkCandidateValidator(
     private val packageManager: PackageManager,
     private val expectedPackage: String = EXPECTED_PACKAGE,
     expectedCertificateSha256: String = EXPECTED_CERT_SHA256,
+    expectedSha256: String? = null,
     private val deviceSdk: Int = Build.VERSION.SDK_INT,
     private val maxBytes: Long = DEFAULT_MAX_BYTES,
 ) {
     private val expectedCert = normalizeFingerprint(expectedCertificateSha256)
+    private val expectedFileHash = expectedSha256?.let(::normalizeFingerprint).orEmpty()
 
     fun validate(file: File): ApkCandidateReport {
         val reasons = mutableListOf<String>()
+        val warnings = mutableListOf<String>()
         if (!file.isFile || !file.canRead()) {
             return ApkCandidateReport(
                 ApkValidationState.INVALID, file.name, 0, null, null, null, null, null, null, null,
@@ -63,6 +68,8 @@ class ApkCandidateValidator(
 
         val digest = runCatching { sha256(file) }.getOrNull()
         if (digest == null) reasons += "تعذر حساب SHA-256 للملف"
+        else if (expectedFileHash.isBlank()) warnings += "لا توجد بصمة SHA-256 موثوقة من مصدر الإصدار للمقارنة؛ تم الاعتماد أيضًا على شهادة التوقيع المعتمدة."
+        else if (!constantTimeEquals(normalizeFingerprint(digest), expectedFileHash)) reasons += "بصمة SHA-256 للملف لا تطابق بصمة إصدار GitHub."
 
         val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val info = runCatching { packageManager.getPackageArchiveInfo(file.absolutePath, flags) }.getOrNull()
