@@ -370,7 +370,7 @@ class DrakAgent(
     /** A turn answered on the device (stop/forget commands): no model, no tool, shown and stored like any exchange. */
     fun localExchange(user: String, answer: String) { add(true, user); add(false, answer) }
 
-    private fun system() = DrakOwnerIdentity.systemBlock() + "\\n" + SYSTEM + personaBlock() + memoryBlock() + "\nCurrent execution mode: ${registry.executionMode.name}. " +
+    private fun system() = DrakOwnerIdentity.systemBlock() + "\n" + SYSTEM + personaBlock() + memoryBlock() + "\nCurrent execution mode: ${registry.executionMode.name}. " +
         "In PROPOSE mode tools return STATUS: PROPOSED and nothing is executed: present the proposed steps to the user. " +
         "In READ_ONLY mode only read tools work; explain that changes are not allowed."
 
