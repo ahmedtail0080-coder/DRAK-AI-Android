@@ -67,10 +67,10 @@ class ToolWorkflowEngineTest {
 
     @Test fun forwardReferenceIsRejectedBeforeAnyToolRuns() = runBlocking {
         var calls = 0
-        val engine = ToolWorkflowEngine({ it in known }) { _, _, _ ->
+        val engine = ToolWorkflowEngine(toolExists = { it in known }, invoke = { _, _, _ ->
             calls++
             ToolResult(ToolStatus.VERIFIED, "unexpected")
-        }
+        })
         val result = engine.execute(
             ToolWorkflowPlan("badPlan", "bad", listOf(
                 ToolWorkflowStep("build", "tool.build", mapOf("source" to WorkflowValue.FromStep("generate"))),
@@ -84,9 +84,9 @@ class ToolWorkflowEngineTest {
     }
 
     @Test fun duplicateIdsUnknownToolsAndInvalidNamesAreRejected() {
-        val engine = ToolWorkflowEngine({ it in known }) { _, _, _ ->
+        val engine = ToolWorkflowEngine(toolExists = { it in known }, invoke = { _, _, _ ->
             ToolResult(ToolStatus.VERIFIED, "unused")
-        }
+        })
         val errors = engine.validate(
             ToolWorkflowPlan("invalid plan", "", listOf(
                 ToolWorkflowStep("same", "tool.missing"),
