@@ -236,8 +236,8 @@ def render_training_conversation(messages) -> str:
             has_assistant = True
         # Prevent message contents from injecting structural control tokens.
         for special in ("<|user|>", "<|assistant|>", "<|system|>", "<eos>", "<bos>"):
-            content = content.replace(special, special.replace("<|", "&lt;|").replace("|>", "|&gt;").replace("<", "&lt;"))
-        rendered.append({"system": "<|system|>", "user": "<|user|>", "assistant": "<|assistant|>"}[role] + content + "\\n")
+            content = content.replace(special, special.replace("<", "&lt;").replace(">", "&gt;"))
+        rendered.append({"system": "<|system|>", "user": "<|user|>", "assistant": "<|assistant|>"}[role] + content + "\n")
     if not has_user or not has_assistant or expected_role != "user" or messages[-1].get("role") != "assistant":
         raise ValueError("conversation must end with an assistant response")
     return "".join(rendered)
