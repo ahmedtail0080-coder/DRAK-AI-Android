@@ -26,7 +26,7 @@ class BrainReleaseRepoTest {
     @After fun tearDown() { db.close(); context.deleteDatabase(name) }
 
     private fun release(version: String) = BrainRelease(version, "drak-transformer-from-scratch", "project-owned", digest)
-    private fun evaluation(delta: Double = 0.0) = EvalReport(REQUIRED_SUITES.associateWith { 0.75 + delta }, weightsSha256 = digest, datasetSha256 = "b".repeat(64), evidenceSha256 = "c".repeat(64), evaluatorVersion = "drak-eval-review-v1", evaluatedAt = 1L)
+    private fun evaluation(delta: Double = 0.0) = EvalReport(REQUIRED_SUITES.associateWith { 0.8 + delta }, weightsSha256 = digest, datasetSha256 = "b".repeat(64), evidenceSha256 = "c".repeat(64), evaluatorVersion = "drak-eval-review-v1", evaluatedAt = 1L)
 
     @Test fun candidateEvalActivationAndRollbackSurviveDatabaseReopen() {
         val registry = db.brainReleases.loadRegistry()
