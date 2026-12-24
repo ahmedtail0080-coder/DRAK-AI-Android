@@ -28,4 +28,32 @@ class QaReportTest {
     @Test fun htmlEscapes() {
         assertFalse(QaReportWriter.toHtml(rep(QaCheck("a", "x", "<script>", QaStatus.PASS, "d"))).contains("<script>"))
     }
+
+    @Test fun environmentClassificationDoesNotMistakeCommonEmulatorsForRealPhones() {
+        assertEquals(QaEnvironment.EMULATOR, QaEnvironmentClassifier.classify(
+            "generic/sdk_gphone64_x86_64", "sdk_gphone64_x86_64", "sdk_gphone64_x86_64", "ranchu",
+        ))
+        assertEquals(QaEnvironment.EMULATOR, QaEnvironmentClassifier.classify(
+            "unknown", "Android SDK built for x86", "google_sdk", "goldfish",
+        ))
+        assertEquals(QaEnvironment.REAL_DEVICE, QaEnvironmentClassifier.classify(
+            "oppo/CPH1803/CPH1803:8.1.0/OPM1.171019.026/123:user/release-keys", "CPH1803", "CPH1803", "qcom",
+        ))
+        assertEquals(QaEnvironment.UNKNOWN, QaEnvironmentClassifier.classify(null, null, null, null))
+    }
+
+    @Test fun jsonMarksEnvironmentAndTargetMatchExplicitly() {
+        val device = dev.copy(
+            environment = QaEnvironment.REAL_DEVICE,
+            manufacturer = "OPPO",
+            brand = "OPPO",
+            product = "CPH1803",
+            matchesTarget = true,
+        )
+        val r = QaReport(device, "0.3.0", "abc1234", 2L, emptyList(), emptyMap())
+        val j = JSONObject(QaReportWriter.toJson(r))
+        assertEquals("REAL_DEVICE", j.getJSONObject("device").getString("environment"))
+        assertTrue(j.getJSONObject("device").getBoolean("matchesTarget"))
+        assertEquals("OPPO", j.getJSONObject("device").getString("manufacturer"))
+    }
 }
