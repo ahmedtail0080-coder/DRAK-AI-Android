@@ -126,9 +126,9 @@ class ToolWorkflowEngineTest {
     }
 
     @Test fun outputReferencesMustUseValidStepIds() {
-        val engine = ToolWorkflowEngine({ it in known }) { _, _, _ ->
+        val engine = ToolWorkflowEngine(toolExists = { it in known }, invoke = { _, _, _ ->
             ToolResult(ToolStatus.VERIFIED, "unused")
-        }
+        })
         val errors = engine.validate(
             ToolWorkflowPlan("refs", "refs", listOf(
                 ToolWorkflowStep("build", "tool.build", mapOf("source" to WorkflowValue.FromStep("../private"))),
@@ -139,9 +139,9 @@ class ToolWorkflowEngineTest {
 
     @Test fun stepProgressCallbackReceivesFinalStepStates() = runBlocking {
         val progress = mutableListOf<WorkflowStepState>()
-        val engine = ToolWorkflowEngine({ it in known }) { _, _, _ ->
+        val engine = ToolWorkflowEngine(toolExists = { it in known }, invoke = { _, _, _ ->
             ToolResult(ToolStatus.VERIFIED, "ok")
-        }
+        })
         val result = engine.execute(
             ToolWorkflowPlan("progress", "progress", listOf(
                 ToolWorkflowStep("one", "tool.generate"),
