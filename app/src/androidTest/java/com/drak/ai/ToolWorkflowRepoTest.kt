@@ -185,7 +185,13 @@ class ToolWorkflowRepoTest {
         }
 
         val upgraded = DrakDb(context, name)
-        assertEquals(13, upgraded.readableDatabase.version)
+        assertEquals(Migrations.LATEST, upgraded.readableDatabase.version)
+        assertTrue(upgraded.readableDatabase.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='brain_eval_metadata'", null,
+        ).use { it.moveToFirst() })
+        assertTrue(upgraded.readableDatabase.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_workflow_single_running'", null,
+        ).use { it.moveToFirst() })
         val repo = ToolWorkflowRepo(upgraded, processSessionId = "new-process-after-upgrade")
         assertEquals(1, repo.recoverInterruptedRuns(now = 3))
         assertEquals("INTERRUPTED", repo.run(1)!!.state)
@@ -224,7 +230,10 @@ class ToolWorkflowRepoTest {
         }
 
         val upgraded = DrakDb(context, name)
-        assertEquals(13, upgraded.readableDatabase.version)
+        assertEquals(Migrations.LATEST, upgraded.readableDatabase.version)
+        assertTrue(upgraded.readableDatabase.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='brain_releases'", null,
+        ).use { it.moveToFirst() })
         val states = upgraded.readableDatabase.rawQuery(
             "SELECT state FROM tool_workflow_runs ORDER BY id", null,
         ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
