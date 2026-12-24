@@ -121,6 +121,10 @@ object Migrations {
             "CREATE TABLE lessons(id TEXT PRIMARY KEY, skill TEXT NOT NULL, text TEXT NOT NULL, source_model TEXT NOT NULL, context TEXT NOT NULL, sensitive INTEGER NOT NULL DEFAULT 0, " +
                 "stage TEXT NOT NULL, reject_reason TEXT, checks TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)",
         ),
+        // v12: mark the process that owns each RUNNING workflow so restarts can interrupt stale runs safely.
+        listOf(
+            "ALTER TABLE tool_workflow_runs ADD COLUMN active_session_id TEXT NOT NULL DEFAULT ''",
+        ),
         // v11: saved, versioned declarative tool workflows and durable run evidence (no executable source code).
         listOf(
             "CREATE TABLE tool_workflows(id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', current_version INTEGER NOT NULL, " +
