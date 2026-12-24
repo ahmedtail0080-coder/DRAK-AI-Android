@@ -255,12 +255,22 @@ class ToolWorkflowRepo(
 
     fun recordStep(runId: Long, ordinal: Int, stepId: String, toolName: String, state: String, toolStatus: String?, detail: String, now: Long = System.currentTimeMillis()) {
         require(ordinal >= 0)
-        require(isActiveInCurrentProcess(runId)) { "workflow run is not active in this app process" }
-        db.insertWithOnConflict("tool_workflow_run_steps", null, ContentValues().apply {
-            put("run_id", runId); put("ord", ordinal); put("step_id", stepId.take(64)); put("tool_name", toolName.take(64))
-            put("state", state.take(40)); put("tool_status", toolStatus?.take(40)); put("detail", detail.take(MAX_DETAIL))
-            put("updated_at", now.coerceAtLeast(0))
-        }, SQLiteDatabase.CONFLICT_REPLACE)
+        val d = db
+        // Keep the session check and evidence insert in one SQLite write transaction so a process-recovery
+        // update cannot interleave between them and allow a stale callback to append a step.
+        d.beginTransaction()
+        try {
+            require(isActiveInCurrentProcess(d, runId)) { "workflow run is not active in this app process" }
+            val inserted = d.insertWithOnConflict("tool_workflow_run_steps", null, ContentValues().apply {
+                put("run_id", runId); put("ord", ordinal); put("step_id", stepId.take(64)); put("tool_name", toolName.take(64))
+                put("state", state.take(40)); put("tool_status", toolStatus?.take(40)); put("detail", detail.take(MAX_DETAIL))
+                put("updated_at", now.coerceAtLeast(0))
+            }, SQLiteDatabase.CONFLICT_REPLACE)
+            check(inserted != -1L) { "workflow step evidence could not be saved" }
+            d.setTransactionSuccessful()
+        } finally {
+            d.endTransaction()
+        }
     }
 
     fun finishRun(runId: Long, state: String, resultJson: String? = null, error: String? = null, now: Long = System.currentTimeMillis()) {
@@ -289,7 +299,7 @@ class ToolWorkflowRepo(
         }
     }
 
-    private fun isActiveInCurrentProcess(runId: Long): Boolean = readDb.rawQuery(
+    private fun isActiveInCurrentProcess(database: SQLiteDatabase, runId: Long): Boolean = database.rawQuery(
         "SELECT 1 FROM tool_workflow_runs WHERE id=? AND state='RUNNING' AND active_session_id=?",
         arrayOf(runId.toString(), processSessionId),
     ).use { it.moveToFirst() }

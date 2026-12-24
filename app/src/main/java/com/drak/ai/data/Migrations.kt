@@ -138,6 +138,12 @@ object Migrations {
         listOf(
             "ALTER TABLE tool_workflow_runs ADD COLUMN active_session_id TEXT NOT NULL DEFAULT ''",
         ),
+        // v13: serialize active work per workflow, preserving older duplicate rows as interrupted evidence.
+        listOf(
+            "UPDATE tool_workflow_runs SET state='INTERRUPTED', error='duplicate active run reconciled during schema migration' " +
+                "WHERE state='RUNNING' AND id NOT IN (SELECT MAX(id) FROM tool_workflow_runs WHERE state='RUNNING' GROUP BY workflow_id)",
+            "CREATE UNIQUE INDEX idx_workflow_single_running ON tool_workflow_runs(workflow_id) WHERE state='RUNNING'",
+        ),
     )
     val LATEST = steps.size
 }
