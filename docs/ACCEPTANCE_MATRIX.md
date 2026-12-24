@@ -30,3 +30,4 @@ Legend: **IT** = IMPLEMENTED AND TESTED (automated: JVM unit tests and/or emulat
 | Perf | OPPO A3s RAM/CPU/battery | **NOT TESTED on device**; emulator `DRAK_PERF` only | |
 
 | Microphone / camera on phone | Owner-reported 2026-12-24: both work on the OPPO A3s | OWNER REPORT (not measured by me, no device logs) | Re-test with the QA bridge on the installed APK recommended |
+| DRAK LLM engine from scratch (`llm/`) | Transformer + BPE + data rules + trainer + int8 + server | IT (CPU unit tests, fixture data) | NO real weights, NO real training, no capability eval: BLOCKED BY OWNER RESOURCE (licensed data + GPU approval) |

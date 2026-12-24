@@ -12,8 +12,8 @@ android {
         applicationId = "com.drak.ai"
         minSdk = 27            // Android 8.1
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         buildConfigField("String", "GIT_SHA", "\"${System.getenv("GITHUB_SHA")?.take(7) ?: "local"}\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -46,7 +46,9 @@ android {
         }
         release {
             isMinifyEnabled = false
+            // Owner-designated key: the persistent key configured by the owner signs the delivered Release APK; never a random key.
             if (ksPath != null) signingConfig = signingConfigs.getByName("release")
+            else if (testKs != null) signingConfig = signingConfigs.getByName("persistentTest")
         }
     }
     compileOptions {
