@@ -1,4 +1,8 @@
 name: DRAK AI build
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ main, drak-ai-continue, 'work/**' ]
