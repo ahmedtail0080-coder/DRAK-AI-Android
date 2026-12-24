@@ -56,9 +56,9 @@ class TorchConfigTests(unittest.TestCase):
                 {"role": "user", "content": "ساعدني."},
                 {"role": "assistant", "content": "حاضر."},
             ]}
-            path.write_text(json.dumps(record, ensure_ascii=False) + "\\n", encoding="utf-8")
+            path.write_text(json.dumps(record, ensure_ascii=False) + "\n", encoding="utf-8")
             docs = list(torch_engine._documents_for({"id": "licensed-dialogs", "path": str(path), "kind": "chat_jsonl"}))
-            self.assertEqual(docs, ["<|system|>أنت دحروجة.\\n<|user|>ازيك؟\\n<|assistant|>أنا بخير.\\n<|user|>ساعدني.\\n<|assistant|>حاضر.\\n"])
+            self.assertEqual(docs, ["<|system|>أنت دحروجة.\n<|user|>ازيك؟\n<|assistant|>أنا بخير.\n<|user|>ساعدني.\n<|assistant|>حاضر.\n"])
             with self.assertRaises(ValueError):
                 torch_engine.render_training_conversation([{"role": "user", "content": "سؤال فقط"}])
             with self.assertRaises(ValueError):
@@ -113,7 +113,7 @@ class TorchConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             data_path = os.path.join(directory, "corpus.txt")
             with open(data_path, "w", encoding="utf-8") as handle:
-                handle.write("نص عربي\\n")
+                handle.write("نص عربي\n")
             manifest = os.path.join(directory, "sources.json")
             with open(manifest, "w", encoding="utf-8") as handle:
                 json.dump({"sources": [{
