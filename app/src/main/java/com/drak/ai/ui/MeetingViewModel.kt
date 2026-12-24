@@ -351,7 +351,27 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     private val updateCheckIntervalMs = 24L * 60L * 60L * 1000L
 
     init {
+        restoreCachedUpdate()
         checkUpdateIfDue()
+    }
+
+    private fun restoreCachedUpdate() {
+        val tag = db.getSetting("update.last_tag") ?: return
+        val newer = db.getSetting("update.last_newer")?.toBooleanStrictOrNull() ?: false
+        val page = db.getSetting("update.last_page") ?: return
+        updateResult.value = com.drak.ai.update.UpdateResult.Ok(
+            com.drak.ai.update.UpdateInfo(
+                tag = tag,
+                newer = newer,
+                pageUrl = page,
+                apkName = db.getSetting("update.last_asset")?.ifBlank { null },
+                apkUrl = db.getSetting("update.last_asset_url")?.ifBlank { null },
+                sha256 = db.getSetting("update.last_sha256")?.ifBlank { null },
+                notes = db.getSetting("update.last_notes") ?: "",
+                publishedAt = db.getSetting("update.last_published_at")?.ifBlank { null },
+                apkSize = db.getSetting("update.last_asset_size")?.toLongOrNull(),
+            ),
+        )
     }
 
     /** Checks at most once every 24 hours when online; no APK is downloaded or installed in the background. */
@@ -391,7 +411,11 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
                         db.setSetting("update.last_tag", result.info.tag)
                         db.setSetting("update.last_newer", result.info.newer.toString())
                         db.setSetting("update.last_asset", result.info.apkName ?: "")
+                        db.setSetting("update.last_asset_url", result.info.apkUrl ?: "")
                         db.setSetting("update.last_sha256", result.info.sha256 ?: "")
+                        db.setSetting("update.last_asset_size", result.info.apkSize?.toString() ?: "")
+                        db.setSetting("update.last_published_at", result.info.publishedAt ?: "")
+                        db.setSetting("update.last_notes", result.info.notes.take(500))
                         db.setSetting("update.last_page", result.info.pageUrl)
                         db.setSetting("update.last_error", "")
                     }
