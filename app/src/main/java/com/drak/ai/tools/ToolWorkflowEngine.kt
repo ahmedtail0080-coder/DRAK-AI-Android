@@ -169,6 +169,20 @@ class ToolWorkflowEngine(
     private fun validArgumentName(value: String) = value.matches(Regex("[A-Za-z_][A-Za-z0-9_]{0,63}"))
 
     companion object {
+        /** Binds the workflow engine to the app's existing registry; no new execution path is introduced. */
+        fun bind(
+            registry: ToolRegistry,
+            context: ToolContext,
+            approve: suspend (ToolSpec, JSONObject) -> Boolean,
+            maxSteps: Int = DEFAULT_MAX_STEPS,
+        ): ToolWorkflowEngine = ToolWorkflowEngine(
+            toolExists = { name -> registry.enabledSpecs().any { it.name == name } },
+            invoke = { name, args, taskId ->
+                registry.run(name, args, context, taskId) { spec, toolArgs -> approve(spec, toolArgs) }
+            },
+            maxSteps = maxSteps,
+        )
+
         const val DEFAULT_MAX_STEPS = 32
         private const val MAX_TITLE = 120
         private const val MAX_ARGUMENTS = 24
