@@ -246,7 +246,7 @@ class DrakAgent(
             val result = engine.execute(plan, id.toString()) { step ->
                 db.toolWorkflows.recordStep(
                     runId, plan.steps.indexOfFirst { it.id == step.stepId }, step.stepId, step.toolName,
-                    step.state.name, step.toolStatus?.name, step.detail,
+                    step.state.name, step.toolStatus?.name, "تم تسجيل الحالة فقط؛ لم يتم حفظ مخرجات الأداة.",
                 )
                 db.addTaskEvent(id, "workflow_step", "${step.stepId} → ${step.state} (${step.toolStatus ?: "لا توجد نتيجة أداة"})")
             }
