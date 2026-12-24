@@ -5,6 +5,12 @@ Compose existing registered tools into a bounded, auditable workflow. A workflow
 
 ## Implemented in this change
 - `ToolWorkflowEngine` validates a plan before executing any step.
+- `ToolWorkflowRepo` persists declarative workflow definitions in SQLite, including immutable version rows, SHA-256 integrity checks, enable/disable state, execution history, and per-step status evidence.
+- Schema migration v11 adds the workflow catalog and run-history tables without editing earlier migration steps.
+- `ToolWorkflowPlanParser` converts a model-proposed JSON plan into typed values only after checking registered tool names, required/unknown arguments, JSON schema types, bounded dependencies, and earlier-step references.
+- `MeetingViewModel.createWorkflow` asks the private DRAK brain by default for a structured workflow proposal, saves it disabled, and requires owner review before enabling.
+- `PlansScreen` now includes an Arabic workflow factory panel to create, inspect, enable/disable, run, and roll back saved workflow versions.
+- `DrakAgent.executeSavedWorkflow` runs a saved version through the existing tool gates and records status-only history (not raw tool outputs).
 - Step IDs and argument names are constrained; plans are bounded (32 steps by default).
 - Dependencies and output references must point to earlier steps. Forward references are rejected, making the execution order deterministic and preventing cycles.
 - Only tools currently enabled in the existing `ToolRegistry` are accepted by the registry-bound factory.
@@ -51,9 +57,9 @@ val plan = ToolWorkflowPlan(
 Those sample tool names are illustrative. The engine refuses to execute them unless matching tools are actually registered and enabled.
 
 ## Not yet implemented by this change
-- No workflow editor or natural-language planner UI is wired into chat.
-- No durable workflow-plan catalog or crash-resume database is added yet.
-- No dynamically compiled Kotlin/Python/shell code is allowed or run by the tool factory.
+- The workflow factory is exposed in the existing Plans screen, not as a fully conversational one-sentence workflow interaction inside chat.
+- A durable workflow catalog and immutable version history exist, but automatic resume of a half-completed workflow run is intentionally not enabled: after process death, the owner must inspect uncertain outcomes before retrying.
+- No dynamically compiled Kotlin/Python/shell code is allowed or run by the tool factory. A declarative workflow can only compose already registered tools; creating and safely installing an entirely new executable tool package is still future work.
 - No parallel execution or automatic retry is enabled.
 - No candidate application is installed by the workflow engine.
 - Real-device execution still depends on the separate DRAK Device Lab and Android's owner-consent requirements.
