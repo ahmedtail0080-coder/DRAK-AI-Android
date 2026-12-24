@@ -411,6 +411,8 @@ def train_from_manifest(
         source_provenance.append({
             "id": src["id"],
             "license": src.get("license", ""),
+            "license_verified": bool(src.get("license_verified", False)),
+            "license_evidence": str(src.get("license_evidence", ""))[:1000],
             "rights_training": bool(src.get("rights_training", False)),
             "origin": src.get("origin", "unknown"),
             "kind": src.get("kind", "unspecified"),
