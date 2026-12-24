@@ -34,6 +34,7 @@ class TorchConfigTests(unittest.TestCase):
             self.assertEqual(count, len(ids))
             self.assertEqual(tok.decode(ids[:-1].tolist()), "السلام عليكم\nازيك يا صاحبي\n")
             self.assertEqual(int(ids[-1]), tok.special("<eos>"))
+            self.assertEqual(int(np.count_nonzero(ids == tok.special("<eos>"))), 2)
 
 
     def test_token_stream_accepts_path_objects_and_creates_parent_directories(self):
@@ -44,6 +45,24 @@ class TorchConfigTests(unittest.TestCase):
             ids = np.memmap(path, dtype=np.int32, mode="r")
             self.assertEqual(count, len(ids))
             self.assertEqual(int(ids[-1]), tok.special("<eos>"))
+
+    def test_chat_jsonl_reader_formats_checked_assistant_conversations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dialogs.jsonl"
+            record = {"messages": [
+                {"role": "system", "content": "أنت دحروجة."},
+                {"role": "user", "content": "ازيك؟"},
+                {"role": "assistant", "content": "أنا بخير."},
+                {"role": "user", "content": "ساعدني."},
+                {"role": "assistant", "content": "حاضر."},
+            ]}
+            path.write_text(json.dumps(record, ensure_ascii=False) + "\\n", encoding="utf-8")
+            docs = list(torch_engine._documents_for({"id": "licensed-dialogs", "path": str(path), "kind": "chat_jsonl"}))
+            self.assertEqual(docs, ["<|system|>أنت دحروجة.\\n<|user|>ازيك؟\\n<|assistant|>أنا بخير.\\n<|user|>ساعدني.\\n<|assistant|>حاضر.\\n"])
+            with self.assertRaises(ValueError):
+                torch_engine.render_training_conversation([{"role": "user", "content": "سؤال فقط"}])
+            with self.assertRaises(ValueError):
+                torch_engine.render_training_conversation([{"role": "user", "content": "سؤال"}, {"role": "tool", "content": "غير مسموح"}])
 
     def test_rejected_private_source_path_is_not_opened_or_hashed(self):
         rejected = {

@@ -20,6 +20,12 @@ class TorchServeProtocolTests(unittest.TestCase):
 
     def test_render_requires_user_message_and_text_only_roles(self):
         self.assertIn("<|user|>", torch_serve.render([{"role": "user", "content": "مرحبا"}]))
+        prompt = torch_serve.render([{"role": "system", "content": "كن صادقاً"}, {"role": "user", "content": "مرحبا"}])
+        ids = self.tokenizer.encode(prompt, bos=True)
+        self.assertEqual(ids[0], self.tokenizer.special("<bos>"))
+        self.assertIn(self.tokenizer.special("<|system|>"), ids)
+        self.assertIn(self.tokenizer.special("<|user|>"), ids)
+        self.assertEqual(ids[-1], self.tokenizer.special("<|assistant|>"))
         with self.assertRaises(ValueError):
             torch_serve.render([])
         with self.assertRaises(ValueError):
