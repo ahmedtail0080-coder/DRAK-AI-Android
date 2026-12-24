@@ -28,6 +28,22 @@ import com.drak.ai.brain.GateResult
 fun BrainCard(vm: MeetingViewModel) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var tick by remember { mutableStateOf(0) }
+    val cfg = remember(tick) { vm.providers.brain() }
+    val releases = remember(tick) { vm.brainRegistry.all() }
+    val activeRelease = remember(tick) { vm.brainRegistry.active() }
+    var url by remember(cfg) { mutableStateOf(cfg?.baseUrl ?: "") }
+    var model by remember(cfg) { mutableStateOf(cfg?.model ?: "") }
+    var token by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var testing by remember { mutableStateOf(false) }
+    var showReleaseRegistration by remember { mutableStateOf(false) }
+    var releaseVersion by remember { mutableStateOf("") }
+    var releaseBase by remember { mutableStateOf("drak-transformer-from-scratch") }
+    var releaseLicense by remember { mutableStateOf("") }
+    var releaseSha by remember { mutableStateOf("") }
+    var releaseQuantization by remember { mutableStateOf("none") }
+    var cloud by remember { mutableStateOf(vm.db.getSetting("brain.cloudFallback") == "1") }
     var evaluationVersion by remember { mutableStateOf("") }
     var importingEvaluation by remember { mutableStateOf(false) }
     val evaluationPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -71,22 +87,6 @@ fun BrainCard(vm: MeetingViewModel) {
             }
         }
     }
-    var tick by remember { mutableStateOf(0) }
-    val cfg = remember(tick) { vm.providers.brain() }
-    val releases = remember(tick) { vm.brainRegistry.all() }
-    val activeRelease = remember(tick) { vm.brainRegistry.active() }
-    var url by remember(cfg) { mutableStateOf(cfg?.baseUrl ?: "") }
-    var model by remember(cfg) { mutableStateOf(cfg?.model ?: "") }
-    var token by remember { mutableStateOf("") }
-    var msg by remember { mutableStateOf<String?>(null) }
-    var testing by remember { mutableStateOf(false) }
-    var showReleaseRegistration by remember { mutableStateOf(false) }
-    var releaseVersion by remember { mutableStateOf("") }
-    var releaseBase by remember { mutableStateOf("drak-transformer-from-scratch") }
-    var releaseLicense by remember { mutableStateOf("") }
-    var releaseSha by remember { mutableStateOf("") }
-    var releaseQuantization by remember { mutableStateOf("none") }
-    var cloud by remember { mutableStateOf(vm.db.getSetting("brain.cloudFallback") == "1") }
     val status = when {
         cfg == null -> "غير مهيأ — لا يوجد خادم DRAK LLM"
         cfg.lastStatus == "FAILED" -> "غير متاح: ${cfg.lastError?.take(80) ?: ""}"
