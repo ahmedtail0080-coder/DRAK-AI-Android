@@ -50,16 +50,20 @@ fun DiagnosticsScreen(vm: MeetingViewModel) {
         val upd by vm.updateResult.collectAsState()
         Button(enabled = !checking, onClick = { vm.checkUpdate() }) { Text(if (checking) "جارٍ التحقق…" else "التحقق من تحديث التطبيق") }
         if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text("يتحقق فقط من وجود إصدار أحدث؛ لا يحمّل ولا يثبّت شيئًا (يحتاج إنترنت).", fontSize = 11.sp)
+        Text("يتحقق تلقائيًا مرة كل 24 ساعة عند فتح التطبيق إذا توفر الإنترنت، ويمكنك إعادة الفحص يدويًا. لا يُثبّت أي APK بصمت.", fontSize = 11.sp)
         when (val u = upd) {
             null -> {}
             is com.drak.ai.update.UpdateResult.Unavailable -> Text("تعذّر التحقق: ${u.reason}", fontSize = 12.sp)
             is com.drak.ai.update.UpdateResult.Ok -> {
                 Text(if (u.info.newer) "يوجد إصدار أحدث: ${u.info.tag}" else "أنت على أحدث إصدار منشور (${u.info.tag})", fontSize = 12.sp)
                 if (u.info.newer) {
-                    Text("لا يُثبَّت شيء تلقائيًا. افتح صفحة الإصدار في المتصفح، نزّل الـAPK وقارن SHA-256 ثم ثبّته يدويًا (يجب أن يكون موقّعًا بنفس مفتاح النسخة الحالية).", fontSize = 11.sp)
-                    u.info.sha256?.let { Text("SHA-256 المذكور في نص الإصدار: $it", fontSize = 11.sp) } ?: Text("نص الإصدار لا يذكر SHA-256.", fontSize = 11.sp)
-                    Text(u.info.pageUrl, fontSize = 11.sp)
+                    Text("نزّل النسخة من GitHub، ثم افتح DRAK Device Lab واختر APK لفحص الحزمة والحد الأدنى والشهادة وSHA-256. بعد اجتياز الفحص، Android نفسه يطلب تأكيد التحديث.", fontSize = 11.sp)
+                    Text("الملف: ${u.info.apkName ?: "لم يُنشر APK"}" + (u.info.apkSize?.let { " • ${it / 1024} KB" } ?: ""), fontSize = 11.sp)
+                    u.info.sha256?.let { Text("SHA-256 المتوقع من بيانات GitHub/الإصدار: $it", fontSize = 11.sp) } ?: Text("لا توجد بصمة موثوقة منشورة؛ سيحسب Device Lab بصمة الملف لكن لا يمكنه مطابقتها بمصدر موثوق.", fontSize = 11.sp)
+                    u.info.publishedAt?.let { Text("تاريخ النشر: $it", fontSize = 11.sp) }
+                    Button(onClick = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u.info.pageUrl))) }
+                    }) { Text("فتح صفحة الإصدار على GitHub") }
                 }
             }
         }
