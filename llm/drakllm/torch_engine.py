@@ -362,6 +362,7 @@ def train_from_manifest(
                 log.flush()
                 if last_eval["loss"] < best_val:
                     best_val = last_eval["loss"]
+                    best_eval = last_eval
                     payload = {
                         "format": "drak-llm-pytorch",
                         "version": 1,
@@ -372,11 +373,26 @@ def train_from_manifest(
                         "third_party_model_outputs_used": False,
                         "training_seed": seed,
                         "step": step,
+                        "validation": last_eval,
                     }
                     _atomic_torch_save(torch, payload, checkpoint_path)
 
             if checkpoint_every and step % checkpoint_every == 0:
-                log.write(json.dumps({"checkpoint_step": step}, ensure_ascii=False) + "\n")
+                step_path = output / ("checkpoint-step-" + str(step).zfill(8) + ".pt")
+                step_payload = {
+                    "format": "drak-llm-pytorch",
+                    "version": 1,
+                    "config": asdict(cfg),
+                    "model_state": model.state_dict(),
+                    "weights_origin": "random-init",
+                    "pretrained_weights_used": False,
+                    "third_party_model_outputs_used": False,
+                    "training_seed": seed,
+                    "step": step,
+                    "validation": last_eval,
+                }
+                _atomic_torch_save(torch, step_payload, step_path)
+                log.write(json.dumps({"checkpoint_step": step, "checkpoint": step_path.name}, ensure_ascii=False) + "\n")
                 log.flush()
 
     if not checkpoint_path.exists():
