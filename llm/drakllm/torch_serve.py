@@ -108,6 +108,7 @@ def make_handler(model, cfg, tokenizer, api_token: str, device_name: str):
                     temperature=temperature,
                     top_k=top_k,
                     device_name=device_name,
+                    seed=seed,
                 )
                 completion_ids = tokenizer.encode(generated_text)
                 self._send(200, {
