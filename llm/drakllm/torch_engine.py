@@ -455,7 +455,7 @@ def load_model(checkpoint_path: str, tokenizer_path: str, device_name: str = "cp
 
 
 def generate(model, cfg: TorchConfig, tokenizer: BPE, prompt: str, max_new_tokens: int = 128,
-             temperature: float = 0.7, top_k: int = 40, device_name: str = "cpu") -> str:
+             temperature: float = 0.7, top_k: int = 40, device_name: str = "cpu", seed: int = 0) -> str:
     torch, _, _ = _require_torch()
     if not 1 <= max_new_tokens <= 1024:
         raise ValueError("max_new_tokens must be between 1 and 1024")
@@ -465,6 +465,7 @@ def generate(model, cfg: TorchConfig, tokenizer: BPE, prompt: str, max_new_token
     device = torch.device(device_name)
     x = torch.tensor(ids[-cfg.context:], dtype=torch.long, device=device).unsqueeze(0)
     generated = []
+    generator = torch.Generator(device=device).manual_seed(seed)
     with torch.inference_mode():
         for _ in range(max_new_tokens):
             logits = model(x)[:, -1, :].float()[0]
@@ -476,7 +477,7 @@ def generate(model, cfg: TorchConfig, tokenizer: BPE, prompt: str, max_new_token
                     threshold = torch.topk(logits, top_k).values[-1]
                     logits = logits.masked_fill(logits < threshold, float("-inf"))
                 probs = torch.softmax(logits, dim=-1)
-                next_id = int(torch.multinomial(probs, num_samples=1).item())
+                next_id = int(torch.multinomial(probs, num_samples=1, generator=generator).item())
             if next_id == tokenizer.special("<eos>"):
                 break
             generated.append(next_id)
