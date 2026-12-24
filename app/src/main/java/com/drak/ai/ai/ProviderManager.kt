@@ -157,7 +157,7 @@ class ProviderManager(
         if (effectiveToken.length < MIN_DRAK_TOKEN_LENGTH) {
             return "رمز خادم DRAK مطلوب ويجب ألا يقل عن 24 حرفًا/رقمًا. يمكن تركه فارغًا فقط إذا كان هناك رمز صالح محفوظ مسبقًا."
         }
-        if (old?.baseUrl != b || old.model != model.trim()) testedDrakWeightsSha256 = null
+        testedDrakWeightsSha256 = null // every save requires a fresh authenticated checkpoint probe
         store.upsertProvider(ProviderConfig(Ids.DRAK, ProviderKind.OPENAI_COMPATIBLE.name, "DRAK LLM (خادم خاص)", b, model.trim(), old?.enabled ?: true, null, null, null))
         if (token.isNotBlank()) keys.setProviderKey(Ids.DRAK, token.trim())
         return null
