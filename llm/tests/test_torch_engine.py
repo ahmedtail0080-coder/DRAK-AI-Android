@@ -34,6 +34,32 @@ class TorchConfigTests(unittest.TestCase):
             self.assertEqual(tok.decode(ids[:-1].tolist()), "السلام عليكم\nازيك يا صاحبي\n")
             self.assertEqual(int(ids[-1]), tok.special("<eos>"))
 
+
+    def test_rejected_private_source_path_is_not_opened_or_hashed(self):
+        rejected = {
+            "id": "private-chat",
+            "path": "/this/path/must/never/be/opened/private-chat.txt",
+            "license": "owner",
+            "license_verified": True,
+            "license_evidence": "owner declaration",
+            "rights_training": True,
+            "origin": "human",
+            "kind": "user_chat",
+        }
+        accepted = {
+            "id": "public-text",
+            "path": "/this/path/is-not-opened-by-eligibility-filter.txt",
+            "license": "CC-BY-4.0",
+            "license_verified": True,
+            "license_evidence": "reviewed licence",
+            "rights_training": True,
+            "origin": "human",
+            "kind": "public",
+        }
+        eligible = torch_engine._eligible_sources([rejected, accepted], approvals=set())
+        self.assertEqual(["public-text"], [s["id"] for s in eligible])
+        # A path that does not exist is harmless here: eligibility must not touch the filesystem.
+
     def test_manifest_paths_are_resolved_relative_to_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             data_path = os.path.join(directory, "corpus.txt")
