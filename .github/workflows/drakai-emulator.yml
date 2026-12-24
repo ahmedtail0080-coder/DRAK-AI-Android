@@ -2,7 +2,7 @@ name: DRAK AI emulator tests
 on:
   workflow_dispatch:
   push:
-    branches: [ main, drak-ai-continue ]
+    branches: [ main, drak-ai-continue, 'work/**' ]
     paths: [ '**', '.github/workflows/drakai-emulator.yml' ]
 jobs:
   instrumented:
