@@ -99,6 +99,10 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
     ): StoredToolWorkflow {
         require(name.isNotBlank() && name.length <= MAX_NAME) { "اسم سير العمل مطلوب وبحد أقصى $MAX_NAME حرفًا" }
         require(description.length <= MAX_DESCRIPTION) { "وصف سير العمل أطول من الحد المسموح" }
+        val textValues = plan.steps.flatMap { step -> step.arguments.values.filterIsInstance<WorkflowValue.Text>().map { it.value } }
+        require((listOf(name, description, plan.title) + textValues).none { MemoryRepo.looksSecret(it) }) {
+            "لا تحفظ بيانات اعتماد أو مفاتيح أو أسرار داخل تعريف سير العمل"
+        }
         val validator = ToolWorkflowEngine(
             toolExists = { true },
             invoke = { _, _, _ -> ToolResult(ToolStatus.FAILED, "validation only") },
@@ -189,13 +193,42 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
     }
 
     /** Only enabled workflows can be started, and the active definition hash is rechecked. */
+    @Synchronized
     fun beginRun(workflowId: String, now: Long = System.currentTimeMillis()): Long? {
-        val active = get(workflowId) ?: return null
-        if (!active.enabled || loadPlan(workflowId, active.currentVersion) == null) return null
-        return db.insert("tool_workflow_runs", null, ContentValues().apply {
-            put("workflow_id", workflowId); put("version", active.currentVersion); put("state", "RUNNING")
-            put("created_at", now.coerceAtLeast(0)); put("updated_at", now.coerceAtLeast(0))
-        }).takeIf { it > 0 }
+        val d = db
+        d.beginTransaction()
+        try {
+            val active = d.rawQuery(
+                "SELECT w.current_version,w.enabled,v.definition_json,v.sha256 FROM tool_workflows w " +
+                    "JOIN tool_workflow_versions v ON v.workflow_id=w.id AND v.version=w.current_version WHERE w.id=?",
+                arrayOf(workflowId),
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) null else arrayOf(
+                    cursor.getInt(0).toString(), cursor.getInt(1).toString(), cursor.getString(2), cursor.getString(3),
+                )
+            } ?: return null
+            if (active[1] != "1") return null
+            val definition = active[2] ?: return null
+            val expectedHash = active[3] ?: return null
+            if (!constantTimeEquals(sha256(definition), expectedHash)) return null
+            val parsed = runCatching { decode(definition) }.getOrNull() ?: return null
+            if (parsed.id != workflowId) return null
+            val alreadyRunning = d.rawQuery(
+                "SELECT 1 FROM tool_workflow_runs WHERE workflow_id=? AND state='RUNNING' LIMIT 1",
+                arrayOf(workflowId),
+            ).use { it.moveToFirst() }
+            if (alreadyRunning) return null
+            val version = active[0].toInt()
+            val id = d.insert("tool_workflow_runs", null, ContentValues().apply {
+                put("workflow_id", workflowId); put("version", version); put("state", "RUNNING")
+                put("created_at", now.coerceAtLeast(0)); put("updated_at", now.coerceAtLeast(0))
+            })
+            if (id <= 0) return null
+            d.setTransactionSuccessful()
+            return id
+        } finally {
+            d.endTransaction()
+        }
     }
 
     fun recordStep(runId: Long, ordinal: Int, stepId: String, toolName: String, state: String, toolStatus: String?, detail: String, now: Long = System.currentTimeMillis()) {
@@ -209,7 +242,7 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
     }
 
     fun finishRun(runId: Long, state: String, resultJson: String? = null, error: String? = null, now: Long = System.currentTimeMillis()) {
-        require(state in RUN_STATES)
+        require(state in TERMINAL_RUN_STATES)
         db.update("tool_workflow_runs", ContentValues().apply {
             put("state", state); put("result_json", resultJson?.take(MAX_RESULT)); put("error", error?.take(MAX_DETAIL))
             put("updated_at", now.coerceAtLeast(0))
@@ -301,7 +334,7 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
         private const val MAX_DESCRIPTION = 1_000
         private const val MAX_DETAIL = 1_000
         private const val MAX_RESULT = 16_000
-        private val RUN_STATES = setOf("RUNNING", "COMPLETED", "INVALID", "FAILED", "NEEDS_ATTENTION", "CANCELLED", "INTERRUPTED")
+        private val TERMINAL_RUN_STATES = setOf("COMPLETED", "INVALID", "FAILED", "NEEDS_ATTENTION", "CANCELLED", "INTERRUPTED")
     }
 }
 
