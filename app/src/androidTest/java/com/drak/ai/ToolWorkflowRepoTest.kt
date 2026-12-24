@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.drak.ai.data.DrakDb
 import com.drak.ai.data.Migrations
+import com.drak.ai.data.ToolWorkflowRepo
 import com.drak.ai.tools.ToolWorkflowPlan
 import com.drak.ai.tools.ToolWorkflowStep
 import com.drak.ai.tools.WorkflowValue
@@ -135,6 +136,38 @@ class ToolWorkflowRepoTest {
         db.close()
     }
 
+    @Test fun restartMarksPriorProcessRunsInterruptedAndNeverReplaysThem() {
+        val db = open()
+        val oldProcess = ToolWorkflowRepo(db, processSessionId = "process-before-restart")
+        oldProcess.save("تطبيق", "", plan(), enableAfterSave = true, now = 1)
+        val oldRun = oldProcess.beginRun("createApp", now = 2)!!
+        oldProcess.recordStep(oldRun, 0, "generate", "project.generate", "VERIFIED", "VERIFIED", "step completed", now = 3)
+
+        val newProcess = ToolWorkflowRepo(db, processSessionId = "process-after-restart")
+        assertEquals(1, newProcess.recoverInterruptedRuns(now = 4))
+        assertEquals("INTERRUPTED", newProcess.run(oldRun)!!.state)
+        assertEquals("step completed", newProcess.runSteps(oldRun).single().detail)
+
+        // A stale process cannot overwrite the interruption with a late completion callback.
+        oldProcess.finishRun(oldRun, "COMPLETED", now = 5)
+        assertEquals("INTERRUPTED", newProcess.run(oldRun)!!.state)
+
+        // The owner can explicitly review and start a fresh run; the previous step is never replayed.
+        val freshRun = newProcess.beginRun("createApp", now = 6)!!
+        assertNotEquals(oldRun, freshRun)
+        assertEquals("RUNNING", newProcess.run(freshRun)!!.state)
+        db.close()
+    }
+
+    @Test fun recoveryDoesNotInterruptRunsOwnedByCurrentProcessSession() {
+        val db = open()
+        val repo = ToolWorkflowRepo(db, processSessionId = "same-process")
+        repo.save("تطبيق", "", plan(), enableAfterSave = true, now = 1)
+        val runId = repo.beginRun("createApp", now = 2)!!
+        assertEquals(0, repo.recoverInterruptedRuns(now = 3))
+        assertEquals("RUNNING", repo.run(runId)!!.state)
+        db.close()
+    }
     @Test fun migrationFromVersionTenAddsWorkflowTablesWithoutLosingExistingTables() {
         val name = "tw_migrate_${System.nanoTime()}.db"
         names += name
