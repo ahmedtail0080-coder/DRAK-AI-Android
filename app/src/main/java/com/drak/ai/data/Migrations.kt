@@ -121,6 +121,19 @@ object Migrations {
             "CREATE TABLE lessons(id TEXT PRIMARY KEY, skill TEXT NOT NULL, text TEXT NOT NULL, source_model TEXT NOT NULL, context TEXT NOT NULL, sensitive INTEGER NOT NULL DEFAULT 0, " +
                 "stage TEXT NOT NULL, reject_reason TEXT, checks TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)",
         ),
+        // v11: saved, versioned declarative tool workflows and durable run evidence (no executable source code).
+        listOf(
+            "CREATE TABLE tool_workflows(id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', current_version INTEGER NOT NULL, " +
+                "enabled INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
+            "CREATE TABLE tool_workflow_versions(workflow_id TEXT NOT NULL, version INTEGER NOT NULL, definition_json TEXT NOT NULL, sha256 TEXT NOT NULL, " +
+                "created_at INTEGER NOT NULL, PRIMARY KEY(workflow_id, version), FOREIGN KEY(workflow_id) REFERENCES tool_workflows(id) ON DELETE CASCADE)",
+            "CREATE TABLE tool_workflow_runs(id INTEGER PRIMARY KEY AUTOINCREMENT, workflow_id TEXT NOT NULL, version INTEGER NOT NULL, state TEXT NOT NULL, " +
+                "created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, result_json TEXT, error TEXT)",
+            "CREATE TABLE tool_workflow_run_steps(run_id INTEGER NOT NULL, ord INTEGER NOT NULL, step_id TEXT NOT NULL, tool_name TEXT NOT NULL, state TEXT NOT NULL, " +
+                "tool_status TEXT, detail TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, PRIMARY KEY(run_id, ord), FOREIGN KEY(run_id) REFERENCES tool_workflow_runs(id) ON DELETE CASCADE)",
+            "CREATE INDEX idx_tool_workflow_enabled ON tool_workflows(enabled, updated_at)",
+            "CREATE INDEX idx_tool_workflow_runs ON tool_workflow_runs(workflow_id, created_at)",
+        ),
     )
     val LATEST = steps.size
 }
