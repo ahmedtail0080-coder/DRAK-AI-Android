@@ -38,7 +38,7 @@ class TorchServeProtocolTests(unittest.TestCase):
 
     def test_authenticated_models_and_chat_endpoint(self):
         slots = threading.BoundedSemaphore(1)
-        handler = torch_serve.make_handler(object(), object(), self.tokenizer, "secret-token", "cpu", slots)
+        handler = torch_serve.make_handler(object(), object(), self.tokenizer, "secret-token", "cpu", slots, "a" * 64, "b" * 64)
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -56,6 +56,11 @@ class TorchServeProtocolTests(unittest.TestCase):
             with patch("drakllm.torch_serve.generate", return_value="رد تجريبي"):
                 models = json.load(request("/v1/models"))
                 self.assertEqual("drak-llm", models["data"][0]["id"])
+                status = json.load(request("/drak/status"))
+                self.assertEqual("a" * 64, status["weights_sha256"])
+                self.assertEqual("b" * 64, status["tokenizer_sha256"])
+                self.assertFalse(status["pretrained_weights_used"])
+                self.assertFalse(status["third_party_model_outputs_used"])
                 response = json.load(request("/v1/chat/completions", {
                     "messages": [{"role": "user", "content": "ازيك"}],
                     "max_tokens": 8,
