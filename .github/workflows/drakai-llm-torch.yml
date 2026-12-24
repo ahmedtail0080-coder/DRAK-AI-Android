@@ -1,0 +1,49 @@
+name: DRAK LLM PyTorch CPU tests
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, drak-ai-continue, 'work/**' ]
+    paths:
+      - 'llm/**'
+      - '.github/workflows/drakai-llm-torch.yml'
+
+jobs:
+  torch-cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: llm/requirements-torch.txt
+      - name: Install NumPy and official PyTorch CPU wheel
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python - <<'PY'
+          import torch
+          print(f"PyTorch {torch.__version__}; CUDA available: {torch.cuda.is_available()}")
+          assert not torch.cuda.is_available(), "This workflow is intended to use CPU only."
+          PY
+      - name: Run full DRAK LLM suite with PyTorch enabled
+        run: |
+          cd llm
+          python -m py_compile drakllm/*.py
+          python -m unittest discover -s tests -v 2>&1 | tee ../llm-torch-tests.log
+          test ${PIPESTATUS[0]} -eq 0
+          if grep -q "Optional PyTorch backend is not installed" ../llm-torch-tests.log; then
+            echo "::error::PyTorch model tests were unexpectedly skipped."
+            exit 1
+          fi
+          echo "The optional PyTorch model tests must execute, not skip."
