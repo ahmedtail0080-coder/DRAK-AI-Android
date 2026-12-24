@@ -10,6 +10,10 @@ import com.drak.ai.tools.Risk
 import com.drak.ai.tools.ToolContext
 import com.drak.ai.tools.ToolRegistry
 import com.drak.ai.tools.ToolSpec
+import com.drak.ai.tools.ToolWorkflowEngine
+import com.drak.ai.tools.ToolWorkflowPlan
+import com.drak.ai.tools.ToolWorkflowResult
+import com.drak.ai.tools.WorkflowRunState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -143,6 +147,66 @@ class DrakAgent(
             db.setAgentTaskStatus(tid, TaskStatus.CANCELLED)
             core.end("agent")
             throw e
+        } finally {
+            _busy.value = false
+        }
+    }
+
+    /**
+     * Executes a pre-built workflow through the same ToolRegistry gates as ordinary model tool calls.
+     * This is the app integration entry point for a future workflow planner/UI; it does not compile
+     * generated code and cannot execute tools that are not registered and enabled.
+     */
+    suspend fun executeWorkflow(plan: ToolWorkflowPlan): ToolWorkflowResult {
+        if (_busy.value) {
+            return ToolWorkflowResult(
+                plan.id, WorkflowRunState.INVALID, emptyList(),
+                listOf("يوجد طلب آخر قيد التنفيذ؛ لم يبدأ سير العمل."),
+            )
+        }
+        _busy.value = true
+        val taskId = db.createAgentTask(
+            plan.title.ifBlank { "DRAK workflow ${plan.id}" },
+            registry.executionMode.name,
+            "workflow",
+        )
+        core.begin("agent-workflow", CoreState.THINKING)
+        try {
+            val engine = ToolWorkflowEngine.bind(
+                registry = registry,
+                context = toolContext,
+                approve = { spec, args -> approve(taskId, spec, args) },
+            )
+            val result = engine.execute(plan, taskId.toString()) { step ->
+                db.addTaskEvent(
+                    taskId,
+                    "workflow_step",
+                    "${step.stepId} → ${step.state} (${step.toolStatus ?: "لا توجد نتيجة أداة"})",
+                )
+            }
+            val summary = result.steps.joinToString("\\n") {
+                "${it.stepId}: ${it.state} — ${it.detail.take(160)}"
+            }.take(2_000)
+            val taskStatus = if (result.state == WorkflowRunState.COMPLETED) TaskStatus.COMPLETED else TaskStatus.FAILED
+            db.setAgentTaskStatus(taskId, taskStatus, result = summary.ifBlank { result.validationErrors.joinToString("; ") })
+            if (result.state == WorkflowRunState.COMPLETED) {
+                core.end("agent-workflow")
+                core.success("agent-workflow-ok")
+            } else {
+                core.error("agent-workflow")
+            }
+            return result
+        } catch (cancelled: CancellationException) {
+            db.setAgentTaskStatus(taskId, TaskStatus.CANCELLED)
+            core.end("agent-workflow")
+            throw cancelled
+        } catch (failure: Exception) {
+            val detail = "تعذر تنفيذ سير العمل: ${failure.javaClass.simpleName}"
+            db.setAgentTaskStatus(taskId, TaskStatus.FAILED, error = detail)
+            core.error("agent-workflow")
+            return ToolWorkflowResult(
+                plan.id, WorkflowRunState.FAILED, emptyList(), listOf(detail),
+            )
         } finally {
             _busy.value = false
         }
