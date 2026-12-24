@@ -51,7 +51,7 @@ class QaActivity : ComponentActivity() {
             }) { Text(if (running) "جارٍ الفحص… ($progress)" else "ابدأ الفحص") }
             report?.let { r ->
                 Text("نجح ${r.count(QaStatus.PASS)} • فشل ${r.count(QaStatus.FAIL)} • محجوب ${r.count(QaStatus.BLOCKED)} • لم يُشغَّل ${r.count(QaStatus.NOT_RUN)}", fontSize = 14.sp)
-                Text("commit ${r.commit} • ${r.device.model} • API ${r.device.sdk} • RAM ${r.device.ramMb}MB", fontSize = 11.sp)
+                Text("commit ${r.commit} • ${r.device.model} • ${r.device.environment} • API ${r.device.sdk} • RAM ${r.device.ramMb}MB • OPPO A3s: ${r.device.matchesTarget ?: "غير معروف"}", fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { share(saved) }, enabled = saved.isNotEmpty()) { Text("مشاركة التقرير") }
                     Text("حُفظ في: ${saved.firstOrNull()?.parentFile?.name ?: "-"}", fontSize = 11.sp)
