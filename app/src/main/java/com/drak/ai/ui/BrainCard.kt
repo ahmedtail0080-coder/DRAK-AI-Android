@@ -32,6 +32,7 @@ fun BrainCard(vm: MeetingViewModel) {
     val cfg = remember(tick) { vm.providers.brain() }
     val releases = remember(tick) { vm.brainRegistry.all() }
     val activeRelease = remember(tick) { vm.brainRegistry.active() }
+    val testedWeights = vm.providers.verifiedDRAKWeightsSha256()
     var url by remember(cfg) { mutableStateOf(cfg?.baseUrl ?: "") }
     var model by remember(cfg) { mutableStateOf(cfg?.model ?: "") }
     var token by remember { mutableStateOf("") }
@@ -92,7 +93,9 @@ fun BrainCard(vm: MeetingViewModel) {
         cfg.lastStatus == "FAILED" -> "غير متاح: ${cfg.lastError?.take(80) ?: ""}"
         cfg.lastStatus != "OK" -> "مضبوط لكن لم يُختبر بعد"
         activeRelease == null -> "الخادم متصل، لكن لا يوجد إصدار أوزان DRAK معتمد؛ لن يُستخدم للعقل الأساسي"
-        else -> "الخادم متصل وإصدار DRAK ${activeRelease.version} معتمد ✓"
+        testedWeights == null -> "الإصدار معتمد محليًا، لكن يجب إعادة اختبار بصمة الخادم بعد فتح التطبيق"
+        !activeRelease.weightsSha256.equals(testedWeights, ignoreCase = true) -> "بصمة أوزان الخادم لا تطابق الإصدار المعتمد؛ تم تعطيل العقل الأساسي"
+        else -> "الخادم متصل وإصدار DRAK ${activeRelease.version} وبصمته مطابقة ✓"
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
