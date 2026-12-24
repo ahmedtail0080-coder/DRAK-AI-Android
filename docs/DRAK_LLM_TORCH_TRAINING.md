@@ -38,6 +38,8 @@ Example structure (replace the examples with real files and verified rights):
       "id": "licensed-arabic-corpus-v1",
       "path": "./corpus/arabic.txt",
       "license": "CC-BY-4.0",
+      "license_verified": true,
+      "license_evidence": "URL or local record proving the owner reviewed the exact licence and training rights",
       "rights_training": true,
       "origin": "human",
       "kind": "licensed_public_text"
@@ -54,7 +56,7 @@ Example structure (replace the examples with real files and verified rights):
 }
 \`\`\`
 
-Each source file is UTF-8 text, one document per line. The licence string is only metadata: the owner must actually verify the legal terms and retain proof of training rights. Do not label a source CC0/CC-BY or owner-owned unless it truly has those rights.
+Each source file is UTF-8 text, one document per line. A source is rejected unless `license_verified=true` and `license_evidence` contains a non-empty reference to the exact licence/rights review, in addition to `rights_training=true`. This is an owner attestation plus an audit reference, not an automatic legal verification service. The owner must actually read the legal terms and retain proof of training rights. Do not label a source CC0/CC-BY or owner-owned unless it truly has those rights.
 
 The existing data gate rejects unknown/unlicensed sources, sources without explicit training rights, model-generated data by default, and private user chats/device files by default. Explicit source-ID approval is available for exceptional private sources, but it is not a recommendation to train on private content. Never approve a source if the owner lacks the right to use it.
 
