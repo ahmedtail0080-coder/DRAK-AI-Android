@@ -1,5 +1,6 @@
 package com.drak.ai.ui
 
+import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +18,7 @@ import com.drak.ai.diagnostics.DiagnosticsReport
 @Composable
 fun DiagnosticsScreen(vm: MeetingViewModel) {
     val app = vm.getApplication<DrakApp>(); val clip = LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var local by remember { mutableStateOf(0) }; var copied by remember { mutableStateOf(false) }
     var refreshedAt by remember { mutableStateOf<Long?>(null) }
     val checking by vm.updateChecking.collectAsState()
@@ -30,6 +32,15 @@ fun DiagnosticsScreen(vm: MeetingViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("التشخيص", style = MaterialTheme.typography.titleLarge)
         Text("التقرير محلي ولا يحتوي مفاتيح ولا محتوى محادثات أو ملفات. لا يُرسل تلقائيًا؛ النسخ إجراء منك.", fontSize = 11.sp)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("مختبر DRAK على الجهاز", style = MaterialTheme.typography.titleMedium)
+                Text("يفحص التطبيق على الهاتف المثبّت عليه، ويحدد هل التشغيل على محاكي أم جهاز حقيقي، وهل يطابق OPPO A3s/CPH1803. التقرير لا يرسل تلقائيًا.", fontSize = 11.sp)
+                Button(onClick = { context.startActivity(Intent(context, com.drak.ai.qa.QaActivity::class.java)) }) {
+                    Text("فتح DRAK Device Lab")
+                }
+            }
+        }
         if (app.crash.hasCrash()) Text("يوجد سجل انهيار محلي سابق (مُنقَّح).", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         Text(report, fontSize = 11.sp)
         Button(onClick = { clip.setText(AnnotatedString(report)); copied = true }) { Text(if (copied) "نُسخ" else "نسخ التقرير") }
