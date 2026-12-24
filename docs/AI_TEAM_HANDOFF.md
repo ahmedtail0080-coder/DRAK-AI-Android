@@ -45,3 +45,21 @@ No open PRs were returned by the repository PR search at inspection time.
 6. Keep real DRAK LLM training blocked until licensed corpora/evaluation data and owner-approved GPU compute exist.
 
 This handoff describes the state observed at inspection; refresh HEAD and CI before each new task.
+
+## New work started from Claude's stopping point (2026-12-24)
+- ChatGPT created PR #3: [Safe multi-tool workflow execution foundation](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/pull/3).
+- Work branch: `work/chatgpt/tool-workflow-foundation`.
+- PR base: `drak-ai-continue` at `d311bb1887bb7eaf4c37786ce40f01a8dd5b27a6`.
+- Latest PR head at handoff update: `9b13aac2719318a78e2554891bf43e3b659a7eb0`.
+- Added bounded sequential `ToolWorkflowEngine` over the existing enabled `ToolRegistry`; each tool call still uses the existing permission, approval, audit, timeout, mode, and verification pipeline.
+- Added `DrakAgent.executeWorkflow` as an app-level execution entry point with task and step-event recording.
+- Added 10 JVM unit tests and `docs/TOOL_WORKFLOWS.md`.
+- Important limitation: tests have NOT RUN on this feature branch. GitHub Actions workflows currently do not trigger automatically for `work/*` push branches; a local clone attempt was blocked because the environment could not resolve github.com. Claude should run `./gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon` and manually dispatch the build + API 27/29/34 emulator workflows against the PR head when available.
+- No real OPPO A3s test is claimed. No arbitrary generated code execution, workflow UI, persistent workflow templates, or self-generating executable tools are implemented by PR #3.
+- Follow-on issues: [#2 DRAK Device Lab](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/issues/2), [#4 persistent Tool Factory and natural-language planner](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/issues/4).
+
+## Claude review action when credits return
+1. Read PR #1 first for the collaboration contract and shared owner-approved product direction.
+2. Review PR #3 independently; run the tests and check Android/Kotlin compatibility.
+3. Fix findings only in a separate `work/claude/*` branch and open a follow-up PR. Never overwrite `work/chatgpt/*`.
+4. Do not merge either PR automatically; Ahmed decides.
