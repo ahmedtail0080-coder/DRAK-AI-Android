@@ -31,7 +31,9 @@ jobs:
       - name: DRAK LLM engine tests (pure NumPy; fixture data only)
         run: |
           pip install numpy -q
-          cd llm && python3 -m unittest discover -s tests -v 2>&1 | tee ../llm-tests.log; test ${PIPESTATUS[0]} -eq 0
+          cd llm
+          python3 -m py_compile drakllm/*.py
+          python3 -m unittest discover -s tests -v 2>&1 | tee ../llm-tests.log; test ${PIPESTATUS[0]} -eq 0
           echo "LLM_TEST_COUNTS: $(grep -E '^Ran ' ../llm-tests.log) $(tail -1 ../llm-tests.log)"
       - name: Release variant compiles (unsigned; proves the release build works, is NOT a deliverable)
         run: |
