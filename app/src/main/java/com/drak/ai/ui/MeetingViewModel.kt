@@ -39,7 +39,9 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     private fun isDRAKReleaseApproved(): Boolean {
         val config = providers.brain() ?: return false
         val active = brainRegistry.active() ?: return false
+        val testedWeights = providers.verifiedDRAKWeightsSha256() ?: return false
         return active.status == com.drak.ai.brain.ReleaseStatus.ACTIVE &&
+            active.weightsSha256.equals(testedWeights, ignoreCase = true) &&
             config.model == "drak-llm" && config.lastStatus == "OK" && config.lastOkAt != null
     }
     val speaker = c.speaker
