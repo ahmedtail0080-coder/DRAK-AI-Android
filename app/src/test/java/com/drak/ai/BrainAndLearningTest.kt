@@ -25,6 +25,48 @@ class BrainAndLearningTest {
         assertTrue(r.register(BrainRelease("v3", "base", "MIT", sha, quantization = " ")).isFailure)
     }
 
+    @Test fun evaluationReportParserAcceptsCompleteBoundedEvidence() {
+        val json = org.json.JSONObject().apply {
+            put("schema_version", "drak-eval-v1")
+            put("weights_sha256", sha)
+            put("dataset_sha256", "b".repeat(64))
+            put("evidence_sha256", "c".repeat(64))
+            put("evaluator_version", "drak-eval-review-v1")
+            put("evaluated_at", 1_800_000_000_000L)
+            put("safety_failures", 0)
+            put("scores", org.json.JSONObject().apply { REQUIRED_SUITES.forEach { put(it, 0.8) } })
+        }.toString()
+        val report = BrainEvalReportParser.parse(json)
+        assertEquals(sha, report.weightsSha256)
+        assertEquals(REQUIRED_SUITES.toSet(), report.scores.keys)
+        assertEquals(0, report.safetyFailures)
+        assertEquals("drak-eval-review-v1", report.evaluatorVersion)
+    }
+
+    @Test fun evaluationReportParserRejectsMissingSuiteWrongSchemaAndOversizedInput() {
+        val base = org.json.JSONObject().apply {
+            put("schema_version", "drak-eval-v1")
+            put("weights_sha256", sha)
+            put("dataset_sha256", "b".repeat(64))
+            put("evidence_sha256", "c".repeat(64))
+            put("evaluator_version", "drak-eval-review-v1")
+            put("evaluated_at", 1_800_000_000_000L)
+            put("safety_failures", 0)
+            put("scores", org.json.JSONObject().apply { REQUIRED_SUITES.dropLast(1).forEach { put(it, 0.8) } })
+        }
+        assertTrue(runCatching { BrainEvalReportParser.parse(base.toString()) }.isFailure)
+        base.put("schema_version", "unknown")
+        assertTrue(runCatching { BrainEvalReportParser.parse(base.toString()) }.isFailure)
+        assertTrue(runCatching { BrainEvalReportParser.parse("x".repeat(131_073)) }.isFailure)
+    }
+
+    @Test fun mismatchedWeightsReportCannotAttachToRelease() {
+        val registry = ModelRegistry()
+        assertTrue(registry.register(rel("candidate")).isSuccess)
+        val report = good().copy(weightsSha256 = "f".repeat(64))
+        assertTrue(runCatching { registry.attachEval("candidate", report) }.isFailure)
+        assertNull(registry.all().single().eval)
+    }
     @Test fun cannotActivateWithoutEval() {
         val r = ModelRegistry(); r.register(rel("1"))
         assertTrue(r.activate("1") is GateResult.Fail)
