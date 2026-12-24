@@ -131,12 +131,11 @@ object QaRunner {
             out += QaCheck(id, "manual/instrumented", n, QaStatus.NOT_RUN, "needs UI automation or a person; see docs/BUTTON_AUDIT.md and docs/DEVICE_TEST_PLAN_OPPO_A3S.md")
         }
         check(out, "device.target", "device", "OPPO A3s target identity", "verify that this report came from the owner's CPH1803 device") {
-            val target = Build.MODEL.contains("CPH1803", ignoreCase = true) ||
-                Build.DEVICE.contains("CPH1803", ignoreCase = true) ||
-                (Build.MANUFACTURER.contains("OPPO", ignoreCase = true) && Build.MODEL.contains("A3s", ignoreCase = true))
             when {
-                target -> QaStatus.PASS to "target identity matched (\${Build.MODEL})"
-                else -> QaStatus.BLOCKED to "this device is not identified as OPPO A3s/CPH1803 (\${Build.MODEL}); no target-device claim"
+                environment == QaEnvironment.REAL_DEVICE && matchesTarget -> QaStatus.PASS to "real device target identity matched (${Build.MODEL})"
+                environment == QaEnvironment.EMULATOR -> QaStatus.BLOCKED to "emulator report; never counts as OPPO A3s evidence"
+                !matchesTarget -> QaStatus.BLOCKED to "device identity does not match OPPO A3s/CPH1803 (${Build.MODEL})"
+                else -> QaStatus.BLOCKED to "device environment could not be classified"
             }
         }; onProgress(out.size)
         val rt = Runtime.getRuntime()
