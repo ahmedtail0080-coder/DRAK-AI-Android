@@ -50,7 +50,7 @@ class UpdateChecker(private val fetch: suspend (String) -> Pair<Int, String>, pr
             if (assets != null) for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 val name = a.optString("name")
-                if (name.endsWith(".apk", ignoreCase = true)) {
+                if (name.endsWith(".apk", ignoreCase = true) && name.contains("release", ignoreCase = true)) {
                     val url = a.optString("browser_download_url")
                     val uri = runCatching { java.net.URI(url) }.getOrNull()
                     if (uri?.scheme == "https" && uri.host == "github.com") {
@@ -62,8 +62,8 @@ class UpdateChecker(private val fetch: suspend (String) -> Pair<Int, String>, pr
                             it.matches(Regex("(?i)[0-9a-f]{64}"))
                         }
                         apkSha = digestValue?.lowercase()
+                        break
                     }
-                    break
                 }
             }
             val notes = o.optString("body", "")
