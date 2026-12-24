@@ -133,7 +133,7 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 val specs = registry.enabledSpecs()
                 if (specs.isEmpty()) throw IllegalStateException("لا توجد أدوات مفعّلة لبناء سير عمل.")
-                val toolList = specs.joinToString("\\n") {
+                val toolList = specs.joinToString("\n") {
                     "TOOL ${it.name} | risk=${it.risk} | approval=${it.requiresApproval} | schema=${it.schemaJson} | ${it.description.take(140)}"
                 }
                 val prompt = "You are the DRAK workflow planner. Return ONLY one JSON object, no markdown: " +
