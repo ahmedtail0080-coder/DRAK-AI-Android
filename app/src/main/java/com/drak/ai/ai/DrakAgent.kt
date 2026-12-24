@@ -290,8 +290,16 @@ class DrakAgent(
         val withTools = ModelRouter.rank(candidates, TaskNeeds(tools = true), preferred)
         val chatOnly = ModelRouter.rank(candidates, TaskNeeds(tools = false), preferred).filterNot { it.supportsTools }
         var ranked = (withTools + chatOnly).distinctBy { it.id }.map { it.id }
-        // DRAK LLM is the core brain: when the private server is set up, automatic routing uses ONLY it. Company APIs are used for core chat only if the user turns cloud fallback on (or picks one explicitly).
-        if (Ids.DRAK in ranked && db.getSetting("brain.cloudFallback") != "1") ranked = listOf(Ids.DRAK)
+        // The core brain is private DRAK only by default. If it is absent/unreachable, do not silently route to a company model.
+        if (choice == "auto") {
+            ranked = ModelRouter.rankCoreBrain(
+                candidates,
+                Ids.DRAK,
+                cloudFallback = db.getSetting("brain.cloudFallback") == "1",
+                preferredId = preferred,
+                needs = TaskNeeds(tools = false),
+            ).map { it.id }
+        }
         return when {
             choice == "auto" -> ranked
             db.getSetting("router.fallback") == "1" -> listOf(choice) + ranked.filter { it != choice }
