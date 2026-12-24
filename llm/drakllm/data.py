@@ -16,6 +16,11 @@ def check_source(s, approvals=()):
     lic = (s.get("license") or "").strip().lower()
     if lic in ("", "unknown", "unlicensed"):
         return "license missing or unknown"
+    if s.get("license_verified") is not True:
+        return "owner has not verified the licence terms for this source"
+    evidence = s.get("license_evidence")
+    if not isinstance(evidence, str) or not evidence.strip() or len(evidence) > 1000:
+        return "license evidence/reference is missing or invalid"
     if not s.get("rights_training", False):
         return "no training rights"
     origin = s.get("origin", "unknown")
