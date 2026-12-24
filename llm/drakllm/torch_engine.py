@@ -405,6 +405,17 @@ def train_from_manifest(
     test_eval = evaluate(model, test_tokens, cfg, batch_size, eval_batches, device, torch, F, seed + 999)
     checkpoint_sha = _sha256(checkpoint_path)
     tokenizer_sha = _sha256(tokenizer_path)
+    source_provenance = []
+    for src in sources:
+        source_path = Path(src["path"])
+        source_provenance.append({
+            "id": src["id"],
+            "license": src.get("license", ""),
+            "rights_training": bool(src.get("rights_training", False)),
+            "origin": src.get("origin", "unknown"),
+            "kind": src.get("kind", "unspecified"),
+            "file_sha256": _sha256(source_path) if source_path.is_file() else None,
+        })
     model_card = {
         "name": "DRAK LLM",
         "format": "drak-llm-pytorch",
@@ -420,6 +431,7 @@ def train_from_manifest(
             "seed": seed, "device": str(device),
         },
         "data": data_report,
+        "source_provenance": source_provenance,
         "token_counts": {"train": train_count, "validation": val_count, "test": test_count},
         "validation": best_eval,
         "test": test_eval,
