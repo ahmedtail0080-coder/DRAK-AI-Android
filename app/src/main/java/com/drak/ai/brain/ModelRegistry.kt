@@ -63,45 +63,78 @@ class ModelRegistry(
     fun activationHistory(): List<String> = history.toList()
 
     private fun persistSnapshot() = onChanged(all(), activationHistory())
+    private fun restoreSnapshot(before: List<BrainRelease>, historyBefore: List<String>) {
+        releases.clear()
+        before.forEach { releases[it.version] = it }
+        history.clear()
+        history.addAll(historyBefore)
+    }
 
     fun register(r: BrainRelease): Result<Unit> {
+        if (r.version.isBlank() || r.version.length > 64 || !Regex("[A-Za-z0-9._+-]+").matches(r.version)) return Result.failure(IllegalArgumentException("version must be 1-64 safe ASCII characters"))
         if (releases.containsKey(r.version)) return Result.failure(IllegalArgumentException("version exists: ${r.version}"))
+        if (r.baseModel.isBlank() || r.baseModel.length > 160) return Result.failure(IllegalArgumentException("baseModel is required and must be at most 160 characters"))
+        if (r.license.isBlank() || r.license.length > 256) return Result.failure(IllegalArgumentException("license and its evidence reference are required"))
         if (!Regex("[0-9a-fA-F]{64}").matches(r.weightsSha256)) return Result.failure(IllegalArgumentException("weightsSha256 must be a 64-hex digest"))
-        if (r.license.isBlank()) return Result.failure(IllegalArgumentException("license is required"))
+        if (r.quantization.isBlank() || r.quantization.length > 32) return Result.failure(IllegalArgumentException("quantization is required and must be at most 32 characters"))
         releases[r.version] = r.copy(status = ReleaseStatus.CANDIDATE)
-        persistSnapshot()
-        return Result.success(Unit)
+        return try {
+            persistSnapshot()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            releases.remove(r.version)
+            Result.failure(e)
+        }
     }
 
     fun attachEval(version: String, report: EvalReport) {
-        val r = releases[version] ?: return
-        releases[version] = r.copy(eval = report)
-        persistSnapshot()
+        val previous = releases[version] ?: return
+        releases[version] = previous.copy(eval = report)
+        try { persistSnapshot() } catch (e: Exception) {
+            releases[version] = previous
+            throw e
+        }
     }
 
     /** Activates [version] only if the gate passes. The previous active release is kept for rollback. */
     fun activate(version: String): GateResult {
         val cand = releases[version] ?: return GateResult.Fail(listOf("unknown version"))
         if (cand.status == ReleaseStatus.ACTIVE) return GateResult.Pass
+        val before = all()
+        val historyBefore = activationHistory()
         val cur = active()
         val g = EvalGate.check(cand.eval, cur?.eval)
-        if (g is GateResult.Fail) { releases[version] = cand.copy(status = ReleaseStatus.REJECTED); persistSnapshot(); return g }
-        if (cur != null) releases[cur.version] = cur.copy(status = ReleaseStatus.RETIRED)
-        releases[version] = cand.copy(status = ReleaseStatus.ACTIVE)
-        history += version
-        persistSnapshot()
-        return GateResult.Pass
+        if (g is GateResult.Fail) releases[version] = cand.copy(status = ReleaseStatus.REJECTED)
+        else {
+            if (cur != null) releases[cur.version] = cur.copy(status = ReleaseStatus.RETIRED)
+            releases[version] = cand.copy(status = ReleaseStatus.ACTIVE)
+            history += version
+        }
+        return try {
+            persistSnapshot()
+            g
+        } catch (e: Exception) {
+            restoreSnapshot(before, historyBefore)
+            GateResult.Fail(listOf("could not persist release state: ${e.javaClass.simpleName}"))
+        }
     }
 
     /** Re-activates the release that was active before the current one. No evaluation is rerun: it passed before. */
     fun rollback(): Result<String> {
         if (history.size < 2) return Result.failure(IllegalStateException("no previous release"))
+        val before = all()
+        val historyBefore = activationHistory()
         val cur = history.removeAt(history.lastIndex)
         val prev = history.last()
         val p = releases[prev] ?: return Result.failure(IllegalStateException("previous release missing"))
         releases[cur]?.let { releases[cur] = it.copy(status = ReleaseStatus.RETIRED) }
         releases[prev] = p.copy(status = ReleaseStatus.ACTIVE)
-        persistSnapshot()
-        return Result.success(prev)
+        return try {
+            persistSnapshot()
+            Result.success(prev)
+        } catch (e: Exception) {
+            restoreSnapshot(before, historyBefore)
+            Result.failure(e)
+        }
     }
 }
