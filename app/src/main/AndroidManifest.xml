@@ -86,5 +86,11 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize" />
+        <!-- Internal Device Lab: opened only from Diagnostics; never exported to other apps. -->
+        <activity
+            android:name=".qa.QaActivity"
+            android:exported="false"
+            android:label="DRAK Device Lab"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
     </application>
 </manifest>
