@@ -7,6 +7,12 @@ _SPECIAL_PATTERN = re.compile("(" + "|".join(re.escape(token) for token in SPECI
 _SPLIT = re.compile(r" ?[^\s]+|\s+", re.UNICODE)
 
 
+def escape_control_tokens(text: str) -> str:
+    """Keep user/dataset text from injecting tokenizer control-token IDs."""
+    for token in SPECIALS:
+        text = text.replace(token, token.replace("<", "&lt;").replace(">", "&gt;"))
+    return text
+
 class BPE:
     def __init__(self, merges=None):
         self.merges = [tuple(m) for m in (merges or [])]

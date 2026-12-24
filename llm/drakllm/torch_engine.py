@@ -18,7 +18,7 @@ from typing import Iterable
 import numpy as np
 
 from . import data as data_policy
-from .tokenizer import BPE
+from .tokenizer import BPE, escape_control_tokens
 
 
 @dataclass
@@ -235,8 +235,7 @@ def render_training_conversation(messages) -> str:
             expected_role = "user"
             has_assistant = True
         # Prevent message contents from injecting structural control tokens.
-        for special in ("<|user|>", "<|assistant|>", "<|system|>", "<eos>", "<bos>"):
-            content = content.replace(special, special.replace("<", "&lt;").replace(">", "&gt;"))
+        content = escape_control_tokens(content)
         rendered.append({"system": "<|system|>", "user": "<|user|>", "assistant": "<|assistant|>"}[role] + content + "\n")
     if not has_user or not has_assistant or expected_role != "user" or messages[-1].get("role") != "assistant":
         raise ValueError("conversation must end with an assistant response")

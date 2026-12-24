@@ -16,6 +16,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .torch_engine import generate, load_model
+from .tokenizer import escape_control_tokens
 
 
 def render(messages) -> str:
@@ -30,7 +31,7 @@ def render(messages) -> str:
         if not isinstance(content, str):
             raise ValueError("message content must be text")
         tag = {"system": "<|system|>", "user": "<|user|>", "assistant": "<|assistant|>"}[role]
-        rendered.append(tag + content + "\n")
+        rendered.append(tag + escape_control_tokens(content) + "\n")
     if not rendered or not any(row.get("role") == "user" for row in messages):
         raise ValueError("at least one user message is required")
     return "".join(rendered) + "<|assistant|>"
