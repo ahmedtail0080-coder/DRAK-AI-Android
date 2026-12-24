@@ -121,10 +121,6 @@ object Migrations {
             "CREATE TABLE lessons(id TEXT PRIMARY KEY, skill TEXT NOT NULL, text TEXT NOT NULL, source_model TEXT NOT NULL, context TEXT NOT NULL, sensitive INTEGER NOT NULL DEFAULT 0, " +
                 "stage TEXT NOT NULL, reject_reason TEXT, checks TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)",
         ),
-        // v12: mark the process that owns each RUNNING workflow so restarts can interrupt stale runs safely.
-        listOf(
-            "ALTER TABLE tool_workflow_runs ADD COLUMN active_session_id TEXT NOT NULL DEFAULT ''",
-        ),
         // v11: saved, versioned declarative tool workflows and durable run evidence (no executable source code).
         listOf(
             "CREATE TABLE tool_workflows(id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', current_version INTEGER NOT NULL, " +
@@ -137,6 +133,10 @@ object Migrations {
                 "tool_status TEXT, detail TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, PRIMARY KEY(run_id, ord), FOREIGN KEY(run_id) REFERENCES tool_workflow_runs(id) ON DELETE CASCADE)",
             "CREATE INDEX idx_tool_workflow_enabled ON tool_workflows(enabled, updated_at)",
             "CREATE INDEX idx_tool_workflow_runs ON tool_workflow_runs(workflow_id, created_at)",
+        ),
+        // v12: mark the process that owns each RUNNING workflow so restarts can interrupt stale runs safely.
+        listOf(
+            "ALTER TABLE tool_workflow_runs ADD COLUMN active_session_id TEXT NOT NULL DEFAULT ''",
         ),
     )
     val LATEST = steps.size
