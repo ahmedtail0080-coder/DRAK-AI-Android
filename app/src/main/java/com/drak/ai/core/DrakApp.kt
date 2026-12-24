@@ -38,6 +38,7 @@ class AppContainer(val app: Application) {
         })
     }
     val providers by lazy { ProviderManager(keys, db, db, accountant = accountant, audit = db).also { it.ensureSeeded() } }
+    val brainRegistry by lazy { db.brainReleases.loadRegistry() }
     val meetingRunner by lazy {
         com.drak.ai.meeting.MeetingRunner(
             scope = appScope, repo = db, providerFor = { providers.live(it) }, providerViews = { meetingProviderViews() },
