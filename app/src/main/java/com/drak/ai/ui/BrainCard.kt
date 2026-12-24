@@ -9,6 +9,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import com.drak.ai.brain.BrainRelease
 
 /**
  * DRAK LLM: the owner's private OpenAI-compatible server (HTTPS) that runs an open-weights model. When it is set up and enabled,
@@ -20,23 +21,34 @@ fun BrainCard(vm: MeetingViewModel) {
     val scope = rememberCoroutineScope()
     var tick by remember { mutableStateOf(0) }
     val cfg = remember(tick) { vm.providers.brain() }
+    val releases = remember(tick) { vm.brainRegistry.all() }
+    val activeRelease = remember(tick) { vm.brainRegistry.active() }
     var url by remember(cfg) { mutableStateOf(cfg?.baseUrl ?: "") }
     var model by remember(cfg) { mutableStateOf(cfg?.model ?: "") }
     var token by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
+    var showReleaseRegistration by remember { mutableStateOf(false) }
+    var releaseVersion by remember { mutableStateOf("") }
+    var releaseBase by remember { mutableStateOf("drak-transformer-from-scratch") }
+    var releaseLicense by remember { mutableStateOf("") }
+    var releaseSha by remember { mutableStateOf("") }
+    var releaseQuantization by remember { mutableStateOf("none") }
     var cloud by remember { mutableStateOf(vm.db.getSetting("brain.cloudFallback") == "1") }
     val status = when {
         cfg == null -> "غير مهيأ — لا يوجد خادم DRAK LLM"
-        cfg.lastStatus == "OK" -> "متصل ✓ (آخر اختبار ناجح)"
         cfg.lastStatus == "FAILED" -> "غير متاح: ${cfg.lastError?.take(80) ?: ""}"
-        else -> "مضبوط لكن لم يُختبر بعد"
+        cfg.lastStatus != "OK" -> "مضبوط لكن لم يُختبر بعد"
+        activeRelease == null -> "الخادم متصل، لكن لا يوجد إصدار أوزان DRAK معتمد؛ لن يُستخدم للعقل الأساسي"
+        else -> "الخادم متصل وإصدار DRAK ${activeRelease.version} معتمد ✓"
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("DRAK LLM — العقل الخاص", style = MaterialTheme.typography.titleMedium)
             Text("الحالة: $status", fontSize = 12.sp)
-            Text("خادم تستضيفه أنت (واجهة متوافقة مع OpenAI عبر HTTPS) يشغّل نموذجًا مفتوح الأوزان. لا توجد أوزان DRAK مدرّبة بعد. مع تفعيله تستخدم المحادثة التلقائية هذا الخادم فقط.", fontSize = 11.sp)
+            Text("خادم تستضيفه أنت عبر HTTPS. الاتصال وحده لا يكفي: يجب تسجيل بصمة الأوزان، وإرفاق تقرير تقييم مطابق، ثم اعتماد الإصدار. لن يتحول أي نموذج آخر على الخادم إلى عقل DRAK تلقائيًا.", fontSize = 11.sp)
+            Text("الإصدار النشط: ${activeRelease?.let { "${it.version} • ${it.weightsSha256.take(12)}…" } ?: "لا يوجد"}", fontSize = 12.sp)
+            if (releases.isNotEmpty()) Text("سجل الإصدارات: " + releases.joinToString(" | ") { "${it.version}: ${it.status.name}" }, fontSize = 10.sp)
             OutlinedTextField(url, { url = it }, label = { Text("عنوان الخادم https://…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(model, { model = it }, label = { Text("اسم النموذج على الخادم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(token, { token = it }, label = { Text(if (cfg != null) "مفتاح الخادم (مطلوب أول مرة؛ اتركه فارغًا للإبقاء على المحفوظ)" else "مفتاح الخادم (مطلوب: 24 حرفًا/رقمًا على الأقل)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
@@ -48,6 +60,30 @@ fun BrainCard(vm: MeetingViewModel) {
                     scope.launch { msg = vm.providers.test(com.drak.ai.model.Ids.DRAK); testing = false; tick++; vm.bump() }
                 }) { Text("اختبار الاتصال") }
                 if (cfg != null) TextButton(onClick = { vm.providers.clearBrain(); tick++; msg = "أُزيل الخادم"; vm.bump() }) { Text("إزالة") }
+            }
+            OutlinedButton(onClick = { showReleaseRegistration = !showReleaseRegistration }) {
+                Text(if (showReleaseRegistration) "إخفاء تسجيل الإصدار" else "＋ تسجيل إصدار أوزان مرشح")
+            }
+            if (showReleaseRegistration) {
+                Text("سجّل بيانات بطاقة النموذج الناتجة من تدريب DRAK. لا تدخل بيانات تقديرية؛ أدخل بصمة الملف الفعلية ومرجع الترخيص.", fontSize = 11.sp)
+                OutlinedTextField(releaseVersion, { releaseVersion = it }, label = { Text("إصدار DRAK (مثال 0.1.0)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(releaseBase, { releaseBase = it }, label = { Text("معمارية/أصل النموذج من بطاقة النموذج") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(releaseLicense, { releaseLicense = it }, label = { Text("الترخيص ومرجع إثباته") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(releaseSha, { releaseSha = it }, label = { Text("SHA-256 للأوزان (64 خانة hex)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(releaseQuantization, { releaseQuantization = it }, label = { Text("التكميم (none / int8 / …)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button(onClick = {
+                    val result = vm.brainRegistry.register(BrainRelease(
+                        version = releaseVersion.trim(),
+                        baseModel = releaseBase.trim(),
+                        license = releaseLicense.trim(),
+                        weightsSha256 = releaseSha.trim(),
+                        quantization = releaseQuantization.trim().ifBlank { "none" },
+                    ))
+                    msg = result.fold({ "تم تسجيل الإصدار كمرشح فقط. يلزمه تقرير تقييم موثّق قبل التفعيل." }, { "تعذّر التسجيل: ${it.message?.take(120) ?: "بيانات غير صالحة"}" })
+                    tick++
+                }, enabled = releaseVersion.isNotBlank() && releaseBase.isNotBlank() && releaseLicense.isNotBlank() && releaseSha.isNotBlank()) {
+                    Text("تسجيل كمرشح غير نشط")
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("السماح بمزودات الشركات كبديل للمحادثة الأساسية (غير موصى به)", Modifier.weight(1f), fontSize = 12.sp)
