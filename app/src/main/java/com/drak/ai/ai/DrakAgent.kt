@@ -257,7 +257,7 @@ class DrakAgent(
                 put("validationErrors", org.json.JSONArray(result.validationErrors))
             }.toString()
             db.toolWorkflows.finishRun(runId, result.state.name, resultJson, result.validationErrors.joinToString("; ").take(500))
-            val summary = result.steps.joinToString("\\n") { "${it.stepId}: ${it.state} — ${it.detail.take(120)}" }.take(2_000)
+            val summary = result.steps.joinToString("\n") { "${it.stepId}: ${it.state}" }.take(2_000)
             db.setAgentTaskStatus(
                 id,
                 if (result.state == WorkflowRunState.COMPLETED) TaskStatus.COMPLETED else TaskStatus.FAILED,
