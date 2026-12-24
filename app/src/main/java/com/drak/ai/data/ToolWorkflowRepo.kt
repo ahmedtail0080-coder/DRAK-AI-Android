@@ -174,9 +174,15 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
                 arrayOf(workflowId),
             ).use { it.moveToFirst() && it.getInt(0) > 0 }
             if (running) return false
-            d.delete("tool_workflows", "id=?", arrayOf(workflowId))
+            val runIds = d.rawQuery("SELECT id FROM tool_workflow_runs WHERE workflow_id=?", arrayOf(workflowId)).use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.getLong(0)) }
+            }
+            runIds.forEach { d.delete("tool_workflow_run_steps", "run_id=?", arrayOf(it.toString())) }
+            d.delete("tool_workflow_runs", "workflow_id=?", arrayOf(workflowId))
+            d.delete("tool_workflow_versions", "workflow_id=?", arrayOf(workflowId))
+            val deleted = d.delete("tool_workflows", "id=?", arrayOf(workflowId)) == 1
             d.setTransactionSuccessful()
-            return true
+            return deleted
         } finally {
             d.endTransaction()
         }
@@ -194,6 +200,7 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
 
     fun recordStep(runId: Long, ordinal: Int, stepId: String, toolName: String, state: String, toolStatus: String?, detail: String, now: Long = System.currentTimeMillis()) {
         require(ordinal >= 0)
+        require(run(runId)?.state == "RUNNING") { "workflow run is not active" }
         db.insertWithOnConflict("tool_workflow_run_steps", null, ContentValues().apply {
             put("run_id", runId); put("ord", ordinal); put("step_id", stepId.take(64)); put("tool_name", toolName.take(64))
             put("state", state.take(40)); put("tool_status", toolStatus?.take(40)); put("detail", detail.take(MAX_DETAIL))
@@ -206,7 +213,7 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
         db.update("tool_workflow_runs", ContentValues().apply {
             put("state", state); put("result_json", resultJson?.take(MAX_RESULT)); put("error", error?.take(MAX_DETAIL))
             put("updated_at", now.coerceAtLeast(0))
-        }, "id=?", arrayOf(runId.toString()))
+        }, "id=? AND state='RUNNING'", arrayOf(runId.toString()))
     }
 
     fun run(runId: Long): StoredToolWorkflowRun? = readDb.rawQuery(
@@ -294,7 +301,7 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
         private const val MAX_DESCRIPTION = 1_000
         private const val MAX_DETAIL = 1_000
         private const val MAX_RESULT = 16_000
-        private val RUN_STATES = setOf("RUNNING", "COMPLETED", "FAILED", "NEEDS_ATTENTION", "CANCELLED", "INTERRUPTED")
+        private val RUN_STATES = setOf("RUNNING", "COMPLETED", "INVALID", "FAILED", "NEEDS_ATTENTION", "CANCELLED", "INTERRUPTED")
     }
 }
 
