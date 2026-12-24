@@ -101,9 +101,14 @@ class ProvidersTest {
         assertNull(pm.brain())
         assertNotNull(pm.configureBrain("http://example.com", "drak-1", ""))              // plain HTTP to a remote host is refused
         assertNotNull(pm.configureBrain("https://gpu.example.com", "", ""))              // model name required
-        assertNull(pm.configureBrain("http://127.0.0.1:${server.port}", "drak-1", "tok-123456"))
+        assertNotNull(pm.configureBrain("http://127.0.0.1:${server.port}", "drak-1", "tok-123456"))
+        assertNull(pm.brain())
+        assertFalse(pm.info("drak-llm")?.hasKey ?: false)
+        assertNull(pm.configureBrain("http://127.0.0.1:${server.port}", "drak-1", "tok-123456789012345678901234"))
         val c = pm.brain()!!
         assertEquals("drak-llm", c.id); assertTrue(pm.info("drak-llm")!!.hasKey)
+        assertNotNull(pm.configureBrain("http://127.0.0.1:${server.port}", "drak-1", "short")) // invalid replacement must not overwrite saved token
+        assertTrue(pm.info("drak-llm")!!.hasKey)
         server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"OK"}}]}"""))
         // not routed through the OPENAI base-url override: the brain uses its own configured address
         val r = runBlocking { pm.test("drak-llm") }
