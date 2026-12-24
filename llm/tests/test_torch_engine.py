@@ -1,0 +1,86 @@
+import json
+import os
+import tempfile
+import unittest
+
+import numpy as np
+from drakllm.tokenizer import BPE
+from drakllm import torch_engine
+
+try:
+    import torch
+except ImportError:
+    torch = None
+
+
+class TorchConfigTests(unittest.TestCase):
+    def test_rejects_odd_rotary_head_dimension(self):
+        cfg = torch_engine.TorchConfig(vocab_size=300, d_model=15, n_layers=1, n_heads=3, d_ff=32, context=16)
+        with self.assertRaises(ValueError):
+            cfg.validate()
+
+    def test_rejects_invalid_context(self):
+        cfg = torch_engine.TorchConfig(vocab_size=300, d_model=16, n_layers=1, n_heads=2, d_ff=32, context=4)
+        with self.assertRaises(ValueError):
+            cfg.validate()
+
+    def test_token_stream_roundtrip_uses_project_tokenizer(self):
+        tok = BPE.train(["السلام عليكم يا DRAK" * 10, "ازيك يا صاحبي عامل ايه" * 10], 300)
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "tokens.bin")
+            count = torch_engine._write_token_stream(path, ["السلام عليكم", "ازيك يا صاحبي"], tok)
+            ids = np.memmap(path, dtype=np.int32, mode="r")
+            self.assertEqual(count, len(ids))
+            self.assertEqual(tok.decode(ids[:-1].tolist()), "السلام عليكم\nازيك يا صاحبي\n")
+            self.assertEqual(int(ids[-1]), tok.special("<eos>"))
+
+    def test_manifest_paths_are_resolved_relative_to_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data_path = os.path.join(directory, "corpus.txt")
+            with open(data_path, "w", encoding="utf-8") as handle:
+                handle.write("نص عربي\n")
+            manifest = os.path.join(directory, "sources.json")
+            with open(manifest, "w", encoding="utf-8") as handle:
+                json.dump({"sources": [{
+                    "id": "licensed",
+                    "path": "corpus.txt",
+                    "license": "CC-BY-4.0",
+                    "rights_training": True,
+                    "origin": "human",
+                    "kind": "public",
+                }]}, handle)
+            sources = torch_engine._read_manifest(__import__("pathlib").Path(manifest))
+            self.assertEqual(sources[0]["path"], data_path)
+
+
+@unittest.skipIf(torch is None, "Optional PyTorch backend is not installed in this CI job")
+class TorchModelTests(unittest.TestCase):
+    def test_random_init_model_forward_shape_and_causality(self):
+        cfg = torch_engine.TorchConfig(vocab_size=300, d_model=16, n_layers=1, n_heads=2, d_ff=32, context=8)
+        model = torch_engine.build_model(cfg, seed=12).eval()
+        a = torch.tensor([[1, 2, 3, 4, 5, 6]], dtype=torch.long)
+        b = a.clone(); b[0, 5] = 7
+        with torch.inference_mode():
+            la, lb = model(a), model(b)
+        self.assertEqual(tuple(la.shape), (1, 6, 300))
+        self.assertTrue(torch.allclose(la[:, :5], lb[:, :5], atol=1e-6, rtol=1e-6))
+
+    def test_same_seed_creates_same_initial_weights(self):
+        cfg = torch_engine.TorchConfig(vocab_size=300, d_model=16, n_layers=1, n_heads=2, d_ff=32, context=8)
+        a = torch_engine.build_model(cfg, seed=71)
+        b = torch_engine.build_model(cfg, seed=71)
+        for key, value in a.state_dict().items():
+            self.assertTrue(torch.equal(value, b.state_dict()[key]), key)
+
+    def test_generation_is_deterministic_for_same_seed(self):
+        cfg = torch_engine.TorchConfig(vocab_size=300, d_model=16, n_layers=1, n_heads=2, d_ff=32, context=8)
+        model = torch_engine.build_model(cfg, seed=4).eval()
+        tok = BPE.train(["hello world " * 30], 300)
+        prompt = "hello"
+        a = torch_engine.generate(model, cfg, tok, prompt, max_new_tokens=5, temperature=0.8, seed=91)
+        b = torch_engine.generate(model, cfg, tok, prompt, max_new_tokens=5, temperature=0.8, seed=91)
+        self.assertEqual(a, b)
+
+
+if __name__ == "__main__":
+    unittest.main()
