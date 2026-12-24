@@ -144,6 +144,14 @@ object Migrations {
                 "WHERE state='RUNNING' AND id NOT IN (SELECT MAX(id) FROM tool_workflow_runs WHERE state='RUNNING' GROUP BY workflow_id)",
             "CREATE UNIQUE INDEX idx_workflow_single_running ON tool_workflow_runs(workflow_id) WHERE state='RUNNING'",
         ),
+        // v14: durable DRAK model release registry and evaluation evidence.
+        listOf(
+            "CREATE TABLE brain_releases(version TEXT PRIMARY KEY, base_model TEXT NOT NULL, license TEXT NOT NULL, weights_sha256 TEXT NOT NULL, quantization TEXT NOT NULL DEFAULT 'none', status TEXT NOT NULL CHECK(status IN ('CANDIDATE','ACTIVE','RETIRED','REJECTED')), eval_present INTEGER NOT NULL DEFAULT 0, safety_failures INTEGER NOT NULL DEFAULT 0)",
+            "CREATE TABLE brain_eval_scores(version TEXT NOT NULL, suite TEXT NOT NULL, score REAL NOT NULL, PRIMARY KEY(version,suite), FOREIGN KEY(version) REFERENCES brain_releases(version) ON DELETE CASCADE)",
+            "CREATE TABLE brain_activation_history(id INTEGER PRIMARY KEY AUTOINCREMENT, version TEXT NOT NULL, activated_at INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX idx_brain_single_active ON brain_releases(status) WHERE status='ACTIVE'",
+            "CREATE INDEX idx_brain_eval_version ON brain_eval_scores(version)",
+        ),
     )
     val LATEST = steps.size
 }

@@ -51,24 +51,32 @@ object EvalGate {
  * Release registry with activation gate and rollback. Pure and in-memory; [snapshot]/[restore] let a
  * persistence layer store it. Only one release is ACTIVE; [rollback] re-activates the previous one.
  */
-class ModelRegistry(initial: List<BrainRelease> = emptyList(), private val history: MutableList<String> = mutableListOf()) {
+class ModelRegistry(
+    initial: List<BrainRelease> = emptyList(),
+    private val history: MutableList<String> = mutableListOf(),
+    private val onChanged: (List<BrainRelease>, List<String>) -> Unit = { _, _ -> },
+) {
     private val releases = LinkedHashMap<String, BrainRelease>().also { m -> initial.forEach { m[it.version] = it } }
 
     fun all(): List<BrainRelease> = releases.values.toList()
     fun active(): BrainRelease? = releases.values.firstOrNull { it.status == ReleaseStatus.ACTIVE }
     fun activationHistory(): List<String> = history.toList()
 
+    private fun persistSnapshot() = onChanged(all(), activationHistory())
+
     fun register(r: BrainRelease): Result<Unit> {
         if (releases.containsKey(r.version)) return Result.failure(IllegalArgumentException("version exists: ${r.version}"))
         if (!Regex("[0-9a-fA-F]{64}").matches(r.weightsSha256)) return Result.failure(IllegalArgumentException("weightsSha256 must be a 64-hex digest"))
         if (r.license.isBlank()) return Result.failure(IllegalArgumentException("license is required"))
         releases[r.version] = r.copy(status = ReleaseStatus.CANDIDATE)
+        persistSnapshot()
         return Result.success(Unit)
     }
 
     fun attachEval(version: String, report: EvalReport) {
         val r = releases[version] ?: return
         releases[version] = r.copy(eval = report)
+        persistSnapshot()
     }
 
     /** Activates [version] only if the gate passes. The previous active release is kept for rollback. */
@@ -77,10 +85,11 @@ class ModelRegistry(initial: List<BrainRelease> = emptyList(), private val histo
         if (cand.status == ReleaseStatus.ACTIVE) return GateResult.Pass
         val cur = active()
         val g = EvalGate.check(cand.eval, cur?.eval)
-        if (g is GateResult.Fail) { releases[version] = cand.copy(status = ReleaseStatus.REJECTED); return g }
+        if (g is GateResult.Fail) { releases[version] = cand.copy(status = ReleaseStatus.REJECTED); persistSnapshot(); return g }
         if (cur != null) releases[cur.version] = cur.copy(status = ReleaseStatus.RETIRED)
         releases[version] = cand.copy(status = ReleaseStatus.ACTIVE)
         history += version
+        persistSnapshot()
         return GateResult.Pass
     }
 
@@ -92,6 +101,7 @@ class ModelRegistry(initial: List<BrainRelease> = emptyList(), private val histo
         val p = releases[prev] ?: return Result.failure(IllegalStateException("previous release missing"))
         releases[cur]?.let { releases[cur] = it.copy(status = ReleaseStatus.RETIRED) }
         releases[prev] = p.copy(status = ReleaseStatus.ACTIVE)
+        persistSnapshot()
         return Result.success(prev)
     }
 }
