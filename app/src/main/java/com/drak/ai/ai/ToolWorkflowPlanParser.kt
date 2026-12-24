@@ -76,7 +76,7 @@ object ToolWorkflowPlanParser {
     private fun parseValue(raw: Any, expectedType: String): WorkflowValue {
         if (raw == JSONObject.NULL) return WorkflowValue.Empty
         if (raw is JSONObject) {
-            val from = raw.optString("\\$fromStep")
+            val from = raw.optString("\$fromStep")
             require(from.isNotBlank() && raw.length() == 1 && expectedType == "string") {
                 "مرجع الخطوة السابقة يجب أن يكون قيمة fromStep واحدة لمدخل نصي"
             }
