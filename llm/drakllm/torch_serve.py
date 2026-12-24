@@ -10,6 +10,8 @@ import argparse
 import json
 import os
 import secrets
+import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -34,7 +36,7 @@ def render(messages) -> str:
     return "".join(rendered) + "<|assistant|>"
 
 
-def make_handler(model, cfg, tokenizer, api_token: str, device_name: str):
+def make_handler(model, cfg, tokenizer, api_token: str, device_name: str, inference_slots):
     class Handler(BaseHTTPRequestHandler):
         server_version = "DRAK-LLM"
         sys_version = ""
@@ -100,6 +102,9 @@ def make_handler(model, cfg, tokenizer, api_token: str, device_name: str):
                 self._send(400, {"error": {"message": str(exc)[:160]}})
                 return
 
+            if not inference_slots.acquire(blocking=False):
+                self._send(429, {"error": {"message": "DRAK inference queue is busy; retry later"}})
+                return
             try:
                 prompt_ids = tokenizer.encode(prompt, bos=True)
                 generated_text = generate(
@@ -126,9 +131,12 @@ def make_handler(model, cfg, tokenizer, api_token: str, device_name: str):
                         "total_tokens": len(prompt_ids) + len(completion_ids),
                     },
                 })
-            except Exception:
-                # Details may contain internal paths or inputs: return a generic message.
-                self._send(500, {"error": {"message": "DRAK inference failed; inspect the private server's local redacted logs"}})
+            except Exception as exc:
+                # Never log prompts, outputs, keys, file paths, or exception messages.
+                print("DRAK inference failed: " + type(exc).__name__, file=sys.stderr, flush=True)
+                self._send(500, {"error": {"message": "DRAK inference failed; the private server logged only the exception type"}})
+            finally:
+                inference_slots.release()
 
     return Handler
 
@@ -140,7 +148,9 @@ def serve(checkpoint: str, tokenizer_path: str, host="127.0.0.1", port=8000,
     if host not in ("127.0.0.1", "localhost", "::1") and not os.environ.get("DRAK_LLM_TLS_TERMINATED"):
         raise ValueError("non-loopback binding requires a TLS reverse proxy; set DRAK_LLM_TLS_TERMINATED=1 only behind your own verified TLS proxy")
     model, cfg, tok = load_model(checkpoint, tokenizer_path, device_name=device)
-    server = ThreadingHTTPServer((host, port), make_handler(model, cfg, tok, api_token, device))
+    # One generation at a time: avoids unbounded concurrent GPU allocations on a private host.
+    inference_slots = threading.BoundedSemaphore(1)
+    server = ThreadingHTTPServer((host, port), make_handler(model, cfg, tok, api_token, device, inference_slots))
     try:
         server.serve_forever()
     finally:
