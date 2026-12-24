@@ -24,7 +24,9 @@ Legend: **IT** = IMPLEMENTED AND TESTED (automated: JVM unit tests and/or emulat
 | QA | DRAK Device QA Bridge (debug only), JSON/TXT/HTML, PASS/FAIL/BLOCKED/NOT_RUN | IT (report model) / INDT (runner on a phone) | UI-click checks NOT_RUN: need instrumentation |
 | Camera/gaze | Opt-in face tracking, indicator | IT (logic) / INDT (device) | |
 | Screen share | MediaProjection flow | IT (emulator) / INDT (device) | |
-| Signing | Persistent test key flow, cert gate | IT (self-test with throw-away keys) / **BLOCKED**: owner has not run `tools/make-test-keystore.sh`; no deliverable APK | |
-| Release | Release variant compiles (unsigned) | IT (CI `RELEASE_UNSIGNED_BUILD`) / **BLOCKED** signing | not delivered |
+| Signing | Persistent test key flow, cert gate | IT: owner configured the key; run 51645496321 (workflow_dispatch, 2026-12-24) built Debug + `.test` APKs signed with it; `apksigner` verified (v2), CERT_MATCH=OK, cert SHA-256 `cee0b95e91a8c5bfad58a6d6409cb443768c867047b5b6bab5972d2dfa754d23`. Second consecutive build: see CONTINUATION_STATUS. NOT installed/tested on a phone by me | Debug-type APK signed with the persistent TEST key; this is not a Release build |
+| Release | Release variant compiles (unsigned) | IT (CI `RELEASE_UNSIGNED_BUILD`) / Release signing still NOT configured (only the test key exists) | not delivered |
 | Buttons | 218-control audit | Mostly NOT TESTED individually (see `docs/BUTTON_AUDIT.md`) | |
 | Perf | OPPO A3s RAM/CPU/battery | **NOT TESTED on device**; emulator `DRAK_PERF` only | |
+
+| Microphone / camera on phone | Owner-reported 2026-12-24: both work on the OPPO A3s | OWNER REPORT (not measured by me, no device logs) | Re-test with the QA bridge on the installed APK recommended |
