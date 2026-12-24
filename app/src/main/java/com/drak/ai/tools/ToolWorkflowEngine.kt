@@ -133,7 +133,7 @@ class ToolWorkflowEngine(
                 )
             }
             results += stepResult
-            runCatching { onStep?.invoke(stepResult) }
+            notify(onStep, stepResult)
 
             if (stepResult.state != WorkflowStepState.VERIFIED) {
                 plan.steps.drop(index + 1).forEach { remaining ->
@@ -142,13 +142,26 @@ class ToolWorkflowEngine(
                         "لم تُنفذ بسبب توقف الخطوة ${step.id}",
                     )
                     results += notRun
-                    runCatching { onStep?.invoke(notRun) }
+                    notify(onStep, notRun)
                 }
                 val state = if (stepResult.state == WorkflowStepState.FAILED) WorkflowRunState.FAILED else WorkflowRunState.NEEDS_ATTENTION
                 return ToolWorkflowResult(plan.id, state, results)
             }
         }
         return ToolWorkflowResult(plan.id, WorkflowRunState.COMPLETED, results)
+    }
+
+    private suspend fun notify(
+        callback: (suspend (WorkflowStepResult) -> Unit)?,
+        result: WorkflowStepResult,
+    ) {
+        try {
+            callback?.invoke(result)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Reporting must not cause a verified tool action to be repeated.
+        }
     }
 
     private fun resolveArguments(step: ToolWorkflowStep, outputs: Map<String, String>): JSONObject =
