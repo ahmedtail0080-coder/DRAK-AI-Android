@@ -37,6 +37,13 @@ class Tok(unittest.TestCase):
             self.assertEqual(t.decode(t.encode(s)), s)
         self.assertLess(len(t.encode("السلام عليكم")), len("السلام عليكم".encode()))
 
+    def test_chat_control_markers_use_reserved_token_ids(self):
+        tok = BPE.train(["<|user|>السلام\n<|assistant|>أهلاً بك"], 300)
+        ids = tok.encode("<|user|>السلام\n<|assistant|>أهلاً بك")
+        self.assertEqual(ids[0], tok.special("<|user|>"))
+        self.assertIn(tok.special("<|assistant|>"), ids)
+        self.assertEqual(tok.decode(ids), "السلام\nأهلاً بك")
+
     def test_deterministic_and_specials(self):
         a = BPE.train(["abab abab cdcd"] * 3, 270); b = BPE.train(["abab abab cdcd"] * 3, 270)
         self.assertEqual(a.merges, b.merges)
