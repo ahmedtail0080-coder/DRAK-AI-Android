@@ -81,7 +81,7 @@ class QaActivity : ComponentActivity() {
                     apkReport?.let { candidate ->
                         Text(candidate.summary(), fontSize = 11.sp)
                         if (candidate.canInstall && apkFile != null) {
-                            Button(onClick = { handOffToAndroidInstaller(apkFile!!) }) {
+                            Button(onClick = { handOffToAndroidInstaller(apkFile!!, candidate) { apkMessage = it } }) {
                                 Text("فتح مثبّت Android بعد التحقق")
                             }
                         } else {
@@ -144,14 +144,13 @@ class QaActivity : ComponentActivity() {
         }
     }
 
-    private fun handOffToAndroidInstaller(file: File) {
-        val report = apkReport
-        if (report?.canInstall != true || !file.isFile) {
-            apkMessage = "يجب اجتياز فحص APK قبل فتح المثبّت."
+    private fun handOffToAndroidInstaller(file: File, report: ApkCandidateReport, onMessage: (String) -> Unit) {
+        if (!report.canInstall || !file.isFile) {
+            onMessage("يجب اجتياز فحص APK قبل فتح المثبّت.")
             return
         }
         if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-            apkMessage = "اسمح لهذا التطبيق بالتثبيت من هذا المصدر في إعدادات Android، ثم ارجع واضغط التثبيت مرة أخرى."
+            onMessage("اسمح لهذا التطبيق بالتثبيت من هذا المصدر في إعدادات Android، ثم ارجع واضغط التثبيت مرة أخرى.")
             startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
             return
         }
