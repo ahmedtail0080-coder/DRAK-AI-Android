@@ -28,6 +28,7 @@ fun ModelsScreen(vm: MeetingViewModel) {
     val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.US) }
     var showAdd by remember { mutableStateOf(false) }
     var fallback by remember { mutableStateOf(vm.db.getSetting("router.fallback") == "1") }
+    var cloudBrainFallback by remember { mutableStateOf(vm.db.getSetting("brain.cloudFallback") == "1") }
 
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { BrainCard(vm) }
@@ -35,9 +36,22 @@ fun ModelsScreen(vm: MeetingViewModel) {
             Text("إدارة النماذج", style = MaterialTheme.typography.titleLarge)
             Text("المفاتيح من الإعدادات. المزودات المدفوعة لا تُستخدم قبل إدخال مفتاحك وتفعيلها. لا يُرسل أي طلب دون أمر منك.", fontSize = 12.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("السماح بمزود بديل عند فشل المزود المختار", Modifier.weight(1f), fontSize = 13.sp)
+                Text("السماح بمزود بديل عند فشل المزود الذي اخترته يدويًا", Modifier.weight(1f), fontSize = 13.sp)
                 Switch(fallback, { fallback = it; vm.db.setSetting("router.fallback", if (it) "1" else "0") })
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("السماح لنماذج الشركات بالتفكير الأساسي عند غياب DRAK LLM", Modifier.weight(1f), fontSize = 13.sp)
+                Switch(cloudBrainFallback, {
+                    cloudBrainFallback = it
+                    vm.db.setSetting("brain.cloudFallback", if (it) "1" else "0")
+                })
+            }
+            Text(
+                if (cloudBrainFallback) "تنبيه: قد تُرسل طلبات التفكير والتخطيط إلى مزود خارجي مفعّل. أوقف الخيار لإلزام التطبيق بخادم DRAK الخاص فقط."
+                else "الوضع الخاص: لا يوجد تحويل صامت إلى ChatGPT أو Claude أو Gemini. عند غياب خادم DRAK سيظهر أن العقل غير مضبوط.",
+                fontSize = 11.sp,
+                color = if (cloudBrainFallback) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         items(infos, key = { it.config.id }) { info ->
             val c = info.config
