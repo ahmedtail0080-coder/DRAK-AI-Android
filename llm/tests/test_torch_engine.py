@@ -45,12 +45,35 @@ class TorchConfigTests(unittest.TestCase):
                     "id": "licensed",
                     "path": "corpus.txt",
                     "license": "CC-BY-4.0",
+                    "license_verified": True,
+                    "license_evidence": "reviewed source licence documentation",
                     "rights_training": True,
                     "origin": "human",
                     "kind": "public",
                 }]}, handle)
             sources = torch_engine._read_manifest(__import__("pathlib").Path(manifest))
             self.assertEqual(sources[0]["path"], data_path)
+
+    def test_manifest_without_verified_licence_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data_path = os.path.join(directory, "corpus.txt")
+            with open(data_path, "w", encoding="utf-8") as handle:
+                handle.write("نص عربي\\n")
+            manifest = os.path.join(directory, "sources.json")
+            with open(manifest, "w", encoding="utf-8") as handle:
+                json.dump({"sources": [{
+                    "id": "unverified",
+                    "path": "corpus.txt",
+                    "license": "CC-BY-4.0",
+                    "rights_training": True,
+                    "origin": "human",
+                    "kind": "public",
+                }]}, handle)
+            from pathlib import Path
+            sources = torch_engine._read_manifest(Path(manifest))
+            splits, report = __import__("drakllm.data", fromlist=["prepare"]).prepare(sources, torch_engine._documents_for)
+            self.assertIn("unverified", report["rejected"])
+            self.assertEqual(sum(report["counts"].values()), 0)
 
 
 @unittest.skipIf(torch is None, "Optional PyTorch backend is not installed in this CI job")
