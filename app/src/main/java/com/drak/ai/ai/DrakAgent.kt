@@ -186,7 +186,7 @@ class DrakAgent(
                     "${step.stepId} → ${step.state} (${step.toolStatus ?: "لا توجد نتيجة أداة"})",
                 )
             }
-            val summary = result.steps.joinToString("\\n") {
+            val summary = result.steps.joinToString("\n") {
                 "${it.stepId}: ${it.state} — ${it.detail.take(160)}"
             }.take(2_000)
             val taskStatus = if (result.state == WorkflowRunState.COMPLETED) TaskStatus.COMPLETED else TaskStatus.FAILED
