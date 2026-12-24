@@ -37,6 +37,9 @@ object QaRunner {
         val out = mutableListOf<QaCheck>()
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        val environment = QaEnvironmentClassifier.classify(Build.FINGERPRINT, Build.MODEL, Build.PRODUCT, Build.HARDWARE)
+        val matchesTarget = Build.MODEL.contains("CPH1803", true) || Build.DEVICE.contains("CPH1803", true) ||
+            (Build.MANUFACTURER.contains("OPPO", true) && Build.MODEL.contains("A3s", true))
 
         check(out, "env.api", "device", "Android version supported") {
             (if (Build.VERSION.SDK_INT >= 27) QaStatus.PASS else QaStatus.FAIL) to "API ${Build.VERSION.SDK_INT} (min 27)"
@@ -141,9 +144,6 @@ object QaRunner {
             "javaHeapUsedMb" to ((rt.totalMemory() - rt.freeMemory()) / 1048576).toString(), "javaHeapMaxMb" to (rt.maxMemory() / 1048576).toString(),
             "nativeHeapMb" to (Debug.getNativeHeapAllocatedSize() / 1048576).toString(), "systemAvailMb" to (mi.availMem / 1048576).toString(), "systemLowMemory" to mi.lowMemory.toString(),
         )
-        val environment = QaEnvironmentClassifier.classify(Build.FINGERPRINT, Build.MODEL, Build.PRODUCT, Build.HARDWARE)
-        val target = Build.MODEL.contains("CPH1803", true) || Build.DEVICE.contains("CPH1803", true) ||
-            (Build.MANUFACTURER.contains("OPPO", true) && Build.MODEL.contains("A3s", true))
         return QaReport(
             QaDevice(
                 model = Build.MODEL,
@@ -155,7 +155,7 @@ object QaRunner {
                 manufacturer = Build.MANUFACTURER,
                 brand = Build.BRAND,
                 product = Build.PRODUCT,
-                matchesTarget = target,
+                matchesTarget = matchesTarget,
             ),
             BuildConfig.VERSION_NAME, BuildConfig.GIT_SHA, System.currentTimeMillis(), out, perf,
         )
