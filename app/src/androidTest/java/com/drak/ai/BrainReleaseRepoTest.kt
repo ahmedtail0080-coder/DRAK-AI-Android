@@ -5,7 +5,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.drak.ai.brain.BrainRelease
 import com.drak.ai.brain.EvalReport
 import com.drak.ai.brain.GateResult
-import com.drak.ai.brain.REQUIRED_SUITESimport com.drak.ai.data.DrakDb
+import com.drak.ai.brain.REQUIRED_SUITES
+import com.drak.ai.brain.ReleaseStatus
+import com.drak.ai.data.DrakDb
 import com.drak.ai.data.Migrations
 import org.junit.After
 import org.junit.Assert.*
@@ -74,4 +76,3 @@ class BrainReleaseRepoTest {
     }
 }
 
-import com.drak.ai.brain.ReleaseStatus
