@@ -46,19 +46,29 @@ class Tok(unittest.TestCase):
 
 class Data(unittest.TestCase):
     def test_refuses_unlicensed_modelgenerated_private(self):
-        src = [dict(id="a", license="", rights_training=True, origin="human"),
-               dict(id="b", license="CC0", rights_training=False, origin="human"),
-               dict(id="c", license="CC0", rights_training=True, origin="model_generated"),
-               dict(id="d", license="owner", rights_training=True, origin="human", kind="user_chat"),
-               dict(id="e", license="CC0", rights_training=True, origin="human")]
+        src = [dict(id="a", license="", license_verified=False, license_evidence="", rights_training=True, origin="human"),
+               dict(id="b", license="CC0", license_verified=True, license_evidence="reviewed licence URL", rights_training=False, origin="human"),
+               dict(id="c", license="CC0", license_verified=True, license_evidence="reviewed licence URL", rights_training=True, origin="model_generated"),
+               dict(id="d", license="owner", license_verified=True, license_evidence="owner rights declaration", rights_training=True, origin="human", kind="user_chat"),
+               dict(id="e", license="CC0", license_verified=True, license_evidence="https://example.invalid/licence-proof", rights_training=True, origin="human")]
         sp, rep = data.prepare(src, lambda s: ["نص مسموح " + s["id"]])
         self.assertEqual(set(rep["rejected"]), {"a", "b", "c", "d"}); self.assertEqual(list(rep["sources"]), ["e"])
         sp2, rep2 = data.prepare(src, lambda s: ["x " + s["id"]], approvals={"c", "d"})
         self.assertEqual(set(rep2["rejected"]), {"a", "b"})  # only with explicit approval
 
+
+    def test_requires_owner_verified_licence_and_evidence(self):
+        unverified = dict(id="unverified", license="CC0", rights_training=True, origin="human")
+        missing_evidence = dict(id="missing-evidence", license="CC0", license_verified=True, license_evidence="", rights_training=True, origin="human")
+        approved = dict(id="approved", license="CC0", license_verified=True, license_evidence="licence reviewed by owner", rights_training=True, origin="human")
+        splits, report = data.prepare([unverified, missing_evidence, approved], lambda s: ["document " + s["id"]])
+        self.assertEqual(set(report["rejected"]), {"unverified", "missing-evidence"})
+        self.assertEqual(list(report["sources"]), ["approved"])
+        self.assertTrue(any("not verified" in reason for reason in report["rejected"].values()))
+
     def test_redaction_dedupe_split(self):
         docs = ["mail me ahmed@example.com or +20 100 123 4567 key sk-abcdefghijklmnop1234", "same", "same", "  same "]
-        sp, rep = data.prepare([dict(id="s", license="CC0", rights_training=True, origin="human")], lambda s: docs, val=0.0, test=0.0)
+        sp, rep = data.prepare([dict(id="s", license="CC0", license_verified=True, license_evidence="https://example.invalid/licence-proof", rights_training=True, origin="human")], lambda s: docs, val=0.0, test=0.0)
         allt = sum(sp.values(), [])
         j = " ".join(allt)
         for bad in ("ahmed@example.com", "4567", "sk-abcdef"): self.assertNotIn(bad, j)
