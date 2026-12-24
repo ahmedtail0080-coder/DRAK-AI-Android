@@ -47,6 +47,10 @@ class QaActivity : ComponentActivity() {
         var apkFile by remember { mutableStateOf<File?>(null) }
         var apkBusy by remember { mutableStateOf(false) }
         var apkMessage by remember { mutableStateOf<String?>(null) }
+        val releaseUrl = remember { intent.getStringExtra("release_apk_url") }
+        val releaseSha = remember { intent.getStringExtra("release_apk_sha256") }
+        val releaseName = remember { intent.getStringExtra("release_apk_name") ?: "DRAKAI-update.apk" }
+        val releaseTag = remember { intent.getStringExtra("release_tag") ?: "" }
         val scope = rememberCoroutineScope()
         val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
@@ -76,6 +80,37 @@ class QaActivity : ComponentActivity() {
                     Text("اختر ملف APK الذي نزّلته من GitHub. سيفحص DRAK الحزمة والتوافق والتوقيع وبصمة الشهادة وSHA-256. لا يثبت الملف تلقائيًا.", fontSize = 11.sp)
                     OutlinedButton(enabled = !apkBusy, onClick = { pickApk.launch(arrayOf("*/*")) }) {
                         Text(if (apkBusy) "جارٍ الفحص…" else "اختيار APK وفحصه")
+                    }
+                    if (!releaseUrl.isNullOrBlank() && !releaseSha.isNullOrBlank()) {
+                        Button(enabled = !apkBusy, onClick = {
+                            apkBusy = true; apkReport = null; apkFile = null
+                            apkMessage = "جارٍ تنزيل الإصدار $releaseTag والتحقق من SHA-256…"
+                            scope.launch {
+                                try {
+                                    val destination = File(cacheDir, "qa/$releaseName")
+                                    val downloaded = withContext(Dispatchers.IO) {
+                                        ReleaseApkDownloader().download(releaseUrl, releaseSha, destination)
+                                    }
+                                    val candidate = withContext(Dispatchers.IO) {
+                                        ApkCandidateValidator(packageManager, expectedSha256 = releaseSha).validate(downloaded.file)
+                                    }
+                                    apkFile = downloaded.file
+                                    apkReport = candidate
+                                    apkMessage = if (candidate.canInstall) {
+                                        "تم تنزيل الملف والتحقق من SHA-256. راجع بيانات APK قبل التثبيت."
+                                    } else {
+                                        "اكتمل التنزيل لكن فحص APK رفض الملف."
+                                    }
+                                } catch (e: Exception) {
+                                    apkMessage = "فشل تجهيز التحديث: ${e.message?.take(180)}"
+                                    apkFile = null; apkReport = null
+                                } finally {
+                                    apkBusy = false
+                                }
+                            }
+                        }) { Text("تنزيل $releaseTag والتحقق تلقائيًا") }
+                    } else {
+                        Text("لا توجد بصمة SHA-256 ورابط APK موثوقان من بيانات الإصدار؛ استخدم الاختيار اليدوي للفحص.", fontSize = 11.sp)
                     }
                     apkMessage?.let { Text(it, fontSize = 12.sp) }
                     apkReport?.let { candidate ->
