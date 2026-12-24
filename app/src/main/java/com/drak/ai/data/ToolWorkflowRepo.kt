@@ -13,6 +13,7 @@ import com.drak.ai.tools.WorkflowValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
+import java.util.UUID
 
 data class StoredToolWorkflow(
     val id: String,
@@ -46,7 +47,10 @@ data class StoredToolWorkflowRun(
  * Persistent catalog for declarative workflows. It stores data, never executable source code.
  * Version rollback changes the active version pointer; it never rewrites or deletes old versions.
  */
-class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
+class ToolWorkflowRepo(
+    private val helper: SQLiteOpenHelper,
+    private val processSessionId: String = PROCESS_SESSION_ID,
+) {
     private val db get() = helper.writableDatabase
     private val readDb get() = helper.readableDatabase
 
@@ -192,9 +196,26 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
         }
     }
 
+    /**
+     * A process restart makes every RUNNING workflow from an older process ambiguous.
+     * Mark it INTERRUPTED; never replay tool steps automatically because they may not be idempotent.
+     */
+    @Synchronized
+    fun recoverInterruptedRuns(now: Long = System.currentTimeMillis()): Int = db.update(
+        "tool_workflow_runs",
+        ContentValues().apply {
+            put("state", "INTERRUPTED")
+            put("error", "توقف التطبيق أثناء سير العمل السابق؛ لم تتم إعادة تشغيل أي خطوة تلقائيًا.")
+            put("updated_at", now.coerceAtLeast(0))
+        },
+        "state='RUNNING' AND active_session_id<>?",
+        arrayOf(processSessionId),
+    )
+
     /** Only enabled workflows can be started, and the active definition hash is rechecked. */
     @Synchronized
     fun beginRun(workflowId: String, now: Long = System.currentTimeMillis()): Long? {
+        recoverInterruptedRuns(now)
         val d = db
         d.beginTransaction()
         try {
@@ -222,6 +243,7 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
             val id = d.insert("tool_workflow_runs", null, ContentValues().apply {
                 put("workflow_id", workflowId); put("version", version); put("state", "RUNNING")
                 put("created_at", now.coerceAtLeast(0)); put("updated_at", now.coerceAtLeast(0))
+                put("active_session_id", processSessionId)
             })
             if (id <= 0) return null
             d.setTransactionSuccessful()
@@ -233,7 +255,7 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
 
     fun recordStep(runId: Long, ordinal: Int, stepId: String, toolName: String, state: String, toolStatus: String?, detail: String, now: Long = System.currentTimeMillis()) {
         require(ordinal >= 0)
-        require(run(runId)?.state == "RUNNING") { "workflow run is not active" }
+        require(isActiveInCurrentProcess(runId)) { "workflow run is not active in this app process" }
         db.insertWithOnConflict("tool_workflow_run_steps", null, ContentValues().apply {
             put("run_id", runId); put("ord", ordinal); put("step_id", stepId.take(64)); put("tool_name", toolName.take(64))
             put("state", state.take(40)); put("tool_status", toolStatus?.take(40)); put("detail", detail.take(MAX_DETAIL))
@@ -246,7 +268,7 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
         db.update("tool_workflow_runs", ContentValues().apply {
             put("state", state); put("result_json", resultJson?.take(MAX_RESULT)); put("error", error?.take(MAX_DETAIL))
             put("updated_at", now.coerceAtLeast(0))
-        }, "id=? AND state='RUNNING'", arrayOf(runId.toString()))
+        }, "id=? AND state='RUNNING' AND active_session_id=?", arrayOf(runId.toString(), processSessionId))
     }
 
     fun run(runId: Long): StoredToolWorkflowRun? = readDb.rawQuery(
@@ -266,6 +288,11 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
             while (c.moveToNext()) add(WorkflowStepEvidence(c.getInt(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getLong(6)))
         }
     }
+
+    private fun isActiveInCurrentProcess(runId: Long): Boolean = readDb.rawQuery(
+        "SELECT 1 FROM tool_workflow_runs WHERE id=? AND state='RUNNING' AND active_session_id=?",
+        arrayOf(runId.toString(), processSessionId),
+    ).use { it.moveToFirst() }
 
     private fun encode(plan: ToolWorkflowPlan): String = JSONObject().apply {
         put("id", plan.id); put("title", plan.title)
@@ -330,6 +357,7 @@ class ToolWorkflowRepo(private val helper: SQLiteOpenHelper) {
         MessageDigest.isEqual(a.toByteArray(Charsets.US_ASCII), b.toByteArray(Charsets.US_ASCII))
 
     companion object {
+        private val PROCESS_SESSION_ID: String = UUID.randomUUID().toString()
         private const val MAX_NAME = 100
         private const val MAX_DESCRIPTION = 1_000
         private const val MAX_DETAIL = 1_000
