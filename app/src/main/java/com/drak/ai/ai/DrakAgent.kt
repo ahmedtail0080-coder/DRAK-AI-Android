@@ -165,21 +165,23 @@ class DrakAgent(
             )
         }
         _busy.value = true
-        val taskId = db.createAgentTask(
-            plan.title.ifBlank { "DRAK workflow ${plan.id}" },
-            registry.executionMode.name,
-            "workflow",
-        )
-        core.begin("agent-workflow", CoreState.THINKING)
+        var taskId: Long? = null
         try {
+            val id = db.createAgentTask(
+                plan.title.ifBlank { "DRAK workflow ${plan.id}" },
+                registry.executionMode.name,
+                "workflow",
+            )
+            taskId = id
+            core.begin("agent-workflow", CoreState.THINKING)
             val engine = ToolWorkflowEngine.bind(
                 registry = registry,
                 context = toolContext,
-                approve = { spec, args -> approve(taskId, spec, args) },
+                approve = { spec, args -> approve(id, spec, args) },
             )
-            val result = engine.execute(plan, taskId.toString()) { step ->
+            val result = engine.execute(plan, id.toString()) { step ->
                 db.addTaskEvent(
-                    taskId,
+                    id,
                     "workflow_step",
                     "${step.stepId} → ${step.state} (${step.toolStatus ?: "لا توجد نتيجة أداة"})",
                 )
@@ -188,7 +190,7 @@ class DrakAgent(
                 "${it.stepId}: ${it.state} — ${it.detail.take(160)}"
             }.take(2_000)
             val taskStatus = if (result.state == WorkflowRunState.COMPLETED) TaskStatus.COMPLETED else TaskStatus.FAILED
-            db.setAgentTaskStatus(taskId, taskStatus, result = summary.ifBlank { result.validationErrors.joinToString("; ") })
+            db.setAgentTaskStatus(id, taskStatus, result = summary.ifBlank { result.validationErrors.joinToString("; ") })
             if (result.state == WorkflowRunState.COMPLETED) {
                 core.end("agent-workflow")
                 core.success("agent-workflow-ok")
@@ -197,13 +199,13 @@ class DrakAgent(
             }
             return result
         } catch (cancelled: CancellationException) {
-            db.setAgentTaskStatus(taskId, TaskStatus.CANCELLED)
-            core.end("agent-workflow")
+            taskId?.let { runCatching { db.setAgentTaskStatus(it, TaskStatus.CANCELLED) } }
+            if (taskId != null) core.end("agent-workflow")
             throw cancelled
         } catch (failure: Exception) {
             val detail = "تعذر تنفيذ سير العمل: ${failure.javaClass.simpleName}"
-            db.setAgentTaskStatus(taskId, TaskStatus.FAILED, error = detail)
-            core.error("agent-workflow")
+            taskId?.let { runCatching { db.setAgentTaskStatus(it, TaskStatus.FAILED, error = detail) } }
+            if (taskId != null) core.error("agent-workflow")
             return ToolWorkflowResult(
                 plan.id, WorkflowRunState.FAILED, emptyList(), listOf(detail),
             )
