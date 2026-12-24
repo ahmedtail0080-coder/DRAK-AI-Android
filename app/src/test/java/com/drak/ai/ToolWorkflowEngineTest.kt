@@ -153,4 +153,66 @@ class ToolWorkflowEngineTest {
         assertEquals(WorkflowRunState.COMPLETED, result.state)
         assertEquals(listOf(WorkflowStepState.VERIFIED, WorkflowStepState.VERIFIED), progress)
     }
+
+    @Test fun ordinaryToolExceptionFailsTheWorkflowAndSkipsLaterSteps() = runBlocking {
+        val called = mutableListOf<String>()
+        val engine = ToolWorkflowEngine(
+            toolExists = { it in known },
+            invoke = { name, _, _ ->
+                called += name
+                if (name == "tool.build") throw IllegalStateException("broken")
+                ToolResult(ToolStatus.VERIFIED, "unexpected")
+            },
+        )
+        val result = engine.execute(
+            ToolWorkflowPlan("exception", "exception", listOf(
+                ToolWorkflowStep("build", "tool.build"),
+                ToolWorkflowStep("test", "tool.test"),
+            )),
+        )
+        assertEquals(WorkflowRunState.FAILED, result.state)
+        assertEquals(listOf("tool.build"), called)
+        assertEquals(1, result.failedCount)
+        assertEquals(1, result.notRunCount)
+    }
+
+    @Test fun coroutineCancellationIsNeverConvertedIntoToolFailure() = runBlocking {
+        val called = mutableListOf<String>()
+        val engine = ToolWorkflowEngine(
+            toolExists = { it in known },
+            invoke = { name, _, _ ->
+                called += name
+                if (name == "tool.build") throw kotlinx.coroutines.CancellationException("cancelled")
+                ToolResult(ToolStatus.VERIFIED, "unexpected")
+            },
+        )
+        var cancelled = false
+        try {
+            engine.execute(
+                ToolWorkflowPlan("cancel", "cancel", listOf(
+                    ToolWorkflowStep("build", "tool.build"),
+                    ToolWorkflowStep("test", "tool.test"),
+                )),
+            )
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+        assertEquals(listOf("tool.build"), called)
+    }
+
+    @Test fun configuredStepLimitIsEnforcedBeforeExecution() {
+        val engine = ToolWorkflowEngine(
+            toolExists = { it in known },
+            invoke = { _, _, _ -> ToolResult(ToolStatus.VERIFIED, "unused") },
+            maxSteps = 1,
+        )
+        val errors = engine.validate(
+            ToolWorkflowPlan("limit", "limit", listOf(
+                ToolWorkflowStep("one", "tool.build"),
+                ToolWorkflowStep("two", "tool.test"),
+            )),
+        )
+        assertTrue(errors.any { it.contains("يتجاوز الحد") })
+    }
 }
