@@ -1,9 +1,14 @@
 package com.drak.ai.qa
 
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,7 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Debug-only QA screen: one button runs the checks, shows PASS/FAIL/BLOCKED/NOT_RUN, saves JSON+TXT+HTML locally; sharing needs an explicit tap. */
+/** On-device Device Lab. Read-only checks and APK inspection; actual install remains an explicit Android Package Installer action. */
 class QaActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,7 +43,23 @@ class QaActivity : ComponentActivity() {
         var running by remember { mutableStateOf(false) }
         var progress by remember { mutableIntStateOf(0) }
         var saved by remember { mutableStateOf<List<File>>(emptyList()) }
+        var apkReport by remember { mutableStateOf<ApkCandidateReport?>(null) }
+        var apkFile by remember { mutableStateOf<File?>(null) }
+        var apkBusy by remember { mutableStateOf(false) }
+        var apkMessage by remember { mutableStateOf<String?>(null) }
         val scope = rememberCoroutineScope()
+        val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                apkBusy = true; apkReport = null; apkFile = null; apkMessage = "جارٍ فحص ملف APK…"
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { copyAndValidateApk(uri) }
+                    apkFile = result.first
+                    apkReport = result.second
+                    apkMessage = null
+                    apkBusy = false
+                }
+            }
+        }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("DRAK Device QA", style = MaterialTheme.typography.headlineSmall)
             Text("يفحص حالة التطبيق على هذا الجهاز دون قراءة محادثاتك أو ملفاتك أو صوتك أو صورك، ودون اتصال بأي مزوّد مدفوع. التقرير يبقى على الجهاز ولا يُرسل إلا إذا ضغطت «مشاركة».", fontSize = 12.sp)
@@ -49,6 +70,26 @@ class QaActivity : ComponentActivity() {
                     saved = withContext(Dispatchers.IO) { save(r) }; report = r; running = false
                 }
             }) { Text(if (running) "جارٍ الفحص… ($progress)" else "ابدأ الفحص") }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("فحص APK قبل التثبيت", style = MaterialTheme.typography.titleMedium)
+                    Text("اختر ملف APK الذي نزّلته من GitHub. سيفحص DRAK الحزمة والتوافق والتوقيع وبصمة الشهادة وSHA-256. لا يثبت الملف تلقائيًا.", fontSize = 11.sp)
+                    OutlinedButton(enabled = !apkBusy, onClick = { pickApk.launch(arrayOf("*/*")) }) {
+                        Text(if (apkBusy) "جارٍ الفحص…" else "اختيار APK وفحصه")
+                    }
+                    apkMessage?.let { Text(it, fontSize = 12.sp) }
+                    apkReport?.let { candidate ->
+                        Text(candidate.summary(), fontSize = 11.sp)
+                        if (candidate.canInstall && apkFile != null) {
+                            Button(onClick = { handOffToAndroidInstaller(apkFile!!) }) {
+                                Text("فتح مثبّت Android بعد التحقق")
+                            }
+                        } else {
+                            Text("لن يُفتح المثبّت لأن الفحص لم يجتز جميع الشروط.", color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
             report?.let { r ->
                 Text("نجح ${r.count(QaStatus.PASS)} • فشل ${r.count(QaStatus.FAIL)} • محجوب ${r.count(QaStatus.BLOCKED)} • لم يُشغَّل ${r.count(QaStatus.NOT_RUN)}", fontSize = 14.sp)
                 Text("commit ${r.commit} • ${r.device.model} • ${r.device.environment} • API ${r.device.sdk} • RAM ${r.device.ramMb}MB • OPPO A3s: ${r.device.matchesTarget ?: "غير معروف"}", fontSize = 11.sp)
@@ -64,6 +105,63 @@ class QaActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private suspend fun copyAndValidateApk(uri: Uri): Pair<File?, ApkCandidateReport> {
+        val dir = File(cacheDir, "qa").apply { mkdirs() }
+        val out = File(dir, "candidate.apk")
+        return try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        require(total <= ApkCandidateValidator.DEFAULT_MAX_BYTES) { "ملف APK أكبر من 250MB" }
+                        output.write(buffer, 0, n)
+                    }
+                }
+            } ?: throw IllegalStateException("تعذر فتح الملف المختار")
+            val report = ApkCandidateValidator(packageManager).validate(out)
+            out to report
+        } catch (e: Exception) {
+            out.delete()
+            null to ApkCandidateReport(
+                state = ApkValidationState.INVALID,
+                fileName = "candidate.apk",
+                bytes = 0,
+                sha256 = null,
+                packageName = null,
+                versionName = null,
+                versionCode = null,
+                minSdk = null,
+                debuggable = null,
+                certificateSha256 = null,
+                reasons = listOf(e.message?.take(180) ?: "تعذر نسخ الملف أو فحصه"),
+            )
+        }
+    }
+
+    private fun handOffToAndroidInstaller(file: File) {
+        val report = apkReport
+        if (report?.canInstall != true || !file.isFile) {
+            apkMessage = "يجب اجتياز فحص APK قبل فتح المثبّت."
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            apkMessage = "اسمح لهذا التطبيق بالتثبيت من هذا المصدر في إعدادات Android، ثم ارجع واضغط التثبيت مرة أخرى."
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.photos", file)
+        val install = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(install)
     }
 
     private fun save(r: QaReport): List<File> {
