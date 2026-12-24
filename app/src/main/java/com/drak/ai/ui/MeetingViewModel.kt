@@ -88,7 +88,14 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     val orchestrator = com.drak.ai.ai.AgentOrchestrator(
         scope = c.appScope, store = db.plans,
         planner = { goal, specs ->
-            val pid = providers.list().firstOrNull { it.config.enabled && it.hasKey }?.config?.id ?: throw IllegalStateException("لا يوجد مزود جاهز")
+            val allowCloud = db.getSetting("brain.cloudFallback") == "1"
+            val pid = com.drak.ai.ai.ModelRouter.rankCoreBrain(
+                providers.candidates(), Ids.DRAK, cloudFallback = allowCloud,
+                preferredId = db.getSetting("router.preferred"),
+                needs = com.drak.ai.ai.TaskNeeds(tools = false),
+            ).firstOrNull()?.id ?: throw IllegalStateException(
+                if (allowCloud) "لا يوجد مزود نماذج جاهز" else "خادم DRAK LLM الخاص غير مضبوط. فعّل Cloud fallback صراحةً فقط إذا كنت تريد استخدام مزود خارجي."
+            )
             val tools = specs.joinToString("\n") { "- ${it.name} (${it.risk}): ${it.description.take(100)}" }
             withContext(Dispatchers.IO + com.drak.ai.usage.UsageContext(conversationId = agent.conversationId.value.toString())) {
                 providers.live(pid).reply(
