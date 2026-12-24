@@ -279,8 +279,10 @@ def train_from_manifest(
 ) -> dict:
     """Train from random init using a verified source manifest. Does not load pretrained weights."""
     torch, nn, F = _require_torch()
-    if steps <= 0 or batch_size <= 0:
-        raise ValueError("steps and batch_size must be positive")
+    if steps <= 0 or batch_size <= 0 or eval_every <= 0:
+        raise ValueError("steps, batch_size, and eval_every must be positive")
+    if checkpoint_every < 0 or eval_batches <= 0:
+        raise ValueError("checkpoint_every cannot be negative and eval_batches must be positive")
     if learning_rate <= 0 or grad_clip <= 0:
         raise ValueError("learning_rate and grad_clip must be positive")
     if device_name.startswith("cuda") and not torch.cuda.is_available():
@@ -323,6 +325,7 @@ def train_from_manifest(
     log_path = output / "training.jsonl"
     start_time = time.time()
     best_val = float("inf")
+    best_eval = None
     last_eval = None
     checkpoint_path = output / "drak-llm-from-scratch.pt"
 
@@ -379,6 +382,10 @@ def train_from_manifest(
     if not checkpoint_path.exists():
         raise RuntimeError("no checkpoint was saved; no trained model artifact exists")
 
+    # Evaluate the best validation checkpoint, not an unrelated last-step state.
+    best_payload = torch.load(checkpoint_path, map_location=device, weights_only=True)
+    model.load_state_dict(best_payload["model_state"], strict=True)
+    model.eval()
     test_eval = evaluate(model, test_tokens, cfg, batch_size, eval_batches, device, torch, F, seed + 999)
     checkpoint_sha = _sha256(checkpoint_path)
     tokenizer_sha = _sha256(tokenizer_path)
@@ -398,7 +405,7 @@ def train_from_manifest(
         },
         "data": data_report,
         "token_counts": {"train": train_count, "validation": val_count, "test": test_count},
-        "validation": last_eval,
+        "validation": best_eval,
         "test": test_eval,
         "checkpoint_sha256": checkpoint_sha,
         "tokenizer_sha256": tokenizer_sha,
