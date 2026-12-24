@@ -22,7 +22,7 @@ import com.drak.ai.voice.SpeakerStatus
 
 /**
  * DRAK Device QA Bridge (debug builds only). Runs real, non-destructive checks inside the app process and reports PASS / FAIL / BLOCKED / NOT_RUN.
- * It never reads chat text, voice, images or files, never calls a paid provider, and never changes user data.
+ * It uses synthetic backup fixtures only; it never reads conversation/file content, audio, or images, never calls a provider, and never changes user data.
  * UI click tests are NOT run here (they need Android instrumentation); they are reported NOT_RUN with the reason.
  */
 object QaRunner {
@@ -37,6 +37,9 @@ object QaRunner {
         val out = mutableListOf<QaCheck>()
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        val environment = QaEnvironmentClassifier.classify(Build.FINGERPRINT, Build.MODEL, Build.PRODUCT, Build.HARDWARE)
+        val matchesTarget = Build.MODEL.contains("CPH1803", true) || Build.DEVICE.contains("CPH1803", true) ||
+            (Build.MANUFACTURER.contains("OPPO", true) && Build.MODEL.contains("A3s", true))
 
         check(out, "env.api", "device", "Android version supported") {
             (if (Build.VERSION.SDK_INT >= 27) QaStatus.PASS else QaStatus.FAIL) to "API ${Build.VERSION.SDK_INT} (min 27)"
@@ -85,16 +88,34 @@ object QaRunner {
             val tampered = ci.encrypt(data).also { it[it.size - 1] = (it[it.size - 1].toInt() xor 1).toByte() }
             (if (ok && ci.decrypt(tampered) == null) QaStatus.PASS else QaStatus.FAIL) to "roundtrip=$ok tamperRejected=${ci.decrypt(tampered) == null}"
         }; onProgress(out.size)
-        check(out, "backup.codec", "backup", "Backup export → decode (no restore)") {
-            val t = c.db.let { BackupCodec.encode(it.exportSnapshot()) }; BackupCodec.decode(t)
-            QaStatus.PASS to "bytes=${t.length}"
+        check(out, "backup.codec", "backup", "Synthetic backup codec round-trip (no user data)") {
+            val fixture = com.drak.ai.data.BackupSnapshot(
+                settings = mapOf("qa.fixture" to "true"),
+                memories = emptyList(),
+                notes = emptyList(),
+                tasks = emptyList(),
+                meetings = emptyList(),
+                chat = emptyList(),
+            )
+            val encoded = BackupCodec.encode(fixture)
+            val decoded = BackupCodec.decode(encoded)
+            (if (decoded.settings["qa.fixture"] == "true" && decoded.chat.isEmpty() && decoded.memories.isEmpty())
+                QaStatus.PASS else QaStatus.FAIL) to "syntheticBytes=${encoded.length}; userDataAccess=none"
         }; onProgress(out.size)
         check(out, "snap.dryrun", "storage", "Encrypted snapshot save + verify + restore dry-run (cache dir)") {
             val dir = java.io.File(ctx.cacheDir, "qa-snap").apply { deleteRecursively() }
             try {
                 val store = ResilientStore(DirBlobStore(java.io.File(dir, "p")), DirBlobStore(java.io.File(dir, "f")), 0)
                 var imported = 0
-                val ms = MemorySnapshots(store, AesGcmCipher { KeystoreCrypto().secretKey() }, { BackupCodec.encode(c.db.exportSnapshot()) }, { BackupCodec.decode(it); imported++ }, 2)
+                val fixture = com.drak.ai.data.BackupSnapshot(
+                    settings = mapOf("qa.fixture" to "snapshot"),
+                    memories = emptyList(), notes = emptyList(), tasks = emptyList(), meetings = emptyList(), chat = emptyList(),
+                )
+                val ms = MemorySnapshots(store, AesGcmCipher { KeystoreCrypto().secretKey() }, { BackupCodec.encode(fixture) }, {
+                    val decoded = BackupCodec.decode(it)
+                    check(decoded.settings["qa.fixture"] == "snapshot" && decoded.chat.isEmpty())
+                    imported++
+                }, 2)
                 val s = ms.save(); val r = ms.restoreLatest()
                 (if (s == SaveResult.SAVED_PRIMARY && r is RestoreResult.Restored && imported == 1) QaStatus.PASS else QaStatus.FAIL) to "save=$s restore=${r::class.simpleName}"
             } finally { dir.deleteRecursively() }
@@ -127,11 +148,33 @@ object QaRunner {
         listOf("ui.clicks" to "All buttons/controls (218 inventory)", "voice.mouth" to "Mouth motion sync with real speech", "voice.live" to "Continuous voice conversation", "face.gaze" to "Face tracking").forEach { (id, n) ->
             out += QaCheck(id, "manual/instrumented", n, QaStatus.NOT_RUN, "needs UI automation or a person; see docs/BUTTON_AUDIT.md and docs/DEVICE_TEST_PLAN_OPPO_A3S.md")
         }
+        check(out, "device.target", "device", "OPPO A3s target identity", "verify that this report came from the owner's CPH1803 device") {
+            when {
+                environment == QaEnvironment.REAL_DEVICE && matchesTarget -> QaStatus.PASS to "real device target identity matched (${Build.MODEL})"
+                environment == QaEnvironment.EMULATOR -> QaStatus.BLOCKED to "emulator report; never counts as OPPO A3s evidence"
+                !matchesTarget -> QaStatus.BLOCKED to "device identity does not match OPPO A3s/CPH1803 (${Build.MODEL})"
+                else -> QaStatus.BLOCKED to "device environment could not be classified"
+            }
+        }; onProgress(out.size)
         val rt = Runtime.getRuntime()
         val perf = mapOf(
             "javaHeapUsedMb" to ((rt.totalMemory() - rt.freeMemory()) / 1048576).toString(), "javaHeapMaxMb" to (rt.maxMemory() / 1048576).toString(),
             "nativeHeapMb" to (Debug.getNativeHeapAllocatedSize() / 1048576).toString(), "systemAvailMb" to (mi.availMem / 1048576).toString(), "systemLowMemory" to mi.lowMemory.toString(),
         )
-        return QaReport(QaDevice(Build.MODEL, Build.VERSION.SDK_INT, Build.VERSION.RELEASE, mi.totalMem / 1048576, am.isLowRamDevice), BuildConfig.VERSION_NAME, BuildConfig.GIT_SHA, System.currentTimeMillis(), out, perf)
+        return QaReport(
+            QaDevice(
+                model = Build.MODEL,
+                sdk = Build.VERSION.SDK_INT,
+                release = Build.VERSION.RELEASE,
+                ramMb = mi.totalMem / 1048576,
+                lowRam = am.isLowRamDevice,
+                environment = environment,
+                manufacturer = Build.MANUFACTURER,
+                brand = Build.BRAND,
+                product = Build.PRODUCT,
+                matchesTarget = matchesTarget,
+            ),
+            BuildConfig.VERSION_NAME, BuildConfig.GIT_SHA, System.currentTimeMillis(), out, perf,
+        )
     }
 }

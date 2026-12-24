@@ -1,0 +1,512 @@
+"""Optional PyTorch backend for real DRAK LLM training from random initialization.
+
+This module never downloads or loads pretrained weights. A caller must provide a
+manifest containing datasets whose licences explicitly permit training.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import random
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Iterable
+
+import numpy as np
+
+from . import data as data_policy
+from .tokenizer import BPE
+
+
+@dataclass
+class TorchConfig:
+    vocab_size: int
+    d_model: int = 512
+    n_layers: int = 8
+    n_heads: int = 8
+    d_ff: int = 2048
+    context: int = 1024
+    dropout: float = 0.0
+
+    def validate(self) -> None:
+        if self.vocab_size < 262:
+            raise ValueError("vocab_size must be >= 262")
+        if self.d_model <= 0 or self.n_layers <= 0 or self.n_heads <= 0 or self.d_ff <= 0:
+            raise ValueError("model dimensions must be positive")
+        if self.d_model % self.n_heads:
+            raise ValueError("d_model must be divisible by n_heads")
+        if (self.d_model // self.n_heads) % 2:
+            raise ValueError("rotary attention head dimension must be even")
+        if self.context < 8:
+            raise ValueError("context must be >= 8")
+        if not 0.0 <= self.dropout < 1.0:
+            raise ValueError("dropout must be in [0, 1)")
+
+
+def _require_torch():
+    try:
+        import torch
+        from torch import nn
+        from torch.nn import functional as F
+    except ImportError as exc:
+        raise RuntimeError(
+            "PyTorch is not installed. Install the PyTorch build matching the host CPU/CUDA runtime; "
+            "the OPPO A3s is not a training host."
+        ) from exc
+    return torch, nn, F
+
+
+def build_model(cfg: TorchConfig, seed: int = 0):
+    """Build a new decoder-only Transformer. Every parameter is initialized locally from a PRNG."""
+    torch, nn, F = _require_torch()
+    cfg.validate()
+    torch.manual_seed(seed)
+
+    class RMSNorm(nn.Module):
+        def __init__(self, dim: int):
+            super().__init__()
+            self.weight = nn.Parameter(torch.ones(dim))
+            self.eps = 1e-5
+
+        def forward(self, x):
+            xf = x.float()
+            norm = torch.rsqrt(xf.pow(2).mean(dim=-1, keepdim=True) + self.eps)
+            return (xf * norm).to(dtype=x.dtype) * self.weight
+
+    class CausalSelfAttention(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.heads = cfg.n_heads
+            self.head_dim = cfg.d_model // cfg.n_heads
+            self.q = nn.Linear(cfg.d_model, cfg.d_model, bias=False)
+            self.k = nn.Linear(cfg.d_model, cfg.d_model, bias=False)
+            self.v = nn.Linear(cfg.d_model, cfg.d_model, bias=False)
+            self.o = nn.Linear(cfg.d_model, cfg.d_model, bias=False)
+            self.dropout = nn.Dropout(cfg.dropout)
+
+        def _rope(self, x, positions):
+            half = self.head_dim // 2
+            inv = torch.pow(
+                torch.tensor(10000.0, device=x.device, dtype=torch.float32),
+                -torch.arange(0, self.head_dim, 2, device=x.device, dtype=torch.float32) / self.head_dim,
+            )
+            angles = positions.float().unsqueeze(-1) * inv.unsqueeze(0)
+            cos = angles.cos()[None, None, :, :]
+            sin = angles.sin()[None, None, :, :]
+            x1, x2 = x[..., :half].float(), x[..., half:].float()
+            return torch.cat((x1 * cos - x2 * sin, x1 * sin + x2 * cos), dim=-1).to(dtype=x.dtype)
+
+        def forward(self, x):
+            batch, length, _ = x.shape
+            q = self.q(x).view(batch, length, self.heads, self.head_dim).transpose(1, 2)
+            k = self.k(x).view(batch, length, self.heads, self.head_dim).transpose(1, 2)
+            v = self.v(x).view(batch, length, self.heads, self.head_dim).transpose(1, 2)
+            pos = torch.arange(length, device=x.device)
+            q, k = self._rope(q, pos), self._rope(k, pos)
+            scores = (q.float() @ k.float().transpose(-2, -1)) / math.sqrt(self.head_dim)
+            causal = torch.triu(torch.ones(length, length, device=x.device, dtype=torch.bool), diagonal=1)
+            scores = scores.masked_fill(causal, float("-inf"))
+            weights = torch.softmax(scores, dim=-1).to(dtype=v.dtype)
+            weights = self.dropout(weights)
+            value = (weights @ v).transpose(1, 2).contiguous().view(batch, length, cfg.d_model)
+            return self.o(value)
+
+    class Block(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.n1 = RMSNorm(cfg.d_model)
+            self.attn = CausalSelfAttention()
+            self.n2 = RMSNorm(cfg.d_model)
+            self.fc1 = nn.Linear(cfg.d_model, cfg.d_ff, bias=False)
+            self.fc2 = nn.Linear(cfg.d_ff, cfg.d_model, bias=False)
+            self.dropout = nn.Dropout(cfg.dropout)
+
+        def forward(self, x):
+            x = x + self.dropout(self.attn(self.n1(x)))
+            x = x + self.dropout(self.fc2(F.gelu(self.fc1(self.n2(x)))))
+            return x
+
+    class DRAKTransformer(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.token_embedding = nn.Embedding(cfg.vocab_size, cfg.d_model)
+            self.blocks = nn.ModuleList([Block() for _ in range(cfg.n_layers)])
+            self.final_norm = RMSNorm(cfg.d_model)
+            self.lm_head = nn.Linear(cfg.d_model, cfg.vocab_size, bias=False)
+            self.lm_head.weight = self.token_embedding.weight
+            self.apply(self._init)
+
+        @staticmethod
+        def _init(module):
+            if isinstance(module, nn.Linear):
+                nn.init.normal_(module.weight, mean=0.0, std=0.02)
+                if module.bias is not None:
+                    nn.init.zeros_(module.bias)
+            elif isinstance(module, nn.Embedding):
+                nn.init.normal_(module.weight, mean=0.0, std=0.02)
+
+        def forward(self, tokens):
+            if tokens.ndim != 2:
+                raise ValueError("tokens must have shape [batch, time]")
+            if tokens.shape[1] > cfg.context:
+                raise ValueError("input exceeds configured context length")
+            x = self.token_embedding(tokens)
+            for block in self.blocks:
+                x = block(x)
+            return self.lm_head(self.final_norm(x))
+
+    model = DRAKTransformer()
+    return model
+
+
+def count_parameters(model) -> int:
+    return sum(p.numel() for p in model.parameters())
+
+
+def _atomic_torch_save(torch, obj, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    torch.save(obj, tmp)
+    os.replace(tmp, path)
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _read_manifest(path: Path) -> list[dict]:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    sources = raw.get("sources") if isinstance(raw, dict) else raw
+    if not isinstance(sources, list) or not sources:
+        raise ValueError("training manifest must contain a non-empty 'sources' array")
+    for src in sources:
+        if not isinstance(src, dict) or not src.get("id") or not src.get("path"):
+            raise ValueError("every source needs id and path")
+        p = Path(src["path"])
+        if not p.is_absolute():
+            src["path"] = str((path.parent / p).resolve())
+    return sources
+
+
+def _eligible_sources(sources: list[dict], approvals: set[str]) -> list[dict]:
+    """Return only sources allowed by the licence/privacy gate; rejected paths are never opened or hashed."""
+    return [src for src in sources if data_policy.check_source(src, approvals) is None]
+
+
+def _documents_for(source: dict) -> Iterable[str]:
+    path = Path(source["path"])
+    if not path.is_file():
+        raise FileNotFoundError(f"training source does not exist: {source['id']}")
+    # One line = one document. This keeps memory use bounded during file reading.
+    with path.open("r", encoding="utf-8") as f:
+        for line in f:
+            text = line.strip()
+            if text:
+                yield text
+
+
+def _write_token_stream(path: Path, docs: list[str], tokenizer: BPE) -> int:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    count = 0
+    with path.open("wb") as out:
+        for doc in docs:
+            tokens = tokenizer.encode(doc + "\n")
+            if tokens:
+                arr = np.asarray(tokens, dtype=np.int32)
+                arr.tofile(out)
+                count += len(arr)
+        # Ensure an EOS token is represented at the end of each split.
+        np.asarray([tokenizer.special("<eos>")], dtype=np.int32).tofile(out)
+        count += 1
+    return count
+
+
+def _sample_batch(memmap, batch_size: int, context: int, rng: np.random.Generator, device, torch):
+    high = len(memmap) - context - 1
+    if high <= 0:
+        raise ValueError(f"token split requires at least {context + 2} tokens; found {len(memmap)}")
+    starts = rng.integers(0, high, size=batch_size)
+    x = np.stack([np.asarray(memmap[s:s + context], dtype=np.int64) for s in starts])
+    y = np.stack([np.asarray(memmap[s + 1:s + context + 1], dtype=np.int64) for s in starts])
+    return (
+        torch.as_tensor(x, dtype=torch.long, device=device),
+        torch.as_tensor(y, dtype=torch.long, device=device),
+    )
+
+
+def evaluate(model, tokens, cfg: TorchConfig, batch_size: int, batches: int, device, torch, F, seed: int = 17):
+    model.eval()
+    rng = np.random.default_rng(seed)
+    total_loss = 0.0
+    total_tokens = 0
+    with torch.inference_mode():
+        for _ in range(batches):
+            x, y = _sample_batch(tokens, batch_size, cfg.context, rng, device, torch)
+            logits = model(x)
+            loss = F.cross_entropy(logits.reshape(-1, cfg.vocab_size), y.reshape(-1), reduction="sum")
+            total_loss += float(loss.item())
+            total_tokens += int(y.numel())
+    model.train()
+    mean = total_loss / max(total_tokens, 1)
+    return {"loss": mean, "perplexity": math.exp(min(mean, 20.0)), "tokens": total_tokens}
+
+
+def train_from_manifest(
+    manifest_path: str,
+    output_dir: str,
+    *,
+    vocab_size: int = 8192,
+    d_model: int = 512,
+    n_layers: int = 8,
+    n_heads: int = 8,
+    d_ff: int = 2048,
+    context: int = 1024,
+    steps: int = 10_000,
+    batch_size: int = 4,
+    learning_rate: float = 3e-4,
+    warmup_steps: int = 200,
+    weight_decay: float = 0.1,
+    grad_clip: float = 1.0,
+    eval_every: int = 500,
+    checkpoint_every: int = 500,
+    eval_batches: int = 20,
+    seed: int = 1234,
+    device_name: str = "cuda",
+    approved_source_ids: Iterable[str] = (),
+    allow_private_sources: Iterable[str] = (),
+) -> dict:
+    """Train from random init using a verified source manifest. Does not load pretrained weights."""
+    torch, nn, F = _require_torch()
+    if steps <= 0 or batch_size <= 0 or eval_every <= 0:
+        raise ValueError("steps, batch_size, and eval_every must be positive")
+    if checkpoint_every < 0 or eval_batches <= 0:
+        raise ValueError("checkpoint_every cannot be negative and eval_batches must be positive")
+    if learning_rate <= 0 or grad_clip <= 0:
+        raise ValueError("learning_rate and grad_clip must be positive")
+    if device_name.startswith("cuda") and not torch.cuda.is_available():
+        raise RuntimeError("CUDA was requested but this PyTorch installation has no available CUDA device")
+    device = torch.device(device_name)
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if device.type == "cuda":
+        torch.cuda.manual_seed_all(seed)
+
+    output = Path(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    sources = _read_manifest(Path(manifest_path))
+    approvals = set(approved_source_ids) | set(allow_private_sources)
+    # Apply the licence/privacy gate BEFORE opening or hashing any source file.
+    eligible_sources = _eligible_sources(sources, approvals)
+    source_hashes = {src["id"]: _sha256(Path(src["path"])) for src in eligible_sources}
+    splits, data_report = data_policy.prepare(sources, _documents_for, approvals=approvals)
+    used_sources = [src for src in eligible_sources if src["id"] in data_report["sources"]]
+    # Reject the run if an approved source changes during corpus preparation.
+    for src in used_sources:
+        if _sha256(Path(src["path"])) != source_hashes[src["id"]]:
+            raise RuntimeError("training source changed while being prepared: " + src["id"])
+    if not splits["train"] or not splits["val"] or not splits["test"]:
+        raise ValueError(
+            "training, validation, and test documents are required; add sufficient licensed documents "
+            "so deterministic splits are non-empty"
+        )
+
+    tokenizer = BPE.train(splits["train"], vocab_size)
+    tokenizer_path = output / "tokenizer.json"
+    tokenizer.save(str(tokenizer_path))
+    train_path, val_path, test_path = output / "train_tokens.bin", output / "val_tokens.bin", output / "test_tokens.bin"
+    train_count = _write_token_stream(train_path, splits["train"], tokenizer)
+    val_count = _write_token_stream(val_path, splits["val"], tokenizer)
+    test_count = _write_token_stream(test_path, splits["test"], tokenizer)
+    train_tokens = np.memmap(train_path, dtype=np.int32, mode="r")
+    val_tokens = np.memmap(val_path, dtype=np.int32, mode="r")
+    test_tokens = np.memmap(test_path, dtype=np.int32, mode="r")
+
+    cfg = TorchConfig(vocab_size=tokenizer.vocab_size, d_model=d_model, n_layers=n_layers,
+                      n_heads=n_heads, d_ff=d_ff, context=context)
+    cfg.validate()
+    model = build_model(cfg, seed=seed).to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay, betas=(0.9, 0.95))
+    rng = np.random.default_rng(seed + 1)
+    log_path = output / "training.jsonl"
+    start_time = time.time()
+    best_val = float("inf")
+    best_eval = None
+    last_eval = None
+    checkpoint_path = output / "drak-llm-from-scratch.pt"
+
+    with log_path.open("w", encoding="utf-8") as log:
+        for step in range(1, steps + 1):
+            model.train()
+            lr = learning_rate * min(step / max(warmup_steps, 1), 1.0)
+            if step > warmup_steps:
+                progress = (step - warmup_steps) / max(steps - warmup_steps, 1)
+                lr *= 0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * min(progress, 1.0)))
+            for group in optimizer.param_groups:
+                group["lr"] = lr
+
+            x, y = _sample_batch(train_tokens, batch_size, context, rng, device, torch)
+            logits = model(x)
+            loss = F.cross_entropy(logits.reshape(-1, cfg.vocab_size), y.reshape(-1))
+            if not torch.isfinite(loss):
+                raise FloatingPointError(f"non-finite training loss at step {step}")
+            optimizer.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+            optimizer.step()
+
+            if step % 10 == 0 or step == 1:
+                entry = {"step": step, "train_loss": float(loss.item()), "learning_rate": lr,
+                         "elapsed_seconds": round(time.time() - start_time, 1)}
+                log.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                log.flush()
+
+            if step % eval_every == 0 or step == steps:
+                last_eval = evaluate(model, val_tokens, cfg, batch_size, eval_batches, device, torch, F, seed + step)
+                record = {"step": step, "validation": last_eval}
+                log.write(json.dumps(record, ensure_ascii=False) + "\n")
+                log.flush()
+                if last_eval["loss"] < best_val:
+                    best_val = last_eval["loss"]
+                    best_eval = last_eval
+                    payload = {
+                        "format": "drak-llm-pytorch",
+                        "version": 1,
+                        "config": asdict(cfg),
+                        "model_state": model.state_dict(),
+                        "weights_origin": "random-init",
+                        "pretrained_weights_used": False,
+                        "third_party_model_outputs_used": False,
+                        "training_seed": seed,
+                        "step": step,
+                        "validation": last_eval,
+                    }
+                    _atomic_torch_save(torch, payload, checkpoint_path)
+
+            if checkpoint_every and step % checkpoint_every == 0:
+                step_path = output / ("checkpoint-step-" + str(step).zfill(8) + ".pt")
+                step_payload = {
+                    "format": "drak-llm-pytorch",
+                    "version": 1,
+                    "config": asdict(cfg),
+                    "model_state": model.state_dict(),
+                    "weights_origin": "random-init",
+                    "pretrained_weights_used": False,
+                    "third_party_model_outputs_used": False,
+                    "training_seed": seed,
+                    "step": step,
+                    "validation": last_eval,
+                }
+                _atomic_torch_save(torch, step_payload, step_path)
+                log.write(json.dumps({"checkpoint_step": step, "checkpoint": step_path.name}, ensure_ascii=False) + "\n")
+                log.flush()
+
+    if not checkpoint_path.exists():
+        raise RuntimeError("no checkpoint was saved; no trained model artifact exists")
+
+    # Evaluate the best validation checkpoint, not an unrelated last-step state.
+    best_payload = torch.load(checkpoint_path, map_location=device, weights_only=True)
+    model.load_state_dict(best_payload["model_state"], strict=True)
+    model.eval()
+    test_eval = evaluate(model, test_tokens, cfg, batch_size, eval_batches, device, torch, F, seed + 999)
+    checkpoint_sha = _sha256(checkpoint_path)
+    tokenizer_sha = _sha256(tokenizer_path)
+    source_provenance = []
+    for src in used_sources:
+        source_provenance.append({
+            "id": src["id"],
+            "license": src.get("license", ""),
+            "license_verified": bool(src.get("license_verified", False)),
+            "license_evidence_sha256": hashlib.sha256(str(src.get("license_evidence", "")).encode("utf-8")).hexdigest(),
+            "rights_training": bool(src.get("rights_training", False)),
+            "origin": src.get("origin", "unknown"),
+            "kind": src.get("kind", "unspecified"),
+            "file_sha256": source_hashes[src["id"]],
+        })
+    model_card = {
+        "name": "DRAK LLM",
+        "format": "drak-llm-pytorch",
+        "version": 1,
+        "weights_origin": "random-init",
+        "pretrained_weights_used": False,
+        "third_party_model_outputs_used": False,
+        "parameters": count_parameters(model),
+        "config": asdict(cfg),
+        "training": {
+            "steps": steps, "batch_size": batch_size, "learning_rate": learning_rate,
+            "warmup_steps": warmup_steps, "weight_decay": weight_decay, "grad_clip": grad_clip,
+            "seed": seed, "device": str(device),
+        },
+        "data": data_report,
+        "source_provenance": source_provenance,
+        "token_counts": {"train": train_count, "validation": val_count, "test": test_count},
+        "validation": best_eval,
+        "test": test_eval,
+        "checkpoint_sha256": checkpoint_sha,
+        "tokenizer_sha256": tokenizer_sha,
+        "capability_suites": {k: "NOT_RUN" for k in (
+            "arabic_chat", "egyptian_dialect", "reasoning", "summarize", "code", "refusal_safety"
+        )},
+        "usable_as_assistant": False,
+        "activation_status": "NOT_ELIGIBLE_CAPABILITY_EVALUATION_REQUIRED",
+        "created_at": int(time.time()),
+    }
+    (output / "model-card.json").write_text(json.dumps(model_card, ensure_ascii=False, indent=2), encoding="utf-8")
+    return model_card
+
+
+def load_model(checkpoint_path: str, tokenizer_path: str, device_name: str = "cpu"):
+    """Load only a DRAK-format checkpoint; rejects metadata that claims pretrained or unknown weights."""
+    torch, _, _ = _require_torch()
+    payload = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    if payload.get("format") != "drak-llm-pytorch":
+        raise ValueError("unsupported checkpoint format")
+    if payload.get("weights_origin") != "random-init" or payload.get("pretrained_weights_used") is not False:
+        raise ValueError("checkpoint provenance does not meet the DRAK from-scratch requirement")
+    cfg = TorchConfig(**payload["config"])
+    model = build_model(cfg, seed=payload.get("training_seed", 0))
+    model.load_state_dict(payload["model_state"], strict=True)
+    model.to(torch.device(device_name)).eval()
+    tokenizer = BPE.load(tokenizer_path)
+    if tokenizer.vocab_size != cfg.vocab_size:
+        raise ValueError("tokenizer and model vocabulary sizes differ")
+    return model, cfg, tokenizer
+
+
+def generate(model, cfg: TorchConfig, tokenizer: BPE, prompt: str, max_new_tokens: int = 128,
+             temperature: float = 0.7, top_k: int = 40, device_name: str = "cpu", seed: int = 0) -> str:
+    torch, _, _ = _require_torch()
+    if not 1 <= max_new_tokens <= 1024:
+        raise ValueError("max_new_tokens must be between 1 and 1024")
+    if temperature < 0:
+        raise ValueError("temperature cannot be negative")
+    ids = tokenizer.encode(prompt, bos=True)
+    device = torch.device(device_name)
+    x = torch.tensor(ids[-cfg.context:], dtype=torch.long, device=device).unsqueeze(0)
+    generated = []
+    generator = torch.Generator(device=device).manual_seed(seed)
+    with torch.inference_mode():
+        for _ in range(max_new_tokens):
+            logits = model(x)[:, -1, :].float()[0]
+            if temperature == 0:
+                next_id = int(torch.argmax(logits).item())
+            else:
+                logits = logits / temperature
+                if top_k > 0 and top_k < logits.numel():
+                    threshold = torch.topk(logits, top_k).values[-1]
+                    logits = logits.masked_fill(logits < threshold, float("-inf"))
+                probs = torch.softmax(logits, dim=-1)
+                next_id = int(torch.multinomial(probs, num_samples=1, generator=generator).item())
+            if next_id == tokenizer.special("<eos>"):
+                break
+            generated.append(next_id)
+            next_tensor = torch.tensor([[next_id]], dtype=torch.long, device=device)
+            x = torch.cat((x, next_tensor), dim=1)[:, -cfg.context:]
+    return tokenizer.decode(generated)

@@ -9,7 +9,33 @@ enum class QaStatus { PASS, FAIL, BLOCKED, NOT_RUN }
 
 data class QaCheck(val id: String, val area: String, val name: String, val status: QaStatus, val detail: String, val ms: Long = 0, val fixHint: String? = null)
 
-data class QaDevice(val model: String, val sdk: Int, val release: String, val ramMb: Long, val lowRam: Boolean)
+enum class QaEnvironment { REAL_DEVICE, EMULATOR, UNKNOWN }
+
+/** Conservative environment classifier. It labels only common Android emulator fingerprints as EMULATOR. */
+object QaEnvironmentClassifier {
+    fun classify(fingerprint: String?, model: String?, product: String?, hardware: String?): QaEnvironment {
+        val values = listOf(fingerprint, model, product, hardware).filterNotNull().joinToString(" ").lowercase()
+        val emulatorMarkers = listOf(
+            "generic", "emulator", "sdk_gphone", "google_sdk", "goldfish", "ranchu",
+            "vbox", "genymotion", "simulator",
+        )
+        if (emulatorMarkers.any { it in values }) return QaEnvironment.EMULATOR
+        return if (values.isBlank()) QaEnvironment.UNKNOWN else QaEnvironment.REAL_DEVICE
+    }
+}
+
+data class QaDevice(
+    val model: String,
+    val sdk: Int,
+    val release: String,
+    val ramMb: Long,
+    val lowRam: Boolean,
+    val environment: QaEnvironment = QaEnvironment.UNKNOWN,
+    val manufacturer: String = "",
+    val brand: String = "",
+    val product: String = "",
+    val matchesTarget: Boolean? = null,
+)
 
 data class QaReport(
     val device: QaDevice, val appVersion: String, val commit: String, val generatedAt: Long,
@@ -28,7 +54,12 @@ object QaReportWriter {
     private fun clean(s: String, max: Int = 300) = Redactor.redact(s).replace(Regex("[\\r\\n]+"), " ").take(max)
 
     fun toJson(r: QaReport): String = JSONObject().apply {
-        put("device", JSONObject().put("model", clean(r.device.model)).put("sdk", r.device.sdk).put("release", clean(r.device.release)).put("ramMb", r.device.ramMb).put("lowRam", r.device.lowRam))
+        put("device", JSONObject().put("model", clean(r.device.model)).put("sdk", r.device.sdk).put("release", clean(r.device.release)).put("ramMb", r.device.ramMb).put("lowRam", r.device.lowRam)
+            .put("environment", r.device.environment.name)
+            .put("manufacturer", clean(r.device.manufacturer, 80))
+            .put("brand", clean(r.device.brand, 80))
+            .put("product", clean(r.device.product, 80))
+            .put("matchesTarget", r.device.matchesTarget ?: JSONObject.NULL))
         put("appVersion", clean(r.appVersion)); put("commit", clean(r.commit)); put("generatedAt", r.generatedAt)
         put("summary", JSONObject().apply { QaStatus.values().forEach { put(it.name, r.count(it)) } })
         put("perf", JSONObject().apply { r.perf.forEach { (k, v) -> put(clean(k, 60), clean(v, 80)) } })
@@ -39,7 +70,7 @@ object QaReportWriter {
 
     fun toText(r: QaReport): String = buildString {
         appendLine("DRAK Device QA report")
-        appendLine("commit: ${clean(r.commit)}  app: ${clean(r.appVersion)}  device: ${clean(r.device.model)} (API ${r.device.sdk}, Android ${clean(r.device.release)}, RAM ${r.device.ramMb} MB, lowRam=${r.device.lowRam})")
+        appendLine("commit: ${clean(r.commit)}  app: ${clean(r.appVersion)}  device: ${clean(r.device.model)} (${r.device.environment}, API ${r.device.sdk}, Android ${clean(r.device.release)}, RAM ${r.device.ramMb} MB, lowRam=${r.device.lowRam}, targetMatch=${r.device.matchesTarget ?: "unknown"})")
         appendLine("PASS=${r.count(QaStatus.PASS)} FAIL=${r.count(QaStatus.FAIL)} BLOCKED=${r.count(QaStatus.BLOCKED)} NOT_RUN=${r.count(QaStatus.NOT_RUN)}")
         r.perf.forEach { (k, v) -> appendLine("perf $k = ${clean(v, 80)}") }
         r.checks.forEach { c -> appendLine("[${c.status}] ${c.area} / ${clean(c.name, 120)} — ${clean(c.detail)}" + (c.fixHint?.let { " | fix: ${clean(it)}" } ?: "")) }

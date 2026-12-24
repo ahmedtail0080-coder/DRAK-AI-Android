@@ -1,8 +1,12 @@
 name: DRAK AI emulator tests
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 on:
   workflow_dispatch:
   push:
-    branches: [ main, drak-ai-continue ]
+    branches: [ main, drak-ai-continue, 'work/**' ]
     paths: [ '**', '.github/workflows/drakai-emulator.yml' ]
 jobs:
   instrumented:

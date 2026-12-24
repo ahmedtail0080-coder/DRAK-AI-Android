@@ -22,4 +22,20 @@ object ModelRouter {
         )
         return scored
     }
+
+    /**
+     * Core reasoning must use the owner-controlled DRAK endpoint only by default.
+     * Commercial providers are eligible only after the owner explicitly enables cloud fallback.
+     */
+    fun rankCoreBrain(
+        all: List<Candidate>,
+        drakId: String,
+        cloudFallback: Boolean,
+        preferredId: String? = null,
+        needs: TaskNeeds = TaskNeeds(tools = false),
+    ): List<Candidate> {
+        val drakOnly = rank(all.filter { it.id == drakId }, needs, preferredId)
+        return if (drakOnly.isNotEmpty() || !cloudFallback) drakOnly
+        else rank(all, needs, preferredId)
+    }
 }

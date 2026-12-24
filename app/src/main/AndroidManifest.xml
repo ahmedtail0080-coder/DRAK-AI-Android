@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Needed to check/install APKs from the app's own Device Lab; Android still requires the system installer confirmation. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Package visibility: only launcher apps and HOME apps, instead of QUERY_ALL_PACKAGES. -->
     <queries>
@@ -86,5 +88,11 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize" />
+        <!-- Internal Device Lab: opened only from Diagnostics; never exported to other apps. -->
+        <activity
+            android:name=".qa.QaActivity"
+            android:exported="false"
+            android:label="DRAK Device Lab"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
     </application>
 </manifest>

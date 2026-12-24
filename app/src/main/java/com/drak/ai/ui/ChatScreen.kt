@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drak.ai.orb.CoreFace
 import com.drak.ai.tools.ExecutionMode
-import com.drak.ai.tools.Risk
 import com.drak.ai.voice.SpeakerStatus
 
 @Composable
@@ -118,22 +117,5 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
         }
     }
 
-    pending?.let { p ->
-        AlertDialog(
-            onDismissRequest = { vm.agent.decide(false) },
-            title = { Text("طلب موافقة: ${p.spec.name}") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("الخطورة: " + when (p.spec.risk) { Risk.LOW -> "منخفضة"; Risk.MEDIUM -> "متوسطة"; Risk.HIGH -> "عالية" })
-                    Text(p.spec.description, fontSize = 12.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Text("المدخلات:", fontSize = 12.sp)
-                    Text(p.args.toString(2), fontSize = 12.sp)
-                    if (p.spec.permissions.isNotEmpty()) Text("الصلاحيات: " + p.spec.permissions.joinToString(), fontSize = 11.sp)
-                }
-            },
-            confirmButton = { Button(onClick = { vm.agent.decide(true) }) { Text("موافقة") } },
-            dismissButton = { TextButton(onClick = { vm.agent.decide(false) }) { Text("رفض") } },
-        )
-    }
+    OwnerApprovalDialog(pending) { allowed -> vm.agent.decide(allowed) }
 }
