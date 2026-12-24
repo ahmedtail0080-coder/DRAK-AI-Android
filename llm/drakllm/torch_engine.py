@@ -298,10 +298,13 @@ def train_from_manifest(
     output.mkdir(parents=True, exist_ok=True)
     sources = _read_manifest(Path(manifest_path))
     approvals = set(approved_source_ids) | set(allow_private_sources)
-    # Snapshot each source before reading; reject the run if a file changes during corpus preparation.
-    source_hashes = {src["id"]: _sha256(Path(src["path"])) for src in sources}
+    # Apply the licence/privacy gate BEFORE opening or hashing any source file.
+    eligible_sources = [src for src in sources if data_policy.check_source(src, approvals) is None]
+    source_hashes = {src["id"]: _sha256(Path(src["path"])) for src in eligible_sources}
     splits, data_report = data_policy.prepare(sources, _documents_for, approvals=approvals)
-    for src in sources:
+    used_sources = [src for src in eligible_sources if src["id"] in data_report["sources"]]
+    # Reject the run if an approved source changes during corpus preparation.
+    for src in used_sources:
         if _sha256(Path(src["path"])) != source_hashes[src["id"]]:
             raise RuntimeError("training source changed while being prepared: " + src["id"])
     if not splits["train"] or not splits["val"] or not splits["test"]:
@@ -411,8 +414,7 @@ def train_from_manifest(
     checkpoint_sha = _sha256(checkpoint_path)
     tokenizer_sha = _sha256(tokenizer_path)
     source_provenance = []
-    for src in sources:
-        source_path = Path(src["path"])
+    for src in used_sources:
         source_provenance.append({
             "id": src["id"],
             "license": src.get("license", ""),
