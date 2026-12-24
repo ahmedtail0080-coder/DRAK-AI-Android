@@ -154,8 +154,16 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     /** Summarises a conversation with the first usable provider (one metered request; the user triggers it). Result is stored on the conversation. */
     fun summarizeConversation(id: Long) {
         viewModelScope.launch {
-            val pid = providers.list().firstOrNull { it.config.enabled && it.hasKey }?.config?.id
-            if (pid == null) { notice.value = "لا يوجد مزود جاهز للتلخيص"; return@launch }
+            val allowCloud = db.getSetting("brain.cloudFallback") == "1"
+            val pid = com.drak.ai.ai.ModelRouter.rankCoreBrain(
+                providers.candidates(), Ids.DRAK, cloudFallback = allowCloud,
+                preferredId = db.getSetting("router.preferred"),
+                needs = com.drak.ai.ai.TaskNeeds(tools = false),
+            ).firstOrNull()?.id
+            if (pid == null) {
+                notice.value = if (allowCloud) "لا يوجد مزود جاهز للتلخيص" else "خادم DRAK LLM الخاص غير مضبوط؛ لم يتم إرسال المحادثة إلى مزود خارجي."
+                return@launch
+            }
             val msgs = withContext(Dispatchers.IO) { db.conversations.last(id, 40) }
             if (msgs.isEmpty()) { notice.value = "المحادثة فارغة"; return@launch }
             notice.value = try {
