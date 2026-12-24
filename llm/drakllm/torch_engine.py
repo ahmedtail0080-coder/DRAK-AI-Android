@@ -298,7 +298,12 @@ def train_from_manifest(
     output.mkdir(parents=True, exist_ok=True)
     sources = _read_manifest(Path(manifest_path))
     approvals = set(approved_source_ids) | set(allow_private_sources)
+    # Snapshot each source before reading; reject the run if a file changes during corpus preparation.
+    source_hashes = {src["id"]: _sha256(Path(src["path"])) for src in sources}
     splits, data_report = data_policy.prepare(sources, _documents_for, approvals=approvals)
+    for src in sources:
+        if _sha256(Path(src["path"])) != source_hashes[src["id"]]:
+            raise RuntimeError("training source changed while being prepared: " + src["id"])
     if not splits["train"] or not splits["val"] or not splits["test"]:
         raise ValueError(
             "training, validation, and test documents are required; add sufficient licensed documents "
@@ -412,11 +417,11 @@ def train_from_manifest(
             "id": src["id"],
             "license": src.get("license", ""),
             "license_verified": bool(src.get("license_verified", False)),
-            "license_evidence": str(src.get("license_evidence", ""))[:1000],
+            "license_evidence_sha256": hashlib.sha256(str(src.get("license_evidence", "")).encode("utf-8")).hexdigest(),
             "rights_training": bool(src.get("rights_training", False)),
             "origin": src.get("origin", "unknown"),
             "kind": src.get("kind", "unspecified"),
-            "file_sha256": _sha256(source_path) if source_path.is_file() else None,
+            "file_sha256": source_hashes[src["id"]],
         })
     model_card = {
         "name": "DRAK LLM",
