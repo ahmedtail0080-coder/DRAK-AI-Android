@@ -17,6 +17,14 @@ class BrainAndLearningTest {
         assertTrue(r.register(BrainRelease("2", "b", "MIT", "xyz")).isFailure)
         assertTrue(r.register(BrainRelease("3", "b", " ", sha)).isFailure)
     }
+    @Test fun registrationRejectsUnsafeVersionAndEmptyArchitecture() {
+        val r = ModelRegistry()
+        assertTrue(r.register(rel("v1.0.0")).isSuccess)
+        assertTrue(r.register(BrainRelease("bad version", "base", "MIT", sha)).isFailure)
+        assertTrue(r.register(BrainRelease("v2", " ", "MIT", sha)).isFailure)
+        assertTrue(r.register(BrainRelease("v3", "base", "MIT", sha, quantization = " ")).isFailure)
+    }
+
     @Test fun cannotActivateWithoutEval() {
         val r = ModelRegistry(); r.register(rel("1"))
         assertTrue(r.activate("1") is GateResult.Fail)
