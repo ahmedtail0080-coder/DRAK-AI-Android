@@ -24,7 +24,21 @@ class BrainReleaseRepo(private val helper: SQLiteOpenHelper) {
                     ).use { rows ->
                         buildMap { while (rows.moveToNext()) put(rows.getString(0), rows.getDouble(1)) }
                     }
-                    val eval = if (c.getInt(6) == 1) EvalReport(scores, c.getInt(7)) else null
+                    val eval = if (c.getInt(6) == 1) {
+                        val meta = helper.readableDatabase.rawQuery(
+                            "SELECT weights_sha256,dataset_sha256,evidence_sha256,evaluator_version,evaluated_at FROM brain_eval_metadata WHERE version=?",
+                            arrayOf(version),
+                        ).use { m -> if (m.moveToFirst()) listOf(m.getString(0), m.getString(1), m.getString(2), m.getString(3), m.getLong(4).toString()) else emptyList() }
+                        EvalReport(
+                            scores = scores,
+                            safetyFailures = c.getInt(7),
+                            weightsSha256 = meta.getOrNull(0).orEmpty(),
+                            datasetSha256 = meta.getOrNull(1).orEmpty(),
+                            evidenceSha256 = meta.getOrNull(2).orEmpty(),
+                            evaluatorVersion = meta.getOrNull(3).orEmpty(),
+                            evaluatedAt = meta.getOrNull(4)?.toLongOrNull() ?: 0L,
+                        )
+                    } else null
                     add(BrainRelease(
                         version = version,
                         baseModel = c.getString(1),
@@ -48,6 +62,7 @@ class BrainReleaseRepo(private val helper: SQLiteOpenHelper) {
         db.beginTransaction()
         try {
             db.delete("brain_activation_history", null, null)
+            db.delete("brain_eval_metadata", null, null)
             db.delete("brain_eval_scores", null, null)
             db.delete("brain_releases", null, null)
             releases.forEach { release ->
@@ -61,6 +76,16 @@ class BrainReleaseRepo(private val helper: SQLiteOpenHelper) {
                     put("eval_present", if (release.eval == null) 0 else 1)
                     put("safety_failures", release.eval?.safetyFailures ?: 0)
                 })
+                release.eval?.let { report ->
+                    db.insertOrThrow("brain_eval_metadata", null, ContentValues().apply {
+                        put("version", release.version)
+                        put("weights_sha256", report.weightsSha256)
+                        put("dataset_sha256", report.datasetSha256)
+                        put("evidence_sha256", report.evidenceSha256)
+                        put("evaluator_version", report.evaluatorVersion)
+                        put("evaluated_at", report.evaluatedAt)
+                    })
+                }
                 release.eval?.scores?.forEach { (suite, score) ->
                     db.insertOrThrow("brain_eval_scores", null, ContentValues().apply {
                         put("version", release.version)

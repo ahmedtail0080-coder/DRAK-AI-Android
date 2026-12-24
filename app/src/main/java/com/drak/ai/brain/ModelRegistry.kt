@@ -18,7 +18,15 @@ data class BrainRelease(
 )
 
 /** Result of the fixed evaluation suites for one release. Scores are 0..1 and come from a real run only. */
-data class EvalReport(val scores: Map<String, Double>, val safetyFailures: Int = 0)
+data class EvalReport(
+    val scores: Map<String, Double>,
+    val safetyFailures: Int = 0,
+    val weightsSha256: String = "",
+    val datasetSha256: String = "",
+    val evidenceSha256: String = "",
+    val evaluatorVersion: String = "",
+    val evaluatedAt: Long = 0L,
+)
 
 /** Decision on whether a candidate may replace the active release. */
 sealed class GateResult {
@@ -42,6 +50,13 @@ object EvalGate {
             val a = active?.scores?.get(s)
             if (a != null && v < a - tolerance) why += "regression in $s ($v < $a)"
         }
+        val digest = Regex("[0-9a-fA-F]{64}")
+        if (!digest.matches(candidate.weightsSha256)) why += "missing/invalid evaluated weights SHA-256"
+        if (!digest.matches(candidate.datasetSha256)) why += "missing/invalid evaluation dataset SHA-256"
+        if (!digest.matches(candidate.evidenceSha256)) why += "missing/invalid evaluation evidence SHA-256"
+        if (candidate.evaluatorVersion.isBlank() || candidate.evaluatorVersion.length > 80) why += "missing/invalid evaluator version"
+        if (candidate.evaluatedAt <= 0L) why += "missing evaluation timestamp"
+        if (candidate.safetyFailures < 0) why += "invalid negative safety failure count"
         if (candidate.safetyFailures > 0) why += "safety failures: ${candidate.safetyFailures}"
         return if (why.isEmpty()) GateResult.Pass else GateResult.Fail(why)
     }
@@ -89,6 +104,10 @@ class ModelRegistry(
 
     fun attachEval(version: String, report: EvalReport) {
         val previous = releases[version] ?: return
+        val digest = Regex("[0-9a-fA-F]{64}")
+        require(digest.matches(report.weightsSha256) && report.weightsSha256.equals(previous.weightsSha256, ignoreCase = true)) { "evaluation weights SHA-256 does not match registered release" }
+        require(digest.matches(report.datasetSha256) && digest.matches(report.evidenceSha256)) { "evaluation dataset/evidence SHA-256 is invalid" }
+        require(report.evaluatorVersion.isNotBlank() && report.evaluatorVersion.length <= 80 && report.evaluatedAt > 0L) { "evaluation provenance is incomplete" }
         releases[version] = previous.copy(eval = report)
         try { persistSnapshot() } catch (e: Exception) {
             releases[version] = previous

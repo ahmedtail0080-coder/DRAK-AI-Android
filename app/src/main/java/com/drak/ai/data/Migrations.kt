@@ -152,6 +152,10 @@ object Migrations {
             "CREATE UNIQUE INDEX idx_brain_single_active ON brain_releases(status) WHERE status='ACTIVE'",
             "CREATE INDEX idx_brain_eval_version ON brain_eval_scores(version)",
         ),
+        // v15: bind every evaluation report to exact weights, dataset and evidence digests.
+        listOf(
+            "CREATE TABLE brain_eval_metadata(version TEXT PRIMARY KEY, weights_sha256 TEXT NOT NULL, dataset_sha256 TEXT NOT NULL, evidence_sha256 TEXT NOT NULL, evaluator_version TEXT NOT NULL, evaluated_at INTEGER NOT NULL, FOREIGN KEY(version) REFERENCES brain_releases(version) ON DELETE CASCADE)",
+        ),
     )
     val LATEST = steps.size
 }

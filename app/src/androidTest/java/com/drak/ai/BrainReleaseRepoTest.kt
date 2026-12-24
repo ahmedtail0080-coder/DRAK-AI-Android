@@ -26,7 +26,7 @@ class BrainReleaseRepoTest {
     @After fun tearDown() { db.close(); context.deleteDatabase(name) }
 
     private fun release(version: String) = BrainRelease(version, "drak-transformer-from-scratch", "project-owned", digest)
-    private fun evaluation(delta: Double = 0.0) = EvalReport(REQUIRED_SUITES.associateWith { 0.75 + delta })
+    private fun evaluation(delta: Double = 0.0) = EvalReport(REQUIRED_SUITES.associateWith { 0.75 + delta }, weightsSha256 = digest, datasetSha256 = "b".repeat(64), evidenceSha256 = "c".repeat(64), evaluatorVersion = "drak-eval-review-v1", evaluatedAt = 1L)
 
     @Test fun candidateEvalActivationAndRollbackSurviveDatabaseReopen() {
         val registry = db.brainReleases.loadRegistry()
@@ -46,7 +46,12 @@ class BrainReleaseRepoTest {
         assertEquals(listOf("0.1.0"), restored.activationHistory())
         assertEquals(ReleaseStatus.ACTIVE, restored.all().first { it.version == "0.1.0" }.status)
         assertEquals(ReleaseStatus.RETIRED, restored.all().first { it.version == "0.2.0" }.status)
-        assertEquals(REQUIRED_SUITES.toSet(), restored.all().first { it.version == "0.1.0" }.eval!!.scores.keys)
+        val eval = restored.all().first { it.version == "0.1.0" }.eval!!
+        assertEquals(REQUIRED_SUITES.toSet(), eval.scores.keys)
+        assertEquals(digest, eval.weightsSha256)
+        assertEquals("b".repeat(64), eval.datasetSha256)
+        assertEquals("c".repeat(64), eval.evidenceSha256)
+        assertEquals("drak-eval-review-v1", eval.evaluatorVersion)
     }
 
     @Test fun releaseTablesAreAddedWhenUpgradingFromSchemaThirteen() {

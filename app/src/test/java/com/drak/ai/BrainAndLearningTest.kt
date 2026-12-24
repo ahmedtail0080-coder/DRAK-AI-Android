@@ -7,7 +7,7 @@ import org.junit.Test
 
 class BrainAndLearningTest {
     private val sha = "a".repeat(64)
-    private fun good(delta: Double = 0.0) = EvalReport(REQUIRED_SUITES.associateWith { 0.7 + delta })
+    private fun good(delta: Double = 0.0) = EvalReport(REQUIRED_SUITES.associateWith { 0.7 + delta }, weightsSha256 = sha, datasetSha256 = sha, evidenceSha256 = sha, evaluatorVersion = "drak-eval-review-v1", evaluatedAt = 1L)
     private fun rel(v: String) = BrainRelease(v, "base", "Apache-2.0", sha)
 
     @Test fun registerRequiresDigestAndLicense() {
@@ -32,7 +32,7 @@ class BrainAndLearningTest {
     }
     @Test fun missingSuiteBlocks() {
         val r = ModelRegistry(); r.register(rel("1"))
-        r.attachEval("1", EvalReport(mapOf("arabic_chat" to 0.9)))
+        r.attachEval("1", EvalReport(mapOf("arabic_chat" to 0.9), weightsSha256 = sha, datasetSha256 = sha, evidenceSha256 = sha, evaluatorVersion = "drak-eval-review-v1", evaluatedAt = 1L))
         assertTrue(r.activate("1") is GateResult.Fail)
     }
     @Test fun safetyFailureBlocks() {
