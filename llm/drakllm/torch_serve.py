@@ -7,6 +7,7 @@ Request bodies are never logged and no commercial provider fallback exists.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import secrets
@@ -14,6 +15,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from .torch_engine import generate, load_model
 from .tokenizer import escape_control_tokens
@@ -37,7 +39,7 @@ def render(messages) -> str:
     return "".join(rendered) + "<|assistant|>"
 
 
-def make_handler(model, cfg, tokenizer, api_token: str, device_name: str, inference_slots):
+def make_handler(model, cfg, tokenizer, api_token: str, device_name: str, inference_slots, weights_sha256: str = "", tokenizer_sha256: str = ""):
     class Handler(BaseHTTPRequestHandler):
         server_version = "DRAK-LLM"
         sys_version = ""
@@ -70,6 +72,16 @@ def make_handler(model, cfg, tokenizer, api_token: str, device_name: str, infere
                 self._send(200, {
                     "object": "list",
                     "data": [{"id": "drak-llm", "object": "model", "owned_by": "drak"}],
+                })
+            elif self.path.rstrip("/") == "/drak/status":
+                self._send(200, {
+                    "model_id": "drak-llm",
+                    "format": "drak-llm-pytorch",
+                    "weights_sha256": weights_sha256,
+                    "tokenizer_sha256": tokenizer_sha256,
+                    "weights_origin": "random-init",
+                    "pretrained_weights_used": False,
+                    "third_party_model_outputs_used": False,
                 })
             elif self.path.rstrip("/") == "/health":
                 self._send(200, {"status": "ok", "model": "drak-llm"})
@@ -149,9 +161,17 @@ def serve(checkpoint: str, tokenizer_path: str, host="127.0.0.1", port=8000,
     if host not in ("127.0.0.1", "localhost", "::1") and not os.environ.get("DRAK_LLM_TLS_TERMINATED"):
         raise ValueError("non-loopback binding requires a TLS reverse proxy; set DRAK_LLM_TLS_TERMINATED=1 only behind your own verified TLS proxy")
     model, cfg, tok = load_model(checkpoint, tokenizer_path, device_name=device)
+    def sha256_file(path: str) -> str:
+        digest = hashlib.sha256()
+        with Path(path).open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+    weights_sha256 = sha256_file(checkpoint)
+    tokenizer_sha256 = sha256_file(tokenizer_path)
     # One generation at a time: avoids unbounded concurrent GPU allocations on a private host.
     inference_slots = threading.BoundedSemaphore(1)
-    server = ThreadingHTTPServer((host, port), make_handler(model, cfg, tok, api_token, device, inference_slots))
+    server = ThreadingHTTPServer((host, port), make_handler(model, cfg, tok, api_token, device, inference_slots, weights_sha256, tokenizer_sha256))
     try:
         server.serve_forever()
     finally:
