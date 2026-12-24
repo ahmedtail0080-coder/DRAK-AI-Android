@@ -377,6 +377,15 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     /** Checks at most once every 24 hours when online; no APK is downloaded or installed in the background. */
     fun checkUpdateIfDue() {
         if (updateChecking.value || !c.isOnline()) return
+        val app = getApplication<Application>()
+        val currentVersion = try {
+            app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
+        } catch (_: Exception) { "0" }
+        val previouslyCheckedVersion = db.getSetting("update.checked_app_version")
+        if (previouslyCheckedVersion != currentVersion) {
+            db.setSetting("update.last_check_at", "0")
+            db.setSetting("update.checked_app_version", currentVersion)
+        }
         val now = System.currentTimeMillis()
         val last = db.getSetting("update.last_check_at")?.toLongOrNull() ?: 0L
         if (last > 0 && now - last < updateCheckIntervalMs) return
@@ -406,6 +415,7 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 updateResult.value = result
                 db.setSetting("update.last_check_at", System.currentTimeMillis().toString())
+                db.setSetting("update.checked_app_version", version)
                 when (result) {
                     is com.drak.ai.update.UpdateResult.Ok -> {
                         db.setSetting("update.last_tag", result.info.tag)
