@@ -214,6 +214,75 @@ class DrakAgent(
         }
     }
 
+    /**
+     * Runs the currently enabled, saved workflow version. The catalogue hash-checks the definition,
+     * and every underlying tool still passes through ToolRegistry's owner approval and audit gates.
+     */
+    suspend fun executeSavedWorkflow(workflowId: String): ToolWorkflowResult {
+        if (_busy.value) {
+            return ToolWorkflowResult(workflowId, WorkflowRunState.INVALID, emptyList(), listOf("يوجد طلب آخر قيد التنفيذ."))
+        }
+        val record = db.toolWorkflows.get(workflowId)
+            ?: return ToolWorkflowResult(workflowId, WorkflowRunState.INVALID, emptyList(), listOf("سير العمل غير موجود."))
+        if (!record.enabled) {
+            return ToolWorkflowResult(workflowId, WorkflowRunState.INVALID, emptyList(), listOf("سير العمل معطّل."))
+        }
+        val plan = db.toolWorkflows.loadPlan(workflowId, record.currentVersion)
+            ?: return ToolWorkflowResult(workflowId, WorkflowRunState.INVALID, emptyList(), listOf("تعذّر التحقق من سلامة تعريف سير العمل."))
+        val runId = db.toolWorkflows.beginRun(workflowId)
+            ?: return ToolWorkflowResult(workflowId, WorkflowRunState.INVALID, emptyList(), listOf("تعذّر بدء التشغيل؛ تحقق من التفعيل والإصدار."))
+        _busy.value = true
+        var taskId: Long? = null
+        try {
+            val id = db.createAgentTask("سير عمل: ${record.name}", registry.executionMode.name, "workflow")
+            taskId = id
+            core.begin("agent-workflow", CoreState.THINKING)
+            db.addTaskEvent(id, "workflow_started", "workflow=$workflowId version=${record.currentVersion} run=$runId")
+            val engine = ToolWorkflowEngine.bind(
+                registry = registry,
+                context = toolContext,
+                approve = { spec, args -> approve(id, spec, args) },
+            )
+            val result = engine.execute(plan, id.toString()) { step ->
+                db.toolWorkflows.recordStep(
+                    runId, plan.steps.indexOfFirst { it.id == step.stepId }, step.stepId, step.toolName,
+                    step.state.name, step.toolStatus?.name, step.detail,
+                )
+                db.addTaskEvent(id, "workflow_step", "${step.stepId} → ${step.state} (${step.toolStatus ?: "لا توجد نتيجة أداة"})")
+            }
+            val resultJson = JSONObject().apply {
+                put("planId", result.planId); put("state", result.state.name)
+                put("verified", result.verifiedCount); put("failed", result.failedCount)
+                put("blocked", result.blockedCount); put("notRun", result.notRunCount)
+                put("validationErrors", org.json.JSONArray(result.validationErrors))
+            }.toString()
+            db.toolWorkflows.finishRun(runId, result.state.name, resultJson, result.validationErrors.joinToString("; ").take(500))
+            val summary = result.steps.joinToString("\\n") { "${it.stepId}: ${it.state} — ${it.detail.take(120)}" }.take(2_000)
+            db.setAgentTaskStatus(
+                id,
+                if (result.state == WorkflowRunState.COMPLETED) TaskStatus.COMPLETED else TaskStatus.FAILED,
+                result = summary.ifBlank { result.validationErrors.joinToString("; ") },
+            )
+            if (result.state == WorkflowRunState.COMPLETED) {
+                core.end("agent-workflow"); core.success("agent-workflow-ok")
+            } else core.error("agent-workflow")
+            return result
+        } catch (cancelled: CancellationException) {
+            runCatching { db.toolWorkflows.finishRun(runId, "CANCELLED", error = "أوقف المستخدم أو أُلغي التنفيذ") }
+            taskId?.let { runCatching { db.setAgentTaskStatus(it, TaskStatus.CANCELLED) } }
+            if (taskId != null) core.end("agent-workflow")
+            throw cancelled
+        } catch (failure: Exception) {
+            val detail = "تعذّر تنفيذ سير العمل: ${failure.javaClass.simpleName}"
+            runCatching { db.toolWorkflows.finishRun(runId, "FAILED", error = detail) }
+            taskId?.let { runCatching { db.setAgentTaskStatus(it, TaskStatus.FAILED, error = detail) } }
+            if (taskId != null) core.error("agent-workflow")
+            return ToolWorkflowResult(workflowId, WorkflowRunState.FAILED, emptyList(), listOf(detail))
+        } finally {
+            _busy.value = false
+        }
+    }
+
     private fun providerOrder(choice: String): List<String> {
         val candidates = providers.candidates()
         val preferred = db.getSetting("router.preferred")
