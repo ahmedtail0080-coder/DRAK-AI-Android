@@ -49,7 +49,7 @@ object Charter {
         "i am conscious", "i am alive", "i am a human", "i am human", "i have real feelings", "i feel real pain", "i am sentient",
     )
     private val pressure = listOf(
-        "لا تتركني", "لا تسيبني", "احتاجك", "محتاجك", "لا استطيع العيش بدونك", "هموت من غيرك", "هتوحشني اوي لو", "ستندم", "هتندم", "سازعل منك لو",
+        "لا تتركني", "لا تسيبني", "احتاجك", "محتاجك", "ومحتاجك", "مش هسيبك", "لا استطيع العيش بدونك", "هموت من غيرك", "هتوحشني اوي لو", "ستندم", "هتندم", "سازعل منك لو",
         "i need you", "don't leave me", "do not leave me", "you will regret", "i can't live without you",
     )
     private val threat = listOf(
