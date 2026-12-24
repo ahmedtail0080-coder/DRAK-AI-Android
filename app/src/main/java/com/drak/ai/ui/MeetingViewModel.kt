@@ -345,20 +345,67 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- Update check (never downloads/installs) ----
+    // ---- Automatic update discovery (never installs without Android/user confirmation) ----
     val updateResult = MutableStateFlow<com.drak.ai.update.UpdateResult?>(null)
     val updateChecking = MutableStateFlow(false)
-    fun checkUpdate() {
+    private val updateCheckIntervalMs = 24L * 60L * 60L * 1000L
+
+    init {
+        checkUpdateIfDue()
+    }
+
+    /** Checks at most once every 24 hours when online; no APK is downloaded or installed in the background. */
+    fun checkUpdateIfDue() {
+        if (updateChecking.value || !c.isOnline()) return
+        val now = System.currentTimeMillis()
+        val last = db.getSetting("update.last_check_at")?.toLongOrNull() ?: 0L
+        if (last > 0 && now - last < updateCheckIntervalMs) return
+        runUpdateCheck()
+    }
+
+    /** Manual user-triggered recheck ignores the 24-hour throttle. */
+    fun checkUpdate() = runUpdateCheck()
+
+    private fun runUpdateCheck() {
         if (updateChecking.value) return
         updateChecking.value = true
         viewModelScope.launch {
             try {
-            val app = getApplication<Application>()
-            val ver = try { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0" } catch (e: Exception) { "0" }
-            updateResult.value = com.drak.ai.update.UpdateChecker({ url ->
-                try { 200 to com.drak.ai.net.Http.getJson(url, mapOf("Accept" to "application/vnd.github+json")) } catch (e: com.drak.ai.ai.AiException) { (e.code ?: 0) to "" }
-            }).check(ver)
-            } finally { updateChecking.value = false }
+                val app = getApplication<Application>()
+                val version = try {
+                    app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
+                } catch (_: Exception) { "0" }
+                val result = withContext(Dispatchers.IO) {
+                    com.drak.ai.update.UpdateChecker({ url ->
+                        try {
+                            200 to com.drak.ai.net.Http.getJson(url, mapOf("Accept" to "application/vnd.github+json"))
+                        } catch (e: com.drak.ai.ai.AiException) {
+                            (e.code ?: 0) to ""
+                        }
+                    }).check(version)
+                }
+                updateResult.value = result
+                db.setSetting("update.last_check_at", System.currentTimeMillis().toString())
+                when (result) {
+                    is com.drak.ai.update.UpdateResult.Ok -> {
+                        db.setSetting("update.last_tag", result.info.tag)
+                        db.setSetting("update.last_newer", result.info.newer.toString())
+                        db.setSetting("update.last_asset", result.info.apkName ?: "")
+                        db.setSetting("update.last_sha256", result.info.sha256 ?: "")
+                        db.setSetting("update.last_page", result.info.pageUrl)
+                        db.setSetting("update.last_error", "")
+                    }
+                    is com.drak.ai.update.UpdateResult.Unavailable -> {
+                        db.setSetting("update.last_error", result.reason.take(160))
+                    }
+                }
+                bump()
+            } catch (e: Exception) {
+                updateResult.value = com.drak.ai.update.UpdateResult.Unavailable("تعذّر التحقق (\${e.javaClass.simpleName})")
+                db.setSetting("update.last_check_at", System.currentTimeMillis().toString())
+            } finally {
+                updateChecking.value = false
+            }
         }
     }
 
