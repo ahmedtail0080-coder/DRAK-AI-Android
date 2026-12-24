@@ -39,7 +39,7 @@ val REQUIRED_SUITES = listOf("arabic_chat", "egyptian_dialect", "reasoning", "su
 
 object EvalGate {
     /** [tolerance]: how much a suite may drop versus the active release before it counts as a regression. */
-    fun check(candidate: EvalReport?, active: EvalReport?, tolerance: Double = 0.02, minScore: Double = 0.5): GateResult {
+    fun check(candidate: EvalReport?, active: EvalReport?, tolerance: Double = 0.02, minScore: Double = 0.75): GateResult {
         if (candidate == null) return GateResult.Fail(listOf("no evaluation report"))
         val why = mutableListOf<String>()
         for (s in REQUIRED_SUITES) {
@@ -104,6 +104,7 @@ class ModelRegistry(
 
     fun attachEval(version: String, report: EvalReport) {
         val previous = releases[version] ?: return
+        require(previous.status == ReleaseStatus.CANDIDATE || previous.status == ReleaseStatus.REJECTED) { "evaluation can only be attached to a candidate release" }
         val digest = Regex("[0-9a-fA-F]{64}")
         require(digest.matches(report.weightsSha256) && report.weightsSha256.equals(previous.weightsSha256, ignoreCase = true)) { "evaluation weights SHA-256 does not match registered release" }
         require(digest.matches(report.datasetSha256) && digest.matches(report.evidenceSha256)) { "evaluation dataset/evidence SHA-256 is invalid" }
