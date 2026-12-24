@@ -64,6 +64,19 @@ fun DiagnosticsScreen(vm: MeetingViewModel) {
                     Button(onClick = {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u.info.pageUrl))) }
                     }) { Text("فتح صفحة الإصدار على GitHub") }
+                    if (u.info.newer && !u.info.apkUrl.isNullOrBlank() && !u.info.sha256.isNullOrBlank()) {
+                        Button(onClick = {
+                            val handoff = Intent(context, com.drak.ai.qa.QaActivity::class.java).apply {
+                                putExtra("release_apk_url", u.info.apkUrl)
+                                putExtra("release_apk_sha256", u.info.sha256)
+                                putExtra("release_apk_name", u.info.apkName)
+                                putExtra("release_tag", u.info.tag)
+                            }
+                            context.startActivity(handoff)
+                        }) { Text("تنزيل وفحص التحديث داخل DRAK Device Lab") }
+                    } else if (u.info.newer) {
+                        Text("التنزيل التلقائي غير متاح لعدم وجود رابط APK وبصمة موثوقة معًا.", fontSize = 11.sp)
+                    }
                 }
             }
         }
