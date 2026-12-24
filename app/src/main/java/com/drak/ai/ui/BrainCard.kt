@@ -39,7 +39,7 @@ fun BrainCard(vm: MeetingViewModel) {
             Text("خادم تستضيفه أنت (واجهة متوافقة مع OpenAI عبر HTTPS) يشغّل نموذجًا مفتوح الأوزان. لا توجد أوزان DRAK مدرّبة بعد. مع تفعيله تستخدم المحادثة التلقائية هذا الخادم فقط.", fontSize = 11.sp)
             OutlinedTextField(url, { url = it }, label = { Text("عنوان الخادم https://…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(model, { model = it }, label = { Text("اسم النموذج على الخادم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(token, { token = it }, label = { Text(if (cfg != null) "مفتاح الخادم (اتركه فارغًا للإبقاء على المحفوظ)" else "مفتاح الخادم (اختياري)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(token, { token = it }, label = { Text(if (cfg != null) "مفتاح الخادم (مطلوب أول مرة؛ اتركه فارغًا للإبقاء على المحفوظ)" else "مفتاح الخادم (مطلوب: 24 حرفًا/رقمًا على الأقل)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
             msg?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary) }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { msg = vm.providers.configureBrain(url, model, token) ?: "تم الحفظ"; token = ""; tick++; vm.bump() }) { Text("حفظ") }
