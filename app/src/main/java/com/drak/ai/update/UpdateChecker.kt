@@ -2,7 +2,17 @@ package com.drak.ai.update
 
 import org.json.JSONObject
 
-data class UpdateInfo(val tag: String, val newer: Boolean, val pageUrl: String, val apkName: String?, val apkUrl: String?, val sha256: String?, val notes: String)
+data class UpdateInfo(
+    val tag: String,
+    val newer: Boolean,
+    val pageUrl: String,
+    val apkName: String?,
+    val apkUrl: String?,
+    val sha256: String?,
+    val notes: String,
+    val publishedAt: String? = null,
+    val apkSize: Long? = null,
+)
 sealed class UpdateResult {
     data class Ok(val info: UpdateInfo) : UpdateResult()
     data class Unavailable(val reason: String) : UpdateResult()
@@ -32,10 +42,44 @@ class UpdateChecker(private val fetch: suspend (String) -> Pair<Int, String>, pr
         return try {
             val o = JSONObject(body); val tag = o.optString("tag_name", "")
             val newer = isNewer(tag, currentVersion) ?: return UpdateResult.Unavailable("رقم الإصدار «${tag.take(30)}» غير مفهوم")
-            val assets = o.optJSONArray("assets"); var apkName: String? = null; var apkUrl: String? = null
-            if (assets != null) for (i in 0 until assets.length()) { val a = assets.getJSONObject(i); if (a.optString("name").endsWith(".apk")) { apkName = a.optString("name"); apkUrl = a.optString("browser_download_url"); break } }
+            val assets = o.optJSONArray("assets")
+            var apkName: String? = null
+            var apkUrl: String? = null
+            var apkSha: String? = null
+            var apkSize: Long? = null
+            if (assets != null) for (i in 0 until assets.length()) {
+                val a = assets.getJSONObject(i)
+                val name = a.optString("name")
+                if (name.endsWith(".apk", ignoreCase = true)) {
+                    val url = a.optString("browser_download_url")
+                    val uri = runCatching { java.net.URI(url) }.getOrNull()
+                    if (uri?.scheme == "https" && uri.host == "github.com") {
+                        apkName = name
+                        apkUrl = url
+                        apkSize = a.optLong("size").takeIf { it > 0 }
+                        val assetDigest = a.optString("digest", "")
+                        val digestValue = assetDigest.substringAfter("sha256:", "").takeIf {
+                            it.matches(Regex("(?i)[0-9a-f]{64}"))
+                        }
+                        apkSha = digestValue?.lowercase()
+                    }
+                    break
+                }
+            }
             val notes = o.optString("body", "")
-            UpdateResult.Ok(UpdateInfo(tag, newer, o.optString("html_url", ""), apkName, apkUrl, sha.find(notes)?.groupValues?.get(1)?.lowercase(), notes.take(600)))
+            val shaFromNotes = sha.find(notes)?.groupValues?.get(1)?.lowercase()
+            val expectedSha = apkSha ?: shaFromNotes
+            UpdateResult.Ok(UpdateInfo(
+                tag = tag,
+                newer = newer,
+                pageUrl = o.optString("html_url", ""),
+                apkName = apkName,
+                apkUrl = apkUrl,
+                sha256 = expectedSha,
+                notes = notes.take(600),
+                publishedAt = o.optString("published_at").takeIf { it.isNotBlank() },
+                apkSize = apkSize,
+            ))
         } catch (e: Exception) { UpdateResult.Unavailable("رد غير مفهوم من الخادم") }
     }
 }
