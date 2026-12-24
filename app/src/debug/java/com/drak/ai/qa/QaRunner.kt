@@ -127,11 +127,37 @@ object QaRunner {
         listOf("ui.clicks" to "All buttons/controls (218 inventory)", "voice.mouth" to "Mouth motion sync with real speech", "voice.live" to "Continuous voice conversation", "face.gaze" to "Face tracking").forEach { (id, n) ->
             out += QaCheck(id, "manual/instrumented", n, QaStatus.NOT_RUN, "needs UI automation or a person; see docs/BUTTON_AUDIT.md and docs/DEVICE_TEST_PLAN_OPPO_A3S.md")
         }
+        check(out, "device.target", "device", "OPPO A3s target identity", "verify that this report came from the owner's CPH1803 device") {
+            val target = Build.MODEL.contains("CPH1803", ignoreCase = true) ||
+                Build.DEVICE.contains("CPH1803", ignoreCase = true) ||
+                (Build.MANUFACTURER.contains("OPPO", ignoreCase = true) && Build.MODEL.contains("A3s", ignoreCase = true))
+            when {
+                target -> QaStatus.PASS to "target identity matched (\${Build.MODEL})"
+                else -> QaStatus.BLOCKED to "this device is not identified as OPPO A3s/CPH1803 (\${Build.MODEL}); no target-device claim"
+            }
+        }; onProgress(out.size)
         val rt = Runtime.getRuntime()
         val perf = mapOf(
             "javaHeapUsedMb" to ((rt.totalMemory() - rt.freeMemory()) / 1048576).toString(), "javaHeapMaxMb" to (rt.maxMemory() / 1048576).toString(),
             "nativeHeapMb" to (Debug.getNativeHeapAllocatedSize() / 1048576).toString(), "systemAvailMb" to (mi.availMem / 1048576).toString(), "systemLowMemory" to mi.lowMemory.toString(),
         )
-        return QaReport(QaDevice(Build.MODEL, Build.VERSION.SDK_INT, Build.VERSION.RELEASE, mi.totalMem / 1048576, am.isLowRamDevice), BuildConfig.VERSION_NAME, BuildConfig.GIT_SHA, System.currentTimeMillis(), out, perf)
+        val environment = QaEnvironmentClassifier.classify(Build.FINGERPRINT, Build.MODEL, Build.PRODUCT, Build.HARDWARE)
+        val target = Build.MODEL.contains("CPH1803", true) || Build.DEVICE.contains("CPH1803", true) ||
+            (Build.MANUFACTURER.contains("OPPO", true) && Build.MODEL.contains("A3s", true))
+        return QaReport(
+            QaDevice(
+                model = Build.MODEL,
+                sdk = Build.VERSION.SDK_INT,
+                release = Build.VERSION.RELEASE,
+                ramMb = mi.totalMem / 1048576,
+                lowRam = am.isLowRamDevice,
+                environment = environment,
+                manufacturer = Build.MANUFACTURER,
+                brand = Build.BRAND,
+                product = Build.PRODUCT,
+                matchesTarget = target,
+            ),
+            BuildConfig.VERSION_NAME, BuildConfig.GIT_SHA, System.currentTimeMillis(), out, perf,
+        )
     }
 }
