@@ -1,0 +1,5 @@
+# Optional DRAK LLM training/inference host dependencies.
+# Install the PyTorch wheel appropriate for the host's CPU/CUDA/ROCm runtime.
+# Example CUDA wheels: follow the official selector at https://pytorch.org/get-started/locally/
+numpy>=1.24
+torch>=2.4,<3
