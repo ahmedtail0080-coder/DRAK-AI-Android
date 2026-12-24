@@ -1,15 +1,23 @@
 package com.drak.ai.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import com.drak.ai.brain.BrainRelease
+import com.drak.ai.brain.BrainEvalReportParser
+import com.drak.ai.brain.GateResult
 
 /**
  * DRAK LLM: the owner's private OpenAI-compatible server (HTTPS) that runs an open-weights model. When it is set up and enabled,
@@ -19,6 +27,50 @@ import com.drak.ai.brain.BrainRelease
 @Composable
 fun BrainCard(vm: MeetingViewModel) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var evaluationVersion by remember { mutableStateOf("") }
+    var importingEvaluation by remember { mutableStateOf(false) }
+    val evaluationPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val targetVersion = evaluationVersion.trim()
+            if (targetVersion.isBlank()) {
+                msg = "اكتب إصدار المرشح أولًا."
+            } else if (!releases.any { it.version == targetVersion }) {
+                msg = "الإصدار غير مسجل كمرشح."
+            } else {
+                importingEvaluation = true
+                scope.launch {
+                    try {
+                        val json = withContext(Dispatchers.IO) {
+                            val stream = context.contentResolver.openInputStream(uri) ?: error("تعذر فتح ملف التقييم")
+                            stream.use { input ->
+                                val output = ByteArrayOutputStream()
+                                val buffer = ByteArray(4096)
+                                var total = 0
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    require(total <= 131_072) { "ملف التقييم أكبر من 128 KiB" }
+                                    output.write(buffer, 0, count)
+                                }
+                                output.toString(Charsets.UTF_8.name())
+                            }
+                        }
+                        val report = BrainEvalReportParser.parse(json)
+                        vm.brainRegistry.attachEval(targetVersion, report)
+                        msg = "تم ربط تقرير التقييم بالإصدار $targetVersion. لم يتم تفعيله بعد."
+                    } catch (error: Exception) {
+                        msg = "رفض تقرير التقييم: ${error.message?.take(160) ?: error.javaClass.simpleName}"
+                    } finally {
+                        importingEvaluation = false
+                        tick++
+                        vm.bump()
+                    }
+                }
+            }
+        }
+    }
     var tick by remember { mutableStateOf(0) }
     val cfg = remember(tick) { vm.providers.brain() }
     val releases = remember(tick) { vm.brainRegistry.all() }
@@ -85,8 +137,30 @@ fun BrainCard(vm: MeetingViewModel) {
                     Text("تسجيل كمرشح غير نشط")
                 }
             }
+            Divider()
+            Text("اعتماد إصدار DRAK", style = MaterialTheme.typography.titleSmall)
+            Text("استورد تقرير drak-eval-v1 الصادر عن أداة التقييم. يجب أن تطابق بصمة الأوزان المرشح، ويجب أن تتوفر بصمات مجموعة البيانات والأدلة وإصدار أداة التقييم والتاريخ.", fontSize = 11.sp)
+            OutlinedTextField(evaluationVersion, { evaluationVersion = it }, label = { Text("إصدار المرشح المراد تقييمه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = !importingEvaluation && evaluationVersion.isNotBlank(), onClick = { evaluationPicker.launch(arrayOf("application/json", "text/json")) }) {
+                    Text(if (importingEvaluation) "جارٍ الاستيراد…" else "استيراد تقرير التقييم JSON")
+                }
+                val selectedRelease = releases.firstOrNull { it.version == evaluationVersion.trim() }
+                Button(enabled = selectedRelease?.eval != null && selectedRelease.status != com.drak.ai.brain.ReleaseStatus.ACTIVE, onClick = {
+                    when (val gate = vm.brainRegistry.activate(evaluationVersion.trim())) {
+                        GateResult.Pass -> msg = "تم اعتماد إصدار DRAK بعد اجتياز بوابة التقييم."
+                        is GateResult.Fail -> msg = "لم يتم الاعتماد: " + gate.reasons.joinToString("؛ ")
+                    }
+                    tick++
+                    vm.bump()
+                }) { Text("تقييم البوابة واعتماد الإصدار") }
+            }
+            val selectedRelease = releases.firstOrNull { it.version == evaluationVersion.trim() }
+            if (selectedRelease?.eval != null) {
+                Text("تقرير موجود • الأوزان: ${selectedRelease.eval.weightsSha256.take(12)}… • ${selectedRelease.eval.evaluatorVersion}", fontSize = 10.sp)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("السماح بمزودات الشركات كبديل للمحادثة الأساسية (غير موصى به)", Modifier.weight(1f), fontSize = 12.sp)
+                Text("السماح بمزودات الشركات كبديل للمحادثة الأساسية (يتطلب موافقتك)", Modifier.weight(1f), fontSize = 12.sp)
                 Switch(cloud, { cloud = it; vm.db.setSetting("brain.cloudFallback", if (it) "1" else "0") })
             }
         }
