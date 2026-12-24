@@ -61,7 +61,7 @@ class BrainReleaseRepoTest {
             old.version = 13
         }
         val upgraded = DrakDb(context, name)
-        assertEquals(14, upgraded.readableDatabase.version)
+        assertEquals(15, upgraded.readableDatabase.version)
         assertNotNull(upgraded.brainReleases.loadRegistry())
         upgraded.close()
         db = DrakDb(context, name)
