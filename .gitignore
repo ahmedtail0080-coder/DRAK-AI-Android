@@ -23,3 +23,8 @@ secrets.properties
 .env
 .env.*
 !.env.example
+
+# Python bytecode and test/runtime caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
