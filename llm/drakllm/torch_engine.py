@@ -195,6 +195,11 @@ def _read_manifest(path: Path) -> list[dict]:
     return sources
 
 
+def _eligible_sources(sources: list[dict], approvals: set[str]) -> list[dict]:
+    """Return only sources allowed by the licence/privacy gate; rejected paths are never opened or hashed."""
+    return [src for src in sources if data_policy.check_source(src, approvals) is None]
+
+
 def _documents_for(source: dict) -> Iterable[str]:
     path = Path(source["path"])
     if not path.is_file():
@@ -299,7 +304,7 @@ def train_from_manifest(
     sources = _read_manifest(Path(manifest_path))
     approvals = set(approved_source_ids) | set(allow_private_sources)
     # Apply the licence/privacy gate BEFORE opening or hashing any source file.
-    eligible_sources = [src for src in sources if data_policy.check_source(src, approvals) is None]
+    eligible_sources = _eligible_sources(sources, approvals)
     source_hashes = {src["id"]: _sha256(Path(src["path"])) for src in eligible_sources}
     splits, data_report = data_policy.prepare(sources, _documents_for, approvals=approvals)
     used_sources = [src for src in eligible_sources if src["id"] in data_report["sources"]]
