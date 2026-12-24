@@ -212,7 +212,9 @@ def _documents_for(source: dict) -> Iterable[str]:
                 yield text
 
 
-def _write_token_stream(path: Path, docs: list[str], tokenizer: BPE) -> int:
+def _write_token_stream(path, docs: list[str], tokenizer: BPE) -> int:
+    # Accept a plain string or pathlib.Path from callers and normalize once.
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     count = 0
     with path.open("wb") as out:

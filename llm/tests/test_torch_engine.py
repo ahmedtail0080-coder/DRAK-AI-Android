@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+from pathlib import Path
 import unittest
 
 import numpy as np
@@ -34,6 +35,15 @@ class TorchConfigTests(unittest.TestCase):
             self.assertEqual(tok.decode(ids[:-1].tolist()), "السلام عليكم\nازيك يا صاحبي\n")
             self.assertEqual(int(ids[-1]), tok.special("<eos>"))
 
+
+    def test_token_stream_accepts_path_objects_and_creates_parent_directories(self):
+        tok = BPE.train(["نص عربي " * 20], 300)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "nested" / "tokens.bin"
+            count = torch_engine._write_token_stream(path, ["اختبار مسار"], tok)
+            ids = np.memmap(path, dtype=np.int32, mode="r")
+            self.assertEqual(count, len(ids))
+            self.assertEqual(int(ids[-1]), tok.special("<eos>"))
 
     def test_rejected_private_source_path_is_not_opened_or_hashed(self):
         rejected = {

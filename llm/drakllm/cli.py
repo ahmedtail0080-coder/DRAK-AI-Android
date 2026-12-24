@@ -42,7 +42,8 @@ def run_fixture(out, steps=300, seed=0):
            "usable_as_assistant": False,
            "capability_suites": {k: "NOT_RUN" for k in ("arabic_chat", "egyptian_dialect", "reasoning", "summarize", "code", "refusal_safety")},
            "note": "Fixture weights prove the engine trains; they are not a language model and must never be activated in the app."}
-    json.dump(man, open(os.path.join(out, "manifest.json"), "w"), indent=1)
+    with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as manifest_file:
+        json.dump(man, manifest_file, indent=1, ensure_ascii=False)
     return man
 
 
