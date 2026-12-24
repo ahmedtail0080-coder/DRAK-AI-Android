@@ -22,7 +22,7 @@ import com.drak.ai.voice.SpeakerStatus
 
 /**
  * DRAK Device QA Bridge (debug builds only). Runs real, non-destructive checks inside the app process and reports PASS / FAIL / BLOCKED / NOT_RUN.
- * It never reads chat text, voice, images or files, never calls a paid provider, and never changes user data.
+ * It uses synthetic backup fixtures only; it never reads conversation/file content, audio, or images, never calls a provider, and never changes user data.
  * UI click tests are NOT run here (they need Android instrumentation); they are reported NOT_RUN with the reason.
  */
 object QaRunner {
@@ -88,16 +88,34 @@ object QaRunner {
             val tampered = ci.encrypt(data).also { it[it.size - 1] = (it[it.size - 1].toInt() xor 1).toByte() }
             (if (ok && ci.decrypt(tampered) == null) QaStatus.PASS else QaStatus.FAIL) to "roundtrip=$ok tamperRejected=${ci.decrypt(tampered) == null}"
         }; onProgress(out.size)
-        check(out, "backup.codec", "backup", "Backup export → decode (no restore)") {
-            val t = c.db.let { BackupCodec.encode(it.exportSnapshot()) }; BackupCodec.decode(t)
-            QaStatus.PASS to "bytes=${t.length}"
+        check(out, "backup.codec", "backup", "Synthetic backup codec round-trip (no user data)") {
+            val fixture = com.drak.ai.data.BackupSnapshot(
+                settings = mapOf("qa.fixture" to "true"),
+                memories = emptyList(),
+                notes = emptyList(),
+                tasks = emptyList(),
+                meetings = emptyList(),
+                chat = emptyList(),
+            )
+            val encoded = BackupCodec.encode(fixture)
+            val decoded = BackupCodec.decode(encoded)
+            (if (decoded.settings["qa.fixture"] == "true" && decoded.chat.isEmpty() && decoded.memories.isEmpty())
+                QaStatus.PASS else QaStatus.FAIL) to "syntheticBytes=${encoded.length}; userDataAccess=none"
         }; onProgress(out.size)
         check(out, "snap.dryrun", "storage", "Encrypted snapshot save + verify + restore dry-run (cache dir)") {
             val dir = java.io.File(ctx.cacheDir, "qa-snap").apply { deleteRecursively() }
             try {
                 val store = ResilientStore(DirBlobStore(java.io.File(dir, "p")), DirBlobStore(java.io.File(dir, "f")), 0)
                 var imported = 0
-                val ms = MemorySnapshots(store, AesGcmCipher { KeystoreCrypto().secretKey() }, { BackupCodec.encode(c.db.exportSnapshot()) }, { BackupCodec.decode(it); imported++ }, 2)
+                val fixture = com.drak.ai.data.BackupSnapshot(
+                    settings = mapOf("qa.fixture" to "snapshot"),
+                    memories = emptyList(), notes = emptyList(), tasks = emptyList(), meetings = emptyList(), chat = emptyList(),
+                )
+                val ms = MemorySnapshots(store, AesGcmCipher { KeystoreCrypto().secretKey() }, { BackupCodec.encode(fixture) }, {
+                    val decoded = BackupCodec.decode(it)
+                    check(decoded.settings["qa.fixture"] == "snapshot" && decoded.chat.isEmpty())
+                    imported++
+                }, 2)
                 val s = ms.save(); val r = ms.restoreLatest()
                 (if (s == SaveResult.SAVED_PRIMARY && r is RestoreResult.Restored && imported == 1) QaStatus.PASS else QaStatus.FAIL) to "save=$s restore=${r::class.simpleName}"
             } finally { dir.deleteRecursively() }
