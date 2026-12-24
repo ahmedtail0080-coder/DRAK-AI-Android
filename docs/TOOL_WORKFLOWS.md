@@ -7,6 +7,8 @@ Compose existing registered tools into a bounded, auditable workflow. A workflow
 - `ToolWorkflowEngine` validates a plan before executing any step.
 - `ToolWorkflowRepo` persists declarative workflow definitions in SQLite, including immutable version rows, SHA-256 integrity checks, enable/disable state, execution history, and per-step status evidence.
 - Schema migration v11 adds the workflow catalog and run-history tables without editing earlier migration steps.
+- Schema migration v12 adds a process-session marker to each run; on a new app process, runs left `RUNNING` by an older process become `INTERRUPTED`.
+- A recovered run is never replayed automatically. The previous step evidence is retained, stale callbacks from an older process cannot append steps or mark the run complete, and the owner must inspect the outcome before starting a fresh run.
 - `ToolWorkflowPlanParser` converts a model-proposed JSON plan into typed values only after checking registered tool names, required/unknown arguments, JSON schema types, bounded dependencies, and earlier-step references.
 - `MeetingViewModel.createWorkflow` asks the private DRAK brain by default for a structured workflow proposal, saves it disabled, and requires owner review before enabling.
 - `PlansScreen` now includes an Arabic workflow factory panel to create, inspect, enable/disable, run, and roll back saved workflow versions.
