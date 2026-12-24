@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drak.ai.ai.PlanStatus
-import com.drak.ai.tools.Risk
 import kotlinx.coroutines.launch
 
 private fun label(s: PlanStatus) = when (s) {
@@ -192,24 +191,5 @@ private fun SavedWorkflowPanel(vm: MeetingViewModel, onChanged: () -> Unit) {
         }
     }
 
-    pending?.let { approval ->
-        AlertDialog(
-            onDismissRequest = { vm.agent.decide(false) },
-            title = { Text("طلب موافقة: ${approval.spec.name}") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("الخطورة: " + when (approval.spec.risk) {
-                        Risk.LOW -> "منخفضة"; Risk.MEDIUM -> "متوسطة"; Risk.HIGH -> "عالية"
-                    })
-                    Text(approval.spec.description, fontSize = 12.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Text("المدخلات:", fontSize = 12.sp)
-                    Text(approval.args.toString(2), fontSize = 12.sp)
-                    if (approval.spec.permissions.isNotEmpty()) Text("الصلاحيات: " + approval.spec.permissions.joinToString(), fontSize = 11.sp)
-                }
-            },
-            confirmButton = { Button(onClick = { vm.agent.decide(true) }) { Text("موافقة") } },
-            dismissButton = { TextButton(onClick = { vm.agent.decide(false) }) { Text("رفض") } },
-        )
-    }
+    OwnerApprovalDialog(pending) { allowed -> vm.agent.decide(allowed) }
 }
