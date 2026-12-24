@@ -36,6 +36,7 @@ class ProviderManager(
     private val audit: com.drak.ai.data.AuditStore? = null,
 ) {
     companion object {
+        private const val MIN_DRAK_TOKEN_LENGTH = 24
         val DEFAULTS = listOf(
             ProviderConfig(Ids.CHATGPT, ProviderKind.OPENAI.name, "ChatGPT (OpenAI)", "", "gpt-4o-mini", true, null, null, null),
             ProviderConfig(Ids.CLAUDE, ProviderKind.ANTHROPIC.name, "Claude (Anthropic)", "", "claude-sonnet-5-5", true, null, null, null),
@@ -76,7 +77,11 @@ class ProviderManager(
         return store.listProviders().map { c ->
             val k = kindOf(c)
             // A self-hosted compatible server may need no key; it is usable once a base URL is set.
-            val usable = if (k == ProviderKind.OPENAI_COMPATIBLE) c.baseUrl.isNotBlank() else keyOf(c).isNotBlank()
+            val usable = when {
+                c.id == Ids.DRAK -> c.baseUrl.isNotBlank() && keyOf(c).length >= MIN_DRAK_TOKEN_LENGTH
+                k == ProviderKind.OPENAI_COMPATIBLE -> c.baseUrl.isNotBlank()
+                else -> keyOf(c).isNotBlank()
+            }
             ProviderInfo(c, k, usable, caps(k), isBuiltIn(c.id))
         }
     }
@@ -145,6 +150,10 @@ class ProviderManager(
         val b = normalizeBase(baseUrl)
         checkBase(b)?.let { return it }
         val old = brain()
+        val effectiveToken = token.trim().ifBlank { keys.providerKey(Ids.DRAK) }
+        if (effectiveToken.length < MIN_DRAK_TOKEN_LENGTH) {
+            return "رمز خادم DRAK مطلوب ويجب ألا يقل عن 24 حرفًا/رقمًا. يمكن تركه فارغًا فقط إذا كان هناك رمز صالح محفوظ مسبقًا."
+        }
         store.upsertProvider(ProviderConfig(Ids.DRAK, ProviderKind.OPENAI_COMPATIBLE.name, "DRAK LLM (خادم خاص)", b, model.trim(), old?.enabled ?: true, null, null, null))
         if (token.isNotBlank()) keys.setProviderKey(Ids.DRAK, token.trim())
         return null
