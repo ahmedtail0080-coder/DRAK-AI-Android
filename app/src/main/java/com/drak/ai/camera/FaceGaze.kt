@@ -40,9 +40,9 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
             var exec: ThreadPoolExecutor? = null
             try {
                 val p = future.get()
-                val worker = ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, LinkedBlockingQueue(1)).apply {
-                    rejectedExecutionHandler = ThreadPoolExecutor.DiscardOldestPolicy()
-                }
+                // CameraX KEEP_ONLY_LATEST already bounds pending frames to the newest one.
+                // Do not discard executor tasks: every ImageProxy must reach its finally { close() } block.
+                val worker = ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, LinkedBlockingQueue())
                 exec = worker
                 val useCase = ImageAnalysis.Builder().setTargetResolution(Size(320, 240))
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
