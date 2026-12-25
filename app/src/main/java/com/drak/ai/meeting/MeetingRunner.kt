@@ -40,7 +40,7 @@ object MeetingValidator {
         if (s.budgetMicro != null && (s.budgetMicro < 0 || s.budgetCurrency.isNullOrBlank())) e += "الميزانية تحتاج رقمًا غير سالب وعملة"
         if (s.learningSession) {
             if (s.members.size != 2) e += "جلسة تعلّم دحروجة تحتاج نموذجًا متعلّمًا ونموذجًا معلّمًا فقط"
-            if (s.budgetMicro == null || s.budgetCurrency.isNullOrBlank()) e += "حدد سقف ميزانية للجلسة قبل إرسال أي طلبات إلى النماذج"
+            if (s.budgetMicro == null || s.budgetMicro <= 0 || s.budgetCurrency.isNullOrBlank()) e += "حدد سقف ميزانية موجبًا للجلسة قبل إرسال أي طلبات إلى النماذج"
             val learner = s.members.filter { it.providerId != s.managerId }
             if (learner.size == 1 && learner.single().role != MeetingRole.STUDENT) e += "يجب تعيين النموذج الثاني بدور المتعلّم"
             if (s.managerId.isBlank()) e += "اختر النموذج المعلّم"
