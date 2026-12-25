@@ -12,6 +12,8 @@ enum class MeetingRole(val label: String, val defaultInstruction: String) {
     IMPLEMENTER("المنفّذ", "Turn the discussion into concrete, ordered, doable steps with owners and prerequisites. Flag steps that need approval or cannot be undone."),
     REVIEWER("المراجع", "Check the others' answers for consistency, errors and gaps against the goal; say what is solid and what is not."),
     SUMMARIZER("الملخّص", "Produce the final structured summary faithfully from the transcript: separate opinions from evidence and from agreement; invent nothing."),
+    TEACHER("المعلّم", "Teach the assigned topic clearly in Arabic. Break ideas into steps, give concrete examples, ask the learner to explain the idea back, correct misunderstandings respectfully, and distinguish verified facts from assumptions."),
+    STUDENT("المتعلّم", "You are the DRAK trainee model in a supervised learning meeting. Ask focused questions, identify what you do not understand, explain the lesson back in your own words, solve a new example, and list remaining gaps. Never claim that your model weights changed or that you trained yourself."),
 }
 
 object RoleDefaults {
