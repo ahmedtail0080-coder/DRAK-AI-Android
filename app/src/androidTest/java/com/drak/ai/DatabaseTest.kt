@@ -1,0 +1,91 @@
+package com.drak.ai
+
+import android.database.sqlite.SQLiteDatabase
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.drak.ai.data.*
+import com.drak.ai.model.Message
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class DatabaseTest {
+    private val ctx get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val names = mutableListOf<String>()
+    private fun fresh(n: String) = DrakDb(ctx, n).also { names += n }
+    @After fun cleanup() = names.forEach { ctx.deleteDatabase(it) }
+
+    @Test fun migratesV1ToLatestKeepingData() {
+        val name = "mig_${System.nanoTime()}.db"; names += name
+        val f = ctx.getDatabasePath(name).also { it.parentFile?.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(f, null).use { db ->
+            Migrations.steps[0].forEach { db.execSQL(it) }
+            db.execSQL("INSERT INTO meetings(topic, started_at) VALUES('قديم', 1)")
+            db.execSQL("INSERT INTO messages VALUES(1, 1, 'ChatGPT', 'نص قديم', NULL, 0, 2)")
+            db.version = 1
+        }
+        val db = DrakDb(ctx, name)
+        assertEquals(Migrations.LATEST, db.readableDatabase.version)
+        assertTrue(db.exportLatest().contains("نص قديم"))   // old data survived
+        assertTrue(db.addNote("t", "b") > 0)                 // new tables exist
+        assertTrue(db.addTask("x", null) > 0)
+        assertTrue(db.addMemory("fact", "m") > 0)
+        db.setSetting("k", "v"); assertEquals("v", db.getSetting("k"))
+        db.close()
+    }
+
+    @Test fun logsAreRedactedAndPurged() {
+        val db = fresh("log_${System.nanoTime()}.db")
+        db.log("ERROR", "t", "failed with key sk-proj-abcdefghijklmnopqrstu")
+        db.logTool("x", """{"k":"sk-ant-abcdefghijklmnop"}""", "FAILED", "no")
+        assertFalse(db.recentEvents(5).first().message.contains("abcdefghijklmnop"))
+        assertFalse(db.recentTools(5).first().args.contains("abcdefghijklmnop"))
+        db.writableDatabase.execSQL("UPDATE event_log SET ts = 1")
+        db.purgeLogs(1)
+        assertTrue(db.recentEvents(5).isEmpty())
+        db.close()
+    }
+
+    @Test fun memoryCrudAndDedup() {
+        val db = fresh("mem_${System.nanoTime()}.db")
+        val a = db.addMemory("fact", "يحب الشاي"); val b = db.addMemory("fact", "يحب الشاي")
+        assertEquals(a, b)
+        db.updateMemory(a, "يحب القهوة"); assertEquals("يحب القهوة", db.getMemory(a)!!.content)
+        assertEquals(1, db.searchMemories("قهوة").size)
+        db.deleteMemory(a); assertNull(db.getMemory(a))
+        db.close()
+    }
+
+    @Test fun backupRestoreIntoFreshDatabase() {
+        val src = fresh("src_${System.nanoTime()}.db")
+        src.addNote("ملاحظة", "محتوى"); src.addTask("مهمة", 5L); src.addMemory("preference", "ذاكرة")
+        src.setSetting("perf.mode", "lite"); src.addChat("user", "مرحبا")
+        val id = src.createMeeting("اجتماع")
+        src.saveMessage(id, Message(1, "chatgpt", "ChatGPT", "كلام", heardText = "سمعت"))
+        val file = BackupManager(src).export()
+        assertFalse(file.contains("sk-"))
+
+        val dst = fresh("dst_${System.nanoTime()}.db")
+        dst.addNote("سيُمسح", "x")
+        BackupManager(dst).restore(file)
+        assertEquals(listOf("ملاحظة"), dst.searchNotes("").map { it.title })
+        assertEquals("lite", dst.getSetting("perf.mode"))
+        assertEquals(1, dst.listMemories().size)
+        assertEquals(5L, dst.listTasks(true).single().dueAt)
+        assertTrue(dst.exportLatest().contains("سمعت"))
+        assertEquals("مرحبا", dst.recentChat(5).single().content)
+        src.close(); dst.close()
+    }
+
+    @Test fun corruptBackupDoesNotTouchData() {
+        val db = fresh("bad_${System.nanoTime()}.db")
+        db.addNote("باقٍ", "x")
+        val good = BackupManager(db).export()
+        val bad = good.replace("باقٍ", "مخترق")
+        assertTrue(runCatching { BackupManager(db).restore(bad) }.exceptionOrNull() is BackupException)
+        assertEquals("باقٍ", db.searchNotes("").single().title)
+        db.close()
+    }
+}

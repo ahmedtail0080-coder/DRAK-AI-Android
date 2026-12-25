@@ -1,0 +1,175 @@
+package com.drak.ai
+
+import android.Manifest
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.drak.ai.core.container
+import com.drak.ai.ui.*
+
+class MainActivity : ComponentActivity() {
+    private val vm: MeetingViewModel by viewModels()
+    private var startTab by mutableIntStateOf(-1)
+    private var startCommand by mutableStateOf<String?>(null)
+    private var dictationRef: com.drak.ai.voice.Dictation? = null
+    private var loopStopper: (String) -> Unit = {}
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        readIntent(intent)
+        val c = applicationContext.container
+        c.db.markRunningAsInterrupted()
+        runCatching { val n = c.db.plans.markInterrupted(System.currentTimeMillis()); if (n > 0) c.db.audit("agent-plan", "-", "plan", "", "PLANS_INTERRUPTED", "count=$n") }
+        runCatching { val n = c.db.markInterrupted(); if (n > 0) c.db.audit("meeting", "-", "meeting", "", "MEETINGS_INTERRUPTED", "count=$n") }
+        c.refreshOnline()
+        c.db.purgeLogs(c.db.getSetting("retention.days")?.toIntOrNull() ?: 30)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Surface(Modifier.fillMaxSize()) { Root(c) }
+                }
+            }
+        }
+    }
+
+    override fun onStop() {
+        loopStopper("التطبيق خرج من الشاشة؛ أوقفتُ المحادثة الصوتية")
+        dictationRef?.cancel() // never keep the microphone open while the app is not visible
+        Thread { runCatching { applicationContext.container.sdMemory.autoSaveIfDue() } }.start()
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readIntent(intent)
+    }
+
+    private fun readIntent(i: Intent?) {
+        startTab = i?.getIntExtra(EXTRA_TAB, -1) ?: -1
+        startCommand = i?.getStringExtra(EXTRA_COMMAND)
+    }
+
+    @Composable
+    private fun Root(c: com.drak.ai.core.AppContainer) {
+        var tab by remember { mutableIntStateOf(TAB_HOME) }
+        var lite by remember { mutableStateOf(c.liteMode()) }
+        var dictated by remember { mutableStateOf<String?>(null) }
+
+        // Deep links from the launcher
+        LaunchedEffect(startTab) { if (startTab in Nav.pageLabels.indices) { tab = startTab; startTab = -1 } }
+        LaunchedEffect(startCommand) { startCommand?.let { cmd -> tab = 1; vm.ask("auto", cmd); startCommand = null } }
+
+        var loopRef by remember { mutableStateOf<com.drak.ai.voice.ConversationLoop?>(null) }
+        val dictation = remember {
+            com.drak.ai.voice.Dictation(
+                c.core, com.drak.ai.voice.AndroidSpeech(this@MainActivity),
+                onText = { t -> val l = loopRef; if (l != null && l.active) l.onHeard(t) else dictated = t },
+                log = { c.db.log("WARN", "voice", it) },
+                onEnded = { delivered, msg -> loopRef?.onListenEnded(delivered, msg) },
+            ).also { dictationRef = it }
+        }
+        val micGranted = { androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        val loop = remember {
+            com.drak.ai.voice.ConversationLoop(
+                listen = { if (!micGranted() || !dictation.ui.value.phase.let { it == com.drak.ai.voice.ListenPhase.IDLE }) false else { vm.speaker.stop(); dictation.onPermissionResult(true); dictation.ui.value.phase == com.drak.ai.voice.ListenPhase.LISTENING } },
+                send = { t -> vm.ask("auto", t) { ok, spoke -> loopRef?.onReply(ok, spoke) } },
+            ).also { loopRef = it; loopStopper = { r -> it.stop(r) } }
+        }
+        val speaking by vm.speaker.speaking.collectAsState()
+        val convUi by loop.ui.collectAsState()
+        // spoken reply finished -> listen again; if the voice never starts within 5 s (engine problem) do not hang
+        LaunchedEffect(convUi.phase, speaking) {
+            if (convUi.phase == com.drak.ai.voice.ConvPhase.SPEAKING) {
+                if (speaking) { while (vm.speaker.speaking.value) kotlinx.coroutines.delay(150); kotlinx.coroutines.delay(400); loop.onSpeechDone() }
+                else { kotlinx.coroutines.delay(5000); if (!vm.speaker.speaking.value) loop.onSpeechDone() }
+            }
+        }
+        DisposableEffect(Unit) { onDispose { dictation.shutdown(); dictationRef = null } }
+        var voiceChatAfterGrant by remember { mutableStateOf(false) }
+        val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+            if (voiceChatAfterGrant) { voiceChatAfterGrant = false; if (ok) loopRef?.start() else dictation.onPermissionResult(false) }
+            else dictation.onPermissionResult(ok)
+            vm.bump()
+        }
+        val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::backupTo) }
+        val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::restoreFrom) }
+        // Tapping the mic: stop any spoken reply first, then ask Android for the permission (or reuse it). Never starts by itself.
+        val grantOnly = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+            if (!ok) c.db.log("WARN", "voice", "microphone permission denied (security tab)")
+            vm.bump()
+        }
+        val dictate = {
+            if (dictation.ui.value.phase != com.drak.ai.voice.ListenPhase.IDLE) dictation.stop()
+            else { vm.speaker.stop(); micPerm.launch(Manifest.permission.RECORD_AUDIO) }
+        }
+
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            com.drak.ai.ui.ScreenShareBanner(vm)
+            // Keep opt-in gaze tracking available on Home, Chat and Meeting, not Chat only.
+            FaceTrackingEffect(c, lite, characterVisible = tab == TAB_HOME || tab == TAB_CHAT || tab == TAB_ROOM)
+            com.drak.ai.ui.ConversationBar(loop) { dictation.cancel(); vm.speaker.stop() }
+            com.drak.ai.ui.ListeningBar(dictation) { vm.speaker.stop(); micPerm.launch(Manifest.permission.RECORD_AUDIO) }
+            val section = Nav.sectionOf(tab)
+            ScrollableTabRow(selectedTabIndex = section, edgePadding = 0.dp) {
+                Nav.sections.forEachIndexed { i, sec -> Tab(section == i, { if (i != section) tab = sec.pages.first() }, text = { Text(sec.title) }) }
+            }
+            if (Nav.sections[section].pages.size > 1) Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Nav.sections[section].pages.forEach { p -> FilterChip(tab == p, { tab = p }, label = { Text(Nav.label(p)) }) }
+            }
+            when (tab) {
+                TAB_HOME -> HomeScreen(vm, lite, onMeeting = { tab = TAB_MEETINGS }, onChat = { tab = TAB_CHAT }, onFiles = { tab = TAB_FILES }, onSettings = { tab = TAB_SETTINGS }, onMic = { dictate(); tab = TAB_CHAT })
+                TAB_ROOM -> MeetingScreen(vm, dictated, { dictated = null }, dictate) { tab = TAB_SETTINGS }
+                TAB_CHAT -> ChatScreen(vm, lite, dictated, { dictated = null }, dictate, onConversations = { tab = TAB_CONVS }, onVoiceChat = { if (loop.active) { loop.stop("أوقفتَ المحادثة الصوتية"); dictation.cancel(); vm.speaker.stop() } else if (micGranted()) loop.start() else { voiceChatAfterGrant = true; micPerm.launch(Manifest.permission.RECORD_AUDIO) } }, voiceChatOn = convUi.active)
+                TAB_MODELS -> ModelsScreen(vm)
+                TAB_TASKS -> TasksScreen(vm)
+                TAB_TOOLS -> ToolsScreen(vm)
+                TAB_MEMORY -> MemoryScreen(vm)
+                TAB_WORKSPACE -> WorkspaceScreen(vm)
+                TAB_GITHUB -> GitHubScreen(vm)
+                TAB_USAGE -> UsageScreen(vm)
+                TAB_CONVS -> ConversationsScreen(vm, onOpened = { tab = TAB_CHAT })
+                TAB_PLANS -> PlansScreen(vm)
+                TAB_FILES -> FilesScreen(vm)
+                TAB_DIAG -> DiagnosticsScreen(vm)
+                TAB_MCP -> McpScreen(vm)
+                TAB_VISION -> com.drak.ai.ui.VisionScreen(vm, lite)
+                TAB_PROJECTS -> ProjectsScreen(vm, onOpenConversation = { tab = TAB_CHAT })
+                TAB_MEETINGS -> com.drak.ai.ui.MeetingsScreen(vm, c)
+                TAB_SECURITY -> SecurityScreen(vm, onRequestMic = { grantOnly.launch(Manifest.permission.RECORD_AUDIO) },
+                    onOpenAppSettings = { startActivity(c.permissions.appSettingsIntent()) },
+                    onBackup = { saveFile.launch("drak-backup.json") }, onRestore = { openFile.launch(arrayOf("application/json", "*/*")) })
+                else -> SettingsScreen(c, { lite = it }) { tab = if (c.providers.list().any { it.config.enabled && it.hasKey }) TAB_CHAT else TAB_SETTINGS }
+            }
+        }
+    }
+
+    companion object {
+        const val TAB_ROOM = 0; const val TAB_CHAT = 1; const val TAB_MODELS = 2; const val TAB_TASKS = 3
+        const val TAB_TOOLS = 4; const val TAB_MEMORY = 5; const val TAB_SECURITY = 6; const val TAB_SETTINGS = 7; const val TAB_WORKSPACE = 8; const val TAB_GITHUB = 9; const val TAB_USAGE = 10; const val TAB_MEETINGS = 11; const val TAB_CONVS = 12; const val TAB_PROJECTS = 13; const val TAB_PLANS = 14; const val TAB_FILES = 15; const val TAB_DIAG = 16; const val TAB_MCP = 17; const val TAB_VISION = 18; const val TAB_HOME = 19
+        const val EXTRA_TAB = "drak.tab"
+        const val EXTRA_COMMAND = "drak.command"
+    }
+}

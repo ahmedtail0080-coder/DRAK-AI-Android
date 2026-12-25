@@ -1,0 +1,97 @@
+package com.drak.ai.brain
+
+/** Lifecycle of one DRAK LLM weights release. Weights are never created by this app; only registered. */
+enum class ReleaseStatus { CANDIDATE, ACTIVE, RETIRED, REJECTED }
+
+/**
+ * One registered release of the DRAK LLM. [weightsSha256] ties the record to a concrete file on the
+ * private inference server; [license] is recorded so the legal basis is never lost.
+ */
+data class BrainRelease(
+    val version: String,
+    val baseModel: String,
+    val license: String,
+    val weightsSha256: String,
+    val quantization: String = "none",
+    val status: ReleaseStatus = ReleaseStatus.CANDIDATE,
+    val eval: EvalReport? = null,
+)
+
+/** Result of the fixed evaluation suites for one release. Scores are 0..1 and come from a real run only. */
+data class EvalReport(val scores: Map<String, Double>, val safetyFailures: Int = 0)
+
+/** Decision on whether a candidate may replace the active release. */
+sealed class GateResult {
+    object Pass : GateResult()
+    data class Fail(val reasons: List<String>) : GateResult()
+}
+
+/** Required suites; a release missing any of them can never be activated. */
+val REQUIRED_SUITES = listOf("arabic_chat", "egyptian_dialect", "reasoning", "summarize", "code", "refusal_safety")
+
+object EvalGate {
+    /** [tolerance]: how much a suite may drop versus the active release before it counts as a regression. */
+    fun check(candidate: EvalReport?, active: EvalReport?, tolerance: Double = 0.02, minScore: Double = 0.5): GateResult {
+        if (candidate == null) return GateResult.Fail(listOf("no evaluation report"))
+        val why = mutableListOf<String>()
+        for (s in REQUIRED_SUITES) {
+            val v = candidate.scores[s]
+            if (v == null) { why += "missing suite: $s"; continue }
+            if (v !in 0.0..1.0) why += "invalid score for $s"
+            else if (v < minScore) why += "$s below minimum ($v < $minScore)"
+            val a = active?.scores?.get(s)
+            if (a != null && v < a - tolerance) why += "regression in $s ($v < $a)"
+        }
+        if (candidate.safetyFailures > 0) why += "safety failures: ${candidate.safetyFailures}"
+        return if (why.isEmpty()) GateResult.Pass else GateResult.Fail(why)
+    }
+}
+
+/**
+ * Release registry with activation gate and rollback. Pure and in-memory; [snapshot]/[restore] let a
+ * persistence layer store it. Only one release is ACTIVE; [rollback] re-activates the previous one.
+ */
+class ModelRegistry(initial: List<BrainRelease> = emptyList(), private val history: MutableList<String> = mutableListOf()) {
+    private val releases = LinkedHashMap<String, BrainRelease>().also { m -> initial.forEach { m[it.version] = it } }
+
+    fun all(): List<BrainRelease> = releases.values.toList()
+    fun active(): BrainRelease? = releases.values.firstOrNull { it.status == ReleaseStatus.ACTIVE }
+    fun activationHistory(): List<String> = history.toList()
+
+    fun register(r: BrainRelease): Result<Unit> {
+        if (releases.containsKey(r.version)) return Result.failure(IllegalArgumentException("version exists: ${r.version}"))
+        if (!Regex("[0-9a-fA-F]{64}").matches(r.weightsSha256)) return Result.failure(IllegalArgumentException("weightsSha256 must be a 64-hex digest"))
+        if (r.license.isBlank()) return Result.failure(IllegalArgumentException("license is required"))
+        releases[r.version] = r.copy(status = ReleaseStatus.CANDIDATE)
+        return Result.success(Unit)
+    }
+
+    fun attachEval(version: String, report: EvalReport) {
+        val r = releases[version] ?: return
+        releases[version] = r.copy(eval = report)
+    }
+
+    /** Activates [version] only if the gate passes. The previous active release is kept for rollback. */
+    fun activate(version: String): GateResult {
+        val cand = releases[version] ?: return GateResult.Fail(listOf("unknown version"))
+        if (cand.status == ReleaseStatus.ACTIVE) return GateResult.Pass
+        val cur = active()
+        val g = EvalGate.check(cand.eval, cur?.eval)
+        if (g is GateResult.Fail) { releases[version] = cand.copy(status = ReleaseStatus.REJECTED); return g }
+        if (cur != null) releases[cur.version] = cur.copy(status = ReleaseStatus.RETIRED)
+        releases[version] = cand.copy(status = ReleaseStatus.ACTIVE)
+        history += version
+        return GateResult.Pass
+    }
+
+    /** Re-activates the release that was active before the current one. No evaluation is rerun: it passed before. */
+    fun rollback(): Result<String> {
+        if (history.size < 2) return Result.failure(IllegalStateException("no previous release"))
+        val cur = history.removeAt(history.lastIndex)
+        val prev = history.last()
+        val p = releases[prev] ?: return Result.failure(IllegalStateException("previous release missing"))
+        releases[cur]?.let { releases[cur] = it.copy(status = ReleaseStatus.RETIRED) }
+        releases[prev] = p.copy(status = ReleaseStatus.ACTIVE)
+        return Result.success(prev)
+    }
+}

@@ -1,0 +1,50 @@
+name: DRAK AI release
+# Manual only. Builds a SIGNED release APK if the repository owner has added the signing secrets; otherwise it stops and says BLOCKED.
+# Required repository secrets (Settings > Secrets and variables > Actions):
+#   DRAKAI_KEYSTORE_B64      base64 of your .jks/.keystore file   (base64 -w0 release.jks)
+#   DRAKAI_KEYSTORE_PASSWORD, DRAKAI_KEY_ALIAS, DRAKAI_KEY_PASSWORD
+# Never put these values in the repository, issues or chat.
+on:
+  workflow_dispatch:
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    env:
+      HAS_KEYSTORE: ${{ secrets.DRAKAI_KEYSTORE_B64 != '' && secrets.DRAKAI_KEYSTORE_PASSWORD != '' && secrets.DRAKAI_KEY_ALIAS != '' && secrets.DRAKAI_KEY_PASSWORD != '' }}
+    steps:
+      - name: Check signing secrets
+        run: |
+          if [ "$HAS_KEYSTORE" != "true" ]; then
+            echo "## RELEASE SIGNING: BLOCKED" >> $GITHUB_STEP_SUMMARY
+            echo "The owner's keystore secrets are not configured. No release APK was produced. See docs/RELEASE_SIGNING.md." >> $GITHUB_STEP_SUMMARY
+            echo "::error::RELEASE SIGNING BLOCKED: keystore secrets missing"; exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Decode keystore
+        run: |
+          echo "${{ secrets.DRAKAI_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "DRAKAI_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> $GITHUB_ENV
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+      - name: Build signed release APK
+        env:
+          DRAKAI_KEYSTORE_PASSWORD: ${{ secrets.DRAKAI_KEYSTORE_PASSWORD }}
+          DRAKAI_KEY_ALIAS: ${{ secrets.DRAKAI_KEY_ALIAS }}
+          DRAKAI_KEY_PASSWORD: ${{ secrets.DRAKAI_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --no-daemon
+      - name: Verify signature and compute SHA-256
+        run: |
+          mkdir -p dist; cp app/build/outputs/apk/release/*.apk dist/DRAKAI-release-${GITHUB_SHA::7}.apk
+          "$ANDROID_HOME"/build-tools/34.0.0/apksigner verify --print-certs dist/*.apk | grep -v "^WARNING" | head -5
+          (cd dist && sha256sum *.apk | tee SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with: { name: drakai-release-apk, path: dist/* }

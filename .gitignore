@@ -1,0 +1,25 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+
+# Generated packages, logs and local release material
+*.apk
+*.aab
+*.log
+dist/
+deps.txt
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+secrets.properties
+
+# Environment files
+.env
+.env.*
+!.env.example
