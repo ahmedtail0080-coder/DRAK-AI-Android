@@ -47,3 +47,20 @@ object JsonExtract {
 
     fun strings(a: JSONArray?): List<String> = a?.let { (0 until it.length()).mapNotNull { i -> it.optString(i).takeIf { s -> s.isNotBlank() } } } ?: emptyList()
 }
+
+
+/** Backward-compatible marker stored in the meeting context; no database migration is required. */
+object LearningMeetingContext {
+    const val MARKER = "[DRAK_LEARNING_SESSION_V1]"
+
+    fun isLearning(context: String): Boolean =
+        context.lineSequence().any { it.trim() == MARKER }
+
+    fun encode(context: String, enabled: Boolean): String {
+        val clean = context.lineSequence().filterNot { it.trim() == MARKER }.joinToString("\\n").trim()
+        return if (enabled) listOf(MARKER, clean).filter { it.isNotBlank() }.joinToString("\\n") else clean
+    }
+
+    fun visible(context: String): String =
+        context.lineSequence().filterNot { it.trim() == MARKER }.joinToString("\\n").trim()
+}
