@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,18 +38,26 @@ fun DiagnosticsScreen(vm: MeetingViewModel) {
         refreshedAt?.let { Text("تم إنشاء التقرير من جديد الساعة " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(it)), fontSize = 11.sp) }
         HorizontalDivider()
         val upd by vm.updateResult.collectAsState()
+        val uri = LocalUriHandler.current
+        val repoPage = com.drak.ai.update.UpdateChecker.releasesPage("ahmedtail0080-coder/DRAK-AI-Android")
         Button(enabled = !checking, onClick = { vm.checkUpdate() }) { Text(if (checking) "جارٍ التحقق…" else "التحقق من تحديث التطبيق") }
         if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
         Text("يتحقق فقط من وجود إصدار أحدث؛ لا يحمّل ولا يثبّت شيئًا (يحتاج إنترنت).", fontSize = 11.sp)
         when (val u = upd) {
             null -> {}
-            is com.drak.ai.update.UpdateResult.Unavailable -> Text("تعذّر التحقق: ${u.reason}", fontSize = 12.sp)
+            is com.drak.ai.update.UpdateResult.Unavailable -> {
+                Text("تعذّر التحقق: ${u.reason}", fontSize = 12.sp)
+                Text("إن لم يُنشر إصدار رسمي بعد فهذا طبيعي: النسخ الجديدة تأتي من صفحة GitHub يدويًا ولا يُثبَّت شيء دون موافقتك.", fontSize = 11.sp)
+                OutlinedButton(onClick = { runCatching { uri.openUri(repoPage) } }) { Text("فتح صفحة الإصدارات في المتصفح") }
+            }
             is com.drak.ai.update.UpdateResult.Ok -> {
                 Text(if (u.info.newer) "يوجد إصدار أحدث: ${u.info.tag}" else "أنت على أحدث إصدار منشور (${u.info.tag})", fontSize = 12.sp)
                 if (u.info.newer) {
                     Text("لا يُثبَّت شيء تلقائيًا. افتح صفحة الإصدار في المتصفح، نزّل الـAPK وقارن SHA-256 ثم ثبّته يدويًا (يجب أن يكون موقّعًا بنفس مفتاح النسخة الحالية).", fontSize = 11.sp)
                     u.info.sha256?.let { Text("SHA-256 المذكور في نص الإصدار: $it", fontSize = 11.sp) } ?: Text("نص الإصدار لا يذكر SHA-256.", fontSize = 11.sp)
                     Text(u.info.pageUrl, fontSize = 11.sp)
+                    OutlinedButton(onClick = { runCatching { uri.openUri(u.info.pageUrl) } }) { Text("فتح صفحة الإصدار") }
+                    u.info.apkUrl?.let { a -> OutlinedButton(onClick = { runCatching { uri.openUri(a) } }) { Text("تنزيل ${u.info.apkName ?: "الـAPK"} (عبر المتصفح)") } }
                 }
             }
         }

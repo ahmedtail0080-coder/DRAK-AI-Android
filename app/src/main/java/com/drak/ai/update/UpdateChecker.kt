@@ -13,7 +13,7 @@ sealed class UpdateResult {
  * installs through Android's own installer (so no REQUEST_INSTALL_PACKAGES permission and no silent update). The SHA-256 shown is only what the release
  * text states; compare it with the downloaded file yourself. An APK is trusted only if signed with the same key as the installed app (Android enforces this).
  */
-class UpdateChecker(private val fetch: suspend (String) -> Pair<Int, String>, private val repo: String = "ahmedtail0080-coder/DRAK-AI-Android") {
+class UpdateChecker(private val fetch: suspend (String) -> Pair<Int, String>, val repo: String = "ahmedtail0080-coder/DRAK-AI-Android") {
     companion object {
         /** Numeric compare of dotted versions with optional leading v and -suffix. Unparseable → null (never claim "newer"). */
         fun isNewer(candidate: String, current: String): Boolean? {
@@ -22,6 +22,9 @@ class UpdateChecker(private val fetch: suspend (String) -> Pair<Int, String>, pr
             for (i in 0 until maxOf(a.size, b.size)) { val x = a.getOrElse(i) { 0 }; val y = b.getOrElse(i) { 0 }; if (x != y) return x > y }
             return false
         }
+        /** Only links inside the project's own GitHub repository are ever offered to the user. */
+        fun trusted(url: String, repo: String) = url.startsWith("https://github.com/$repo/")
+        fun releasesPage(repo: String) = "https://github.com/$repo/releases"
         private val sha = Regex("(?i)sha-?256[^0-9a-f]{0,20}([0-9a-f]{64})")
     }
 
@@ -35,7 +38,10 @@ class UpdateChecker(private val fetch: suspend (String) -> Pair<Int, String>, pr
             val assets = o.optJSONArray("assets"); var apkName: String? = null; var apkUrl: String? = null
             if (assets != null) for (i in 0 until assets.length()) { val a = assets.getJSONObject(i); if (a.optString("name").endsWith(".apk")) { apkName = a.optString("name"); apkUrl = a.optString("browser_download_url"); break } }
             val notes = o.optString("body", "")
-            UpdateResult.Ok(UpdateInfo(tag, newer, o.optString("html_url", ""), apkName, apkUrl, sha.find(notes)?.groupValues?.get(1)?.lowercase(), notes.take(600)))
+            val page = o.optString("html_url", "")
+            if (!trusted(page, repo)) return UpdateResult.Unavailable("رابط الإصدار ليس من مستودع المشروع، لذلك لن أعرضه")
+            if (apkUrl != null && !trusted(apkUrl, repo)) { apkName = null; apkUrl = null }  // untrusted asset source: never offered
+            UpdateResult.Ok(UpdateInfo(tag, newer, page, apkName, apkUrl, sha.find(notes)?.groupValues?.get(1)?.lowercase(), notes.take(600)))
         } catch (e: Exception) { UpdateResult.Unavailable("رد غير مفهوم من الخادم") }
     }
 }

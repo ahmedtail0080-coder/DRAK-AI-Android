@@ -103,7 +103,7 @@ class DrakAgent(
             for (pid in order) {
                 db.addTaskEvent(tid, "provider", pid)
                 try {
-                    val history = _lines.value.takeLast(16).map { ChatTurn(if (it.fromUser) "user" else "assistant", it.text) }
+                    val history = ContextWindow.fit(_lines.value.takeLast(16).map { ChatTurn(if (it.fromUser) "user" else "assistant", it.text) }, db.getSetting("brain.contextChars")?.toIntOrNull() ?: ContextWindow.DEFAULT_CHARS)
                     var verified = 0 // evidence for the charter: only VERIFIED tool results back an "I did it" claim
                     val session = ToolSession(registry.enabledSpecs()) { name, args ->
                         core.begin("agent", CoreState.EXECUTING)
