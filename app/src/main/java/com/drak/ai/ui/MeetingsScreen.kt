@@ -217,6 +217,9 @@ private fun MeetingDetail(c: AppContainer, id: Long, onBack: () -> Unit, onEdit:
         Text(rec.name, style = MaterialTheme.typography.titleLarge)
         Text("الحالة: ${rec.status.label}${rec.stopReason?.let { " • السبب: $it" } ?: ""}", fontSize = 13.sp)
         Text("الهدف: ${rec.goal}", fontSize = 13.sp)
+        if (LearningMeetingContext.isLearning(rec.context)) {
+            Text("جلسة تعلّم دحروجة: المعلّم يشرح، ودحروجة تعيد الشرح وتحل مثالًا. بعد اكتمال الجلسة ستظهر الدروس المقترحة للمراجعة في قسم الذاكرة.", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+        }
         msg?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         rec.error?.let { Text("خطأ: $it", color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
 
