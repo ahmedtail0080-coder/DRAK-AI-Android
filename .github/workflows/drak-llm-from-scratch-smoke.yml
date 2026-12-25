@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: drak-llm-fixture-\${{ github.ref }}
+  group: drak-llm-fixture-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -42,12 +42,12 @@ jobs:
       - name: Train from random initialization on non-linguistic fixture
         env:
           PYTHONPATH: llm
-          OUT_DIR: \${{ runner.temp }}/drak-llm-fixture
+          OUT_DIR: ${{ runner.temp }}/drak-llm-fixture
         run: python -m drakllm.cli fixture "$OUT_DIR"
 
       - name: Verify checkpoint and learning signal
         env:
-          OUT_DIR: \${{ runner.temp }}/drak-llm-fixture
+          OUT_DIR: ${{ runner.temp }}/drak-llm-fixture
         run: |
           python - <<'PY'
           import json, math, os
@@ -78,7 +78,7 @@ jobs:
       - name: Upload smoke-training checkpoint
         uses: actions/upload-artifact@v4
         with:
-          name: drak-llm-from-scratch-fixture-\${{ github.sha }}
-          path: \${{ runner.temp }}/drak-llm-fixture/
+          name: drak-llm-from-scratch-fixture-${{ github.sha }}
+          path: ${{ runner.temp }}/drak-llm-fixture/
           if-no-files-found: error
           retention-days: 3
