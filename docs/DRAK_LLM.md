@@ -1,48 +1,70 @@
 # DRAK LLM — private language brain (design, status, honest limits)
 
-## Status (commit after 961ebb2)
+## Owner decision — 2026-12-25
+
+The owner has now explicitly permitted using a ready, openly licensed pretrained model instead of requiring every weight to start random. This decision supersedes the 2026-12-24 from-scratch-only requirement for the main language brain. The old NumPy from-scratch engine remains an isolated research/learning path and is not the production brain.
+
+**Selected first candidate: Qwen3.5-0.8B, GGUF Q4_K_M.**
+- Official model: https://huggingface.co/Qwen/Qwen3.5-0.8B
+- GGUF quantization listing: https://huggingface.co/gguf/Qwen3.5-0.8B-GGUF
+- Published Q4_K_M artifact size: approximately 542 MB.
+- Declared model licence: Apache-2.0 (verify and preserve the upstream LICENSE and attribution with the exact artifact used).
+- Qwen's model card states coverage of 201 languages and dialects.
+- Qwen's own model card also says the 0.8B scale is intended for prototyping, task-specific fine-tuning, and research/development. Its published benchmark results are modest (for example MMLU-Pro 29.7 non-thinking / 42.3 thinking). Therefore this is an offline-capable starter base, **not a claim of a complete, unrestricted, production-grade assistant**.
+
+**Fallback for tighter memory: Qwen3-0.6B, GGUF Q4_K_M.**
+- Official model: https://huggingface.co/Qwen/Qwen3-0.6B
+- Official GGUF repository: https://huggingface.co/Qwen/Qwen3-0.6B-GGUF
+- A published Q4_K_M conversion is approximately 484 MB.
+- Declared model licence: Apache-2.0; model card claims support for 100+ languages and dialects.
+- Prefer this only if the 0.8B candidate fails the device memory/runtime gate. It is smaller, not more capable.
+
+**No usage credits or vendor quota:** run GGUF weights locally with llama.cpp or on a server owned by the user. Local inference does not call OpenAI, Anthropic, Gemini, or a metered inference provider; no API key, subscription, or token balance is needed. The model still has finite learned capability, and device speed/RAM/storage are physical limits. A free third-party hosted endpoint is not treated as a permanent unlimited solution.
+
+## Current implementation status
+
 | Item | State |
 |---|---|
-| Release registry (register / eval gate / activate / rollback) | IMPLEMENTED AND TESTED (JVM unit tests, `BrainAndLearningTest`) |
-| Status resolver (no silent cloud fallback) | IMPLEMENTED AND TESTED (JVM) |
-| Chat transport to a private server | **Models tab → "DRAK LLM"**: address (HTTPS only; plain HTTP only to the device itself), model name, optional token (stored encrypted), real connection test. When set, automatic chat routes ONLY to it; company APIs are used for core chat only if the user turns "cloud fallback" on. Tested against a mock server (emulator tests). NOT tested against a real model server. Setup steps: `docs/DRAK_LLM_SERVER.md` |
-| **Trained weights** | **NONE. No DRAK-specific weights exist.** No training was run. No GPU was available. Nothing here is a trained model |
-| Base model | **SUPERSEDED (owner order 2026-12-24): DRAK LLM must be trained from random initial weights, with no pretrained third-party weights and no third-party model outputs.** Qwen3-8B is no longer the plan (no Qwen weights were ever downloaded or integrated). The licence notes below are kept only as history |
-| **From-scratch engine** (`llm/`) | **IMPLEMENTED AND TESTED (CPU, fixture data only):** decoder-only Transformer (RMSNorm, RoPE, causal multi-head attention, GELU MLP, tied head) with hand-written backprop verified against finite differences; byte-level BPE trainer (Arabic round-trip tested); data pipeline that REFUSES unlicensed / model-generated / private sources, redacts secrets and PII, dedupes, splits deterministically; AdamW trainer with atomic checkpoints and a log; int8 quantiser; OpenAI-compatible server for the app's DRAK LLM endpoint. Full run: `python3 -m drakllm.cli fixture OUT` |
-| **Weights from that engine** | **Only a 57,648-parameter FIXTURE** trained on a synthetic pattern corpus (val loss 5.73 → 0.32). It is NOT a language model, knows no Arabic, and is flagged `usable_as_assistant=false`; the app must never activate it. **No real DRAK LLM weights exist yet** |
-| Capability evaluation | All six suites `NOT_RUN`: there is no model to evaluate and no licensed evaluation set yet |
-| Quality vs ChatGPT/Claude | **Not measured. No claim is made.** |
+| Android release registry / evaluation gate / rollback | Implemented and tested (JVM) |
+| Android connection to a private OpenAI-compatible endpoint | Implemented; previously tested with mock server only, not with a real model |
+| Local GGUF weights downloaded into this project | **NOT DONE** |
+| llama.cpp runtime built for this app/device | **NOT DONE** |
+| Qwen3.5-0.8B or Qwen3-0.6B loaded on OPPO A3s | **NOT TESTED** |
+| Model-specific Arabic/Egyptian evaluation | **NOT RUN** |
+| Fine-tuned DRAK weights / LoRA adapter | **NOT CREATED** |
+| Model connected to DRAK AI production chat | **NOT CONNECTED** |
 
-## Independence rule
-Core replies must not depend on ChatGPT / Claude / Gemini APIs. External providers are optional meeting-room
-advisers only. When the private server is missing or unreachable, `BrainStatusResolver` reports
-`NOT_CONFIGURED` / `UNREACHABLE` and the app says so; only deterministic local commands (Charter) keep working.
+## Device and integration constraints
 
-## Licence review (what was actually read)
-- **Qwen3-8B** — Hugging Face model page metadata: `License: apache-2.0`; the repo has a `LICENSE` file (retrieved via fetch, stored copy 2026-12-07). The licence *text itself* was not displayed, so keep the repo's LICENSE file with any redistribution. A news report (eWeek, Aug 2026) says the large "Max"-class Qwen model uses a custom licence with a revenue-based clause while mid-size models are Apache-2.0: **check each size/version separately**.
-- **Gemma** — Google's Gemma Terms of Use page read (2026-11-17 copy): custom agreement, not described as open source; use restrictions via a Prohibited Use Policy, pass-on obligations for redistributed derivatives, Google may restrict usage remotely, and "Model Derivatives" include models trained on Gemma outputs/distillation. **Not chosen** (obligations + distillation clause make it a poor fit as a base we fine-tune and keep).
-- **Llama / Mistral** — licence pages were NOT read in this session: no claim made.
-Selection criteria: permissive licence that allows modification/fine-tuning/redistribution of derivatives; Arabic quality (to be measured with the eval suites); size that fits a rented/own GPU with 4-bit quantisation; LoRA/QLoRA + GGUF tooling.
-This is not legal advice.
+Target phone: OPPO A3s, Android 8.1 / API 27, 2 GB RAM, Snapdragon 450. The Qwen3.5 Q4_K_M file is about 542 MB on disk; the process needs additional runtime memory for model tensors, context/KV or recurrent state, working buffers, and Android itself. The file size is **not** the RAM requirement. Do not assume that a 0.8B model will run reliably on 2 GB RAM; measure peak memory, latency, crash/OOM behavior, and thermal throttling on the actual phone.
 
-## Running it (what the phone does and does not do)
-OPPO A3s (2 GB RAM) is the client only: UI, voice, camera, storage. The model runs on a private host the user
-controls (a PC/GPU server, a rented GPU, or a quantised GGUF on a stronger device) behind an OpenAI-compatible
-endpoint (`/v1/chat/completions`). Weights and user data are separate: weights live on the server, user memory on the phone/SD.
-Do not run or train a large model on the phone.
+The current llama.cpp Android documentation shows an arm64-v8a NDK build example targeting Android API 28, while this app's minSdk is 27. API 27 compatibility must be established with an explicit API-27 build and device test; no compatibility claim is approved yet.
 
-## Release process
-1. Register release: version, base model, licence, SHA-256 of the weights file, quantisation.
-2. Run fixed suites: `arabic_chat, egyptian_dialect, reasoning, summarize, code, refusal_safety` (scores 0..1 from a real run).
-3. `activate()` passes only if every suite exists, is ≥ 0.5, has no regression > 0.02 vs the active release, and has 0 safety failures.
-4. `rollback()` re-activates the previous release.
+The app currently has a private OpenAI-compatible server transport. Its generic OPENAI_COMPATIBLE provider is currently marked text-only and does not advertise tool-calling support. A local model can be used without vendor billing, but full DRAK tool/agent behavior is not yet proven through that provider. Do not silently claim that GGUF loading alone enables all app abilities.
 
-## Training pipeline (design only — NOT RUN)
-Lessons (`LessonPipeline`): CANDIDATE → VERIFIED (independent test passes) → APPROVED (explicit user approval; sensitive needs extra confirmation)
-→ TRAINING_READY only if the source provider's terms allow training on its outputs (unknown = no → memory only).
-Secrets are redacted on entry. Conversations never train weights automatically. Fine-tune with LoRA/QLoRA on a GPU host,
-evaluate before/after with the same gate, keep the previous weights for rollback.
+## Required acceptance sequence (no production activation before passing)
 
-## Needed from outside
-A GPU host (or budget for one), the user's choice of base model after licence review, and a real evaluation set
-(Arabic/Egyptian prompts with reference judgements).
+1. Obtain the exact upstream GGUF artifact and record its SHA-256, source URL, version/revision, Apache-2.0 licence, and attribution.
+2. Validate text-only inference first on a standard llama.cpp host: Arabic conversation, Egyptian Arabic, summarisation, code, reasoning, multi-turn consistency, and safety.
+3. Build the native runtime for arm64-v8a with Android API 27 compatibility; do not raise minSdk or drop Android 8.1 support to make the model load.
+4. Test on the actual OPPO A3s with a deliberately small context and generation limit. Record peak RAM, response latency, thermal/battery behavior, model-load success, and OOM/crash results. Keep the model file on SD where supported; keep app binaries and runtime data in their approved locations.
+5. If the 0.8B candidate fails memory/runtime acceptance, try the 0.6B fallback. Do not replace a runtime failure with an unsupported claim.
+6. If a DRAK persona/skill adapter is later trained, use only owner-authored or explicitly licensed/approved data. Keep base and adapter provenance separate and preserve rollback.
+7. Run real Arabic/Egyptian, reasoning, summarisation, code, and refusal-safety evaluation suites on the chosen artifact. The app's ModelRegistry activation gate remains mandatory.
+
+## Independence and billing rule
+
+Core replies must not depend on ChatGPT / Claude / Gemini APIs. External providers are optional meeting-room advisers only. For the selected offline path, inference happens on a local device or a server the owner controls. The existing UsageAccountant classifies loopback/private local endpoints as local-free; vendor calls remain subject to their own pricing and any configured budgets. Never describe a third-party free API as unlimited or guaranteed.
+
+## Existing from-scratch experiment (retained, not production)
+
+The `llm/` NumPy decoder-only Transformer, byte-level BPE tokenizer, training pipeline, and synthetic-fixture checkpoint remain as engineering research only. The fixture checkpoint trained on symbol patterns is not Arabic language data and must never be registered or activated as DRAK's assistant. The earlier small Arabic toy run is also an experiment, not the production brain.
+
+## Release and rollback policy
+
+1. Register a release with base model, exact artifact SHA-256, upstream licence/source, quantization, adapter provenance, and runtime.
+2. Run the fixed suites: `arabic_chat, egyptian_dialect, reasoning, summarize, code, refusal_safety`; scores must come from real inference.
+3. Activation requires every suite to exist, score at least 0.5, show no regression greater than 0.02 versus the active release, and have zero safety failures.
+4. Keep the previous release so rollback is available.
+
+No model is active until these gates pass.
