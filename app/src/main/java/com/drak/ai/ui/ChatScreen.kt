@@ -53,7 +53,6 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
     val persona = vm.container.persona.collectAsState().value
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(12.dp)) {
-        FaceTrackingEffect(vm.container, lite)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             CharacterFace(vm.container, state, level, vm.core.levelReal.collectAsState().value, animated = !lite, size = 80.dp)
             Spacer(Modifier.width(10.dp))
