@@ -5,6 +5,10 @@ local.properties
 .idea/
 *.iml
 
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+
 # Generated packages, logs and local release material
 *.apk
 *.aab

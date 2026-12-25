@@ -1,24 +1,39 @@
-# DRAK LLM — what a real from-scratch training run needs (honest estimate)
+# DRAK LLM — from-scratch research pipeline (archived status)
 
-State today: the engine in `llm/` is complete for CPU-scale experiments; **no real training has been done**, because the two required inputs do not exist yet.
+## Current owner decision — 2026-12-25
 
-## 1. Licensed data (missing)
-Rule enforced by `drakllm/data.py`: every source needs an explicit licence, training rights, and `origin: human`. Text written by Claude or any other company model is refused unless the owner approves that source by id. Private chats/phone files are refused unless approved.
-The repository's own docs were written with Claude's help, so they are NOT used as training data. Candidate Arabic/Egyptian sources must each have their licence READ and recorded before use (none has been verified here). Egyptian-dialect text with a clear licence is scarce: expect to need owner-contributed, owner-written text (the owner can approve their own writing).
-Realistic corpus for a small usable Arabic model: billions of tokens. Owner-written text alone (thousands to millions of tokens) can only produce a toy.
+The owner has permitted an openly licensed pretrained model for the main language brain. The current first candidate is **Qwen3-0.6B GGUF Q4_K_M**. See [DRAK_LLM.md](DRAK_LLM.md) for the pinned artifact, source revision, SHA-256, licence, upgrade candidate, device constraints, and acceptance sequence.
 
-## 2. Compute (missing; needs the owner's approval before any spend)
-Rule of thumb: training FLOPs ≈ 6 × parameters × tokens.
-| Target | Params | Tokens | FLOPs | A100-class GPU-hours at ~40% utilisation |
-|---|---|---|---|---|
-| Toy (CPU, this sandbox) | 0.06M | 0.1M | ~4e10 | seconds |
-| Small | 125M | 5B | ~4e18 | ~9 |
-| Small, well trained | 125M | 25B | ~2e19 | ~42 |
-| Useful assistant tier (1B+) | 1B+ | 20B+ | ~1e20+ | ~250+ |
-These are order-of-magnitude figures, not quotes. Even a well-trained 125M model from scratch will be far below ChatGPT/Claude/Gemini in reasoning, coding and Arabic fluency; no such claim is made. Reaching assistant quality from scratch needs far more data and compute than a personal project usually has. Instruction-following also needs dialogue data (licensed, human-written).
-The NumPy engine is for correctness and fixtures. For real sizes the same architecture must be ported to a GPU framework and checked against this reference (the gradient test and logits equality give the oracle).
+The from-scratch NumPy engine in `llm/` is now an isolated engineering/research path. It is not the main production-model route and its fixture checkpoint must not be represented as a usable Arabic assistant.
 
-## 3. Next steps when resources exist
-1. Owner supplies/approves licensed text and records each licence in a manifest.
-2. `drakllm.data.prepare` → train the tokenizer → train → evaluate perplexity + the six capability suites (needs licensed Arabic/Egyptian eval sets).
-3. Only a release that passes `EvalGate` can be registered/activated in the app; rollback stays available.
+## Verified state at the audited repository HEAD
+
+- The NumPy decoder-only Transformer, byte-level BPE tokenizer, data-policy checks, AdamW training loop, checkpoint code, and fixture CLI exist in `llm/`.
+- The existing CI checks exercise code correctness and synthetic fixture data only.
+- No real Arabic corpus training run, production model weights, LoRA adapter, Kaggle training artifact, or million-parameter trained checkpoint is present in this repository at the audited HEAD.
+- The previous tiny Arabic experiment mentioned in chat is not included as a production artifact in this repository.
+- Do not infer that a passing fixture loss means Arabic language understanding or assistant capability.
+
+## Data rights
+
+The existing data pipeline requires each source to have explicit provenance and licence/training rights. Private chats, personal phone files, and model-generated text must not be silently used as training data. Any future DRAK adapter or additional training corpus must be owner-approved or have explicit suitable training rights, with source and licence recorded.
+
+## Compute and spending
+
+No GPU rental, paid endpoint, paid inference quota, or other expense is authorized by this document. Small local CPU checks may be used for the research engine. Any paid compute requires explicit owner approval first.
+
+## Archived experimental workflow
+
+The old pipeline remains available for reproducible engineering experiments:
+1. Record a permitted source and its licence in a manifest.
+2. Prepare and split data deterministically.
+3. Train the experimental tokenizer and model.
+4. Save atomic checkpoints and optimizer state.
+5. Evaluate on a held-out set.
+6. Keep every experimental output separate from production releases.
+
+A lower validation loss on a tiny or synthetic corpus does not establish a useful assistant. No experiment from this path may be activated without real capability evaluation and the existing ModelRegistry/EvalGate.
+
+## Main next step
+
+Evaluate the exact Qwen3-0.6B Q4_K_M artifact and llama.cpp runtime under the acceptance sequence in `DRAK_LLM.md`. Do not add Android model architecture in Kotlin, connect unverified weights to chat, or claim OPPO A3s compatibility before real-device measurements.
