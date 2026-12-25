@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.sp
 import com.drak.ai.core.AppContainer
 import com.drak.ai.data.*
 import com.drak.ai.meeting.*
+import com.drak.ai.model.Ids
 import com.drak.ai.usage.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -31,16 +32,25 @@ private fun costLabel(rows: List<UsageRecord>, meetingId: Long): String {
 fun MeetingsScreen(vm: MeetingViewModel, c: AppContainer) {
     var mode by remember { mutableStateOf("list") }   // list | form | detail
     var current by remember { mutableStateOf<Long?>(null) }
+    var learningForm by remember { mutableStateOf(false) }
     when (mode) {
-        "form" -> MeetingForm(c, current, onDone = { id -> current = id; mode = if (id != null) "detail" else "list" })
-        "detail" -> MeetingDetail(c, current!!, onBack = { mode = "list" }, onEdit = { mode = "form" })
-        else -> MeetingList(c, onNew = { current = null; mode = "form" }, onOpen = { current = it; mode = "detail" })
+        "form" -> MeetingForm(c, current, learningSession = learningForm, onDone = { id -> current = id; mode = if (id != null) "detail" else "list" })
+        "detail" -> MeetingDetail(c, current!!, onBack = { mode = "list" }, onEdit = {
+            learningForm = LearningMeetingContext.isLearning(c.db.getMeeting(current!!)?.context.orEmpty())
+            mode = "form"
+        })
+        else -> MeetingList(
+            c,
+            onNew = { current = null; learningForm = false; mode = "form" },
+            onNewLearning = { current = null; learningForm = true; mode = "form" },
+            onOpen = { current = it; mode = "detail" },
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MeetingList(c: AppContainer, onNew: () -> Unit, onOpen: (Long) -> Unit) {
+private fun MeetingList(c: AppContainer, onNew: () -> Unit, onNewLearning: () -> Unit, onOpen: (Long) -> Unit) {
     val run by c.meetingRunner.state.collectAsState()
     var filter by remember { mutableStateOf<MeetingStatus?>(null) }
     val list = remember(run.running, run.phase, filter) { c.db.listStructured(100).filter { filter == null || it.status == filter } }
@@ -50,7 +60,8 @@ private fun MeetingList(c: AppContainer, onNew: () -> Unit, onOpen: (Long) -> Un
         if (!c.isOnline()) Text("لا يوجد اتصال بالإنترنت: لن تعمل طلبات المزودين حتى يعود.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         val auditHealth by c.db.auditHealth.collectAsState()   // lint fix: observe the flow, do not read .value in composition
         if (auditHealth.degraded) Text("سجل التدقيق متعطّل (AUDIT_DEGRADED): لا يمكن بدء اجتماعات. راجع تبويب الأمان.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-        Button(onClick = onNew) { Text("اجتماع جديد") }
+        Button(onClick = onNew, modifier = Modifier.fillMaxWidth()) { Text("اجتماع جديد") }
+        OutlinedButton(onClick = onNewLearning, modifier = Modifier.fillMaxWidth()) { Text("جلسة تعلّم دحروجة مع نموذج آخر") }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(filter == null, { filter = null }, label = { Text("الكل") })
             MeetingStatus.values().forEach { s -> FilterChip(filter == s, { filter = s }, label = { Text(s.label) }) }
@@ -72,13 +83,25 @@ private fun MeetingList(c: AppContainer, onNew: () -> Unit, onOpen: (Long) -> Un
 }
 
 @Composable
-private fun MeetingForm(c: AppContainer, editId: Long?, onDone: (Long?) -> Unit) {
+private fun MeetingForm(c: AppContainer, editId: Long?, learningSession: Boolean, onDone: (Long?) -> Unit) {
     val views = remember { c.meetingProviderViews().values.toList() }
     val existing = remember(editId) { editId?.let { c.db.getMeeting(it) } }
     val exMembers = remember(editId) { editId?.let { c.db.members(it) } ?: emptyList() }
-    var name by remember { mutableStateOf(existing?.name ?: "") }
-    var goal by remember { mutableStateOf(existing?.goal ?: "") }
-    var ctx by remember { mutableStateOf(existing?.context ?: "") }
+    val defaultLearner = views.firstOrNull { it.id == Ids.GEMINI && it.usable }?.id
+        ?: views.firstOrNull { it.usable }?.id.orEmpty()
+    val defaultTeacher = views.firstOrNull { it.usable && it.id != defaultLearner }?.id.orEmpty()
+    var learner by remember(editId, learningSession) {
+        mutableStateOf(exMembers.firstOrNull { it.role == MeetingRole.STUDENT.name }?.providerId ?: defaultLearner)
+    }
+    var teacher by remember(editId, learningSession) { mutableStateOf(existing?.managerId?.takeIf { learningSession } ?: defaultTeacher) }
+    var name by remember(editId, learningSession) { mutableStateOf(existing?.name ?: if (learningSession) "جلسة تعلّم دحروجة" else "") }
+    var goal by remember(editId) { mutableStateOf(existing?.goal ?: "") }
+    var ctx by remember(editId, learningSession) {
+        mutableStateOf(
+            existing?.context?.let { LearningMeetingContext.visible(it) }
+                ?: if (learningSession) "المعلّم يشرح الموضوع خطوة بخطوة، ثم يطلب من دحروجة إعادة الشرح وحل مثال جديد، ويصحح الأخطاء ويحدد ما بقي غير مفهوم." else ""
+        )
+    }
     val picked = remember { mutableStateMapOf<String, MeetingRole?>().also { m -> exMembers.forEach { r -> m[r.providerId] = r.role?.let { n -> MeetingRole.values().firstOrNull { it.name == n } } } } }
     var manager by remember { mutableStateOf(existing?.managerId ?: "") }
     var rounds by remember { mutableStateOf((existing?.maxRounds ?: 2).toString()) }
@@ -90,26 +113,46 @@ private fun MeetingForm(c: AppContainer, editId: Long?, onDone: (Long?) -> Unit)
     var error by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(if (editId == null) "اجتماع جديد" else "تعديل الاجتماع", style = MaterialTheme.typography.titleLarge)
+        Text(if (learningSession) "جلسة تعلّم دحروجة" else if (editId == null) "اجتماع جديد" else "تعديل الاجتماع", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(name, { name = it }, label = { Text("الاسم") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(goal, { goal = it }, label = { Text("الهدف / السؤال الرئيسي (مطلوب)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(goal, { goal = it }, label = { Text(if (learningSession) "الموضوع الذي تريد تعليم دحروجة إياه (مطلوب)" else "الهدف / السؤال الرئيسي (مطلوب)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
         OutlinedTextField(ctx, { ctx = it }, label = { Text("السياق (اختياري)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-        Text("المشاركون (اختر مشاركَين على الأقل)", style = MaterialTheme.typography.titleMedium)
-        views.forEach { v ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(8.dp)) {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(picked.containsKey(v.id), { on -> if (on) picked[v.id] = null else { picked.remove(v.id); if (manager == v.id) manager = "" } }, enabled = v.usable)
-                        Column(Modifier.weight(1f)) {
-                            Text("${v.displayName} • ${v.model}")
-                            Text(v.statusLabel, fontSize = 11.sp, color = if (v.usable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+        if (learningSession) {
+            Text("اختر نموذج دحروجة المتعلّم", style = MaterialTheme.typography.titleMedium)
+            Text("الافتراضي هو Gemini عندما يكون مضبوطًا، لأنه مسار دحروجة العربي الحالي. يمكنك اختيار أي مزود آخر جاهز.", fontSize = 11.sp)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                views.filter { it.usable && it.id != teacher }.forEach { v ->
+                    FilterChip(learner == v.id, { learner = v.id }, label = { Text(v.displayName.substringBefore(" (")) })
+                }
+            }
+            Text("اختر النموذج المعلّم (مختلف عن دحروجة)", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                views.filter { it.usable && it.id != learner }.forEach { v ->
+                    FilterChip(teacher == v.id, { teacher = v.id }, label = { Text(v.displayName.substringBefore(" (")) })
+                }
+            }
+            val learnerName = views.firstOrNull { it.id == learner }?.displayName ?: "غير محدد"
+            val teacherName = views.firstOrNull { it.id == teacher }?.displayName ?: "غير محدد"
+            Text("المتعلّم: $learnerName • المعلّم: $teacherName", fontSize = 12.sp)
+            if (views.count { it.usable } < 2) Text("يجب إعداد نموذجين مختلفين وتفعيلهما أولًا من تبويب النماذج.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        } else {
+            Text("المشاركون (اختر مشاركَين على الأقل)", style = MaterialTheme.typography.titleMedium)
+            views.forEach { v ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(8.dp)) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Checkbox(picked.containsKey(v.id), { on -> if (on) picked[v.id] = null else { picked.remove(v.id); if (manager == v.id) manager = "" } }, enabled = v.usable)
+                            Column(Modifier.weight(1f)) {
+                                Text("${v.displayName} • ${v.model}")
+                                Text(v.statusLabel, fontSize = 11.sp, color = if (v.usable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+                            }
+                            if (picked.containsKey(v.id)) FilterChip(manager == v.id, { manager = v.id }, label = { Text("المدير") })
                         }
-                        if (picked.containsKey(v.id)) FilterChip(manager == v.id, { manager = v.id }, label = { Text("المدير") })
-                    }
-                    if (picked.containsKey(v.id) && manager != v.id) {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            MeetingRole.values().filter { it != MeetingRole.COORDINATOR }.forEach { r ->
-                                FilterChip(picked[v.id] == r, { picked[v.id] = r }, label = { Text(r.label, fontSize = 11.sp) })
+                        if (picked.containsKey(v.id) && manager != v.id) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                MeetingRole.values().filter { it != MeetingRole.COORDINATOR }.forEach { r ->
+                                    FilterChip(picked[v.id] == r, { picked[v.id] = r }, label = { Text(r.label, fontSize = 11.sp) })
+                                }
                             }
                         }
                     }
@@ -121,10 +164,10 @@ private fun MeetingForm(c: AppContainer, editId: Long?, onDone: (Long?) -> Unit)
             OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit) }, label = { Text("أقصى دقائق") }, modifier = Modifier.weight(1f), singleLine = true)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(budget, { budget = it }, label = { Text("ميزانية الاجتماع (اختياري)") }, modifier = Modifier.weight(2f), singleLine = true)
+            OutlinedTextField(budget, { budget = it }, label = { Text(if (learningSession) "سقف ميزانية الجلسة (مطلوب)" else "ميزانية الاجتماع (اختياري)") }, modifier = Modifier.weight(2f), singleLine = true)
             OutlinedTextField(currency, { currency = it.uppercase().take(5) }, label = { Text("العملة") }, modifier = Modifier.weight(1f), singleLine = true)
         }
-        Text("عند غياب سعر في كتالوج الأسعار تكون التكلفة غير معروفة؛ وفق سياسة الميزانية قد يُحظر الطلب أو يُطلب تأكيدك.", fontSize = 11.sp)
+        Text(if (learningSession) "الجلسة تستدعي النموذجين وقد تترتب رسوم API. الميزانية القصوى مطلوبة وتُطبّق عبر سجل الاستخدام؛ لم تُرسل أي طلبات بعد." else "عند غياب سعر في كتالوج الأسعار تكون التكلفة غير معروفة؛ وفق سياسة الميزانية قد يُحظر الطلب أو يُطلب تأكيدك.", fontSize = 11.sp)
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Switch(objections, { objections = it }); Spacer(Modifier.width(8.dp)); Text("جولات الاعتراض عند الخلاف") }
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Switch(summary, { summary = it }); Spacer(Modifier.width(8.dp)); Text("خلاصة نهائية") }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
@@ -132,8 +175,14 @@ private fun MeetingForm(c: AppContainer, editId: Long?, onDone: (Long?) -> Unit)
             Button(onClick = {
                 val bm = if (budget.isBlank()) null else parseMicro(budget)
                 if (budget.isNotBlank() && bm == null) { error = "الميزانية غير صالحة"; return@Button }
-                val s = MeetingSetup(name, goal, ctx, manager, picked.map { SetupMember(it.key, it.value) }, rounds.toIntOrNull() ?: 0, minutes.toIntOrNull() ?: 0,
-                    bm, if (bm != null) currency else null, objections, summary)
+                if (learningSession && bm == null) { error = "حدد سقف ميزانية واضحًا قبل بدء جلسة التعلّم"; return@Button }
+                if (learningSession && (learner.isBlank() || teacher.isBlank() || learner == teacher)) { error = "اختر نموذجين مختلفين ومتاحين"; return@Button }
+                val selectedMembers = if (learningSession) {
+                    listOf(SetupMember(teacher, null), SetupMember(learner, MeetingRole.STUDENT))
+                } else picked.map { SetupMember(it.key, it.value) }
+                val selectedManager = if (learningSession) teacher else manager
+                val s = MeetingSetup(name, goal, ctx, selectedManager, selectedMembers, rounds.toIntOrNull() ?: 0, minutes.toIntOrNull() ?: 0,
+                    bm, if (bm != null) currency else null, objections, summary, learningSession)
                 val r = if (editId == null) c.meetingRunner.create(s) else c.meetingRunner.update(editId, s).map { editId }
                 r.onSuccess { onDone(it) }.onFailure { error = it.message }
             }) { Text("حفظ") }
