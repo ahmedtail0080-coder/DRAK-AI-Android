@@ -63,14 +63,16 @@ object BackupCodec {
             put("chat", JSONArray().also { a -> s.chat.forEach { a.put(JSONObject().put("role", it.role).put("content", it.content).put("ts", it.ts)) } })
             s.work?.let { put("work", workToJson(it)) }
             put("structured", JSONArray().also { a -> s.structured.forEach { a.put(structuredToJson(it)) } })
-            put("lessons", JSONArray().also { a -> s.lessons.orEmpty().forEach { b ->
-                val l = b.lesson
-                a.put(JSONObject().put("id", l.id).put("skill", l.skill).put("text", l.text)
-                    .put("sourceModel", l.sourceModel).put("context", l.context).put("sensitive", l.sensitive)
-                    .put("stage", l.stage.name).putN("rejectReason", l.rejectReason)
-                    .put("checks", JSONArray().also { checks -> l.checks.forEach { checks.put(it) } })
-                    .put("createdAt", b.createdAt))
-            } })
+            s.lessons?.let { lessons ->
+                put("lessons", JSONArray().also { a -> lessons.forEach { b ->
+                    val l = b.lesson
+                    a.put(JSONObject().put("id", l.id).put("skill", l.skill).put("text", l.text)
+                        .put("sourceModel", l.sourceModel).put("context", l.context).put("sensitive", l.sensitive)
+                        .put("stage", l.stage.name).putN("rejectReason", l.rejectReason)
+                        .put("checks", JSONArray().also { checks -> l.checks.forEach { checks.put(it) } })
+                        .put("createdAt", b.createdAt))
+                } })
+            }
             put("meetings", JSONArray().also { a ->
                 s.meetings.forEach { m ->
                     a.put(JSONObject().put("topic", m.topic).put("startedAt", m.startedAt).put("messages", JSONArray().also { ma ->
