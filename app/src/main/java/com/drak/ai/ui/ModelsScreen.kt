@@ -13,6 +13,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drak.ai.ai.ProviderKind
+import com.drak.ai.model.Ids
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -28,9 +29,55 @@ fun ModelsScreen(vm: MeetingViewModel) {
     val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.US) }
     var showAdd by remember { mutableStateOf(false) }
     var fallback by remember { mutableStateOf(vm.db.getSetting("router.fallback") == "1") }
+    val gemini = infos.firstOrNull { it.config.id == Ids.GEMINI }
+    val arabicBridgeOn = vm.db.getSetting("brain.arabicBridge") == "1"
 
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { BrainCard(vm) }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("عقل دحروجة العربي", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "استخدام Gemini 3.8 Flash للردود العربية والمصرية عبر الإنترنت كجسر مؤقت، مع بقاء DRAK LLM الخاص بالمشروع هدفًا مستقلًا يجري تطويره.",
+                        fontSize = 12.sp,
+                    )
+                    Text(
+                        "المزود: ${if (gemini?.hasKey == true) "مفتاح Google مضبوط" else "مفتاح Google غير مضبوط"} • النموذج: gemini-3.8-flash",
+                        fontSize = 11.sp,
+                        color = if (gemini?.hasKey == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                    Text(
+                        "عند التفعيل، تُرسل رسالة المحادثة وسياق المشروع والذاكرة التي يضيفها التطبيق إلى Google لمعالجتها. قد تُحتسب رسوم استخدام API وفق حسابك. لا يتم الإرسال بمجرد فتح هذه الشاشة؛ يبدأ عند إرسال رسالة بعد التفعيل.",
+                        fontSize = 11.sp,
+                    )
+                    if (arabicBridgeOn) {
+                        Text("المسار العربي مفعّل. اختيار «تلقائي» في المحادثة سيقدّم Gemini على DRAK LLM.", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                        OutlinedButton(onClick = {
+                            vm.db.setSetting("brain.arabicBridge", "0")
+                            vm.db.setSetting("brain.cloudFallback", "0")
+                            if (vm.db.getSetting("router.preferred") == Ids.GEMINI) vm.db.setSetting("router.preferred", "")
+                            tick++
+                        }, modifier = Modifier.fillMaxWidth()) { Text("إيقاف الجسر العربي والعودة إلى توجيه DRAK") }
+                    } else {
+                        Button(
+                            enabled = gemini?.hasKey == true,
+                            onClick = {
+                                vm.providers.setEnabled(Ids.GEMINI, true)
+                                vm.db.setSetting("router.preferred", Ids.GEMINI)
+                                vm.db.setSetting("brain.cloudFallback", "1")
+                                vm.db.setSetting("brain.arabicBridge", "1")
+                                tick++
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("تفعيل Gemini 3.8 Flash لدحروجة") }
+                        if (gemini?.hasKey != true) {
+                            Text("أدخل Google Gemini API key من الإعدادات أولًا، ثم ارجع إلى هنا وفعّل الجسر.", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
         item {
             Text("إدارة النماذج", style = MaterialTheme.typography.titleLarge)
             Text("المفاتيح من الإعدادات. المزودات المدفوعة لا تُستخدم قبل إدخال مفتاحك وتفعيلها. لا يُرسل أي طلب دون أمر منك.", fontSize = 12.sp)
