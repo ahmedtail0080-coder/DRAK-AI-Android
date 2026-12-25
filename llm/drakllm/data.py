@@ -9,11 +9,11 @@ import unicodedata
 
 OK_ORIGINS = {"human"}
 REDACTIONS = [
-    (re.compile(r"[\\w.+-]+@[\\w-]+\\.[\\w.-]+"), "<EMAIL>"),
-    (re.compile(r"\\b(?:sk|pk|ghp|gho|github_pat|AKIA|xox[bap])[-_A-Za-z0-9]{12,}"), "<SECRET>"),
-    (re.compile(r"(?i)bearer\\s+[A-Za-z0-9._-]{16,}"), "<SECRET>"),
-    (re.compile(r"\\b[A-Fa-f0-9]{32,}\\b"), "<SECRET>"),
-    (re.compile(r"(?<!\\d)(?:\\+?\\d[\\d\\s-]{8,}\\d)(?!\\d)"), "<PHONE>"),
+    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "<EMAIL>"),
+    (re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|AKIA|xox[bap])[-_A-Za-z0-9]{12,}"), "<SECRET>"),
+    (re.compile(r"(?i)bearer\s+[A-Za-z0-9._-]{16,}"), "<SECRET>"),
+    (re.compile(r"\b[A-Fa-f0-9]{32,}\b"), "<SECRET>"),
+    (re.compile(r"(?<!\d)(?:\+?\d[\d\s-]{8,}\d)(?!\d)"), "<PHONE>"),
 ]
 
 
@@ -50,8 +50,8 @@ def redact(t):
 
 
 def normalize(t):
-    t = unicodedata.normalize("NFC", t).replace("\\u0640", "")
-    return re.sub(r"[ \\t]+", " ", t).strip()
+    t = unicodedata.normalize("NFC", t).replace("\u0640", "")
+    return re.sub(r"[ \t]+", " ", t).strip()
 
 
 def split_of(doc_hash, val=0.02, test=0.02):
