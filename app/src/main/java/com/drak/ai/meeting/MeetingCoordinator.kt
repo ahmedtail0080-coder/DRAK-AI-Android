@@ -327,7 +327,10 @@ class MeetingCoordinator(
     private suspend fun summarize(goal: String, plan: Plan): Summary? {
         val said = transcript.filter { !it.isSystem }
         if (said.isEmpty()) { sink.system("لا ردود لتلخيصها: لم يجب أي مشارك."); return null }
-        val learningNote = if (goal.contains("[DRAK_LEARNING_SESSION]")) {\n            "This is a supervised teaching session. In the summary, extract the core lesson, the teacher examples, the student teach-back, corrections, remaining knowledge gaps, and safe next exercises. Put only mutually supported points in agreements; preserve disagreements and unverified claims. "\n        } else ""\n        val sys = learningNote + "You write the final summary of a multi-AI meeting from the transcript ONLY. Invent nothing. Do not give numeric probabilities. " +
+        val learningNote = if (goal.contains("[DRAK_LEARNING_SESSION]")) {
+            "This is a supervised teaching session. In the summary, extract the core lesson, the teacher examples, the student teach-back, corrections, remaining knowledge gaps, and safe next exercises. Put only mutually supported points in agreements; preserve disagreements and unverified claims. "
+        } else ""
+        val sys = learningNote + "You write the final summary of a multi-AI meeting from the transcript ONLY. Invent nothing. Do not give numeric probabilities. " +
             "Separate what participants merely opined from what is supported by a named source. Return ONLY JSON: " +
             "{\"opinions\":{\"<id>\":\"each participant's position\"},\"agreements\":[\"..\"],\"disagreements\":[{\"issue\":\"..\",\"positions\":{\"<id>\":\"..\"}}]," +
             "\"evidence\":[{\"claim\":\"..\",\"support\":\"cited|opinion\",\"detail\":\"source named in the transcript or empty\"}],\"assumptions\":[\"..\"],\"unverified\":[\"..\"]," +
