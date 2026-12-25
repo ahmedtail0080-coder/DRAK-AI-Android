@@ -41,7 +41,7 @@ class GeminiProvider(
         repeat(MAX_TOOL_STEPS) {
             val body = JSONObject().put("contents", contents)
                 .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
-                .put("generationConfig", JSONObject().put("maxOutputTokens", 600))
+                .put("generationConfig", JSONObject().put("maxOutputTokens", 900))
             if (decls != null) body.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", decls)))
             val resp = JSONObject(
                 Http.postJson("$baseUrl/v1beta/models/${model()}:generateContent", mapOf("x-goog-api-key" to apiKey()), body.toString()),
