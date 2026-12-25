@@ -30,6 +30,11 @@ def check_source(s, approvals=(), allow_synthetic_fixtures=False):
     if not s.get("rights_training", False):
         return "no training rights"
 
+    # Private material is rejected before origin checks so the user gets the
+    # specific privacy reason. Fixture mode must never bypass this protection.
+    if s.get("kind") in ("user_chat", "device_file") and s["id"] not in approvals:
+        return "private user data needs explicit owner approval"
+
     origin = s.get("origin", "unknown")
     is_fixture = (
         allow_synthetic_fixtures
@@ -38,8 +43,6 @@ def check_source(s, approvals=(), allow_synthetic_fixtures=False):
     )
     if origin not in OK_ORIGINS and s.get("id") not in approvals and not is_fixture:
         return f"origin '{origin}' (model-generated/unknown/fixture) needs explicit owner approval"
-    if s.get("kind") in ("user_chat", "device_file") and s["id"] not in approvals:
-        return "private user data needs explicit owner approval"
     return None
 
 
