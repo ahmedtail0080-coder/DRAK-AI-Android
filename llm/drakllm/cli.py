@@ -43,7 +43,7 @@ def run_fixture(out, steps=300, seed=0):
 
     tok = BPE.train(splits["train"], 300)
     tok.save(os.path.join(out, "tokenizer.json"))
-    encode = lambda docs: np.array([i for doc in docs for i in tok.encode(doc + "\\n")], dtype=np.int64)
+    encode = lambda docs: np.array([i for doc in docs for i in tok.encode(doc + "\n")], dtype=np.int64)
     train_tokens, val_tokens = encode(splits["train"]), encode(splits["val"])
 
     cfg = Config(vocab=tok.vocab_size, d=48, n_layers=2, n_heads=4, d_ff=128, ctx=48)
