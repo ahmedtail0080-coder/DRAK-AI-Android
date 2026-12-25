@@ -115,7 +115,7 @@ jobs:
             bash ci/verify-signature.sh "$f" "$REF_CERT" | tee -a signer.txt || { echo "::error::certificate mismatch or invalid signature: $f"; exit 1; }
             badging=$("$ANDROID_HOME"/build-tools/34.0.0/aapt2 dump badging "$f")
             echo "$badging" | grep -E "^package:|minSdkVersion|targetSdkVersion|application-debuggable" | head -5
-            echo "$badging" | grep -q "minSdkVersion:'27'" || { echo "::error::APK does not target Android 8.1/API 27 minimum: $f"; exit 1; }
+            echo "$badging" | grep -qE "(sdkVersion|minSdkVersion):'27'" || { echo "::error::APK does not target Android 8.1/API 27 minimum: $f"; exit 1; }
           done
           (cd dist/release && sha256sum *.apk | tee SHA256SUMS.txt)
           (cd dist/test && sha256sum *.apk | tee SHA256SUMS.txt)
