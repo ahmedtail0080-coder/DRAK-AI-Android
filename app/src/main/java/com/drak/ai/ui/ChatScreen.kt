@@ -74,6 +74,14 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
             }
             TextButton(enabled = !busy, onClick = { vm.agent.newConversation(conv?.projectId); vm.bump() }) { Text("＋ جديدة") }
         }
+        if (persona && lines.isEmpty()) {
+            AssistChip(
+                onClick = {
+                    input = "يا دحروجة، احكيلي بصراحة إزاي اتعملتي؟ إيه الجزء المسؤول عن شخصيتك وصوتك، وإيه الموديل اللي بيولّد ردودك دلوقتي؟ إيه اللي اتنفّذ فعلًا في DRAK LLM، وإيه الخطة اللي هتكملي بيها مشروعنا من محادثاتنا السابقة؟ اشرحي إزاي بتستخدمي الذاكرة للاستمرار، وإيه اللي لسه محتاج تدريب أو موارد، من غير ما تدّعي إنك درّبتي نفسك."
+                },
+                label = { Text("اسأل دحروجة عن طريقة بنائها وخطتها") },
+            )
+        }
         if (advanced) Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("النموذج", fontSize = 11.sp)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
