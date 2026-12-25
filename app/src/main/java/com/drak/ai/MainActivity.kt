@@ -125,6 +125,8 @@ class MainActivity : ComponentActivity() {
 
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             com.drak.ai.ui.ScreenShareBanner(vm)
+            // Keep opt-in gaze tracking available on Home, Chat and Meeting, not Chat only.
+            FaceTrackingEffect(c, lite)
             com.drak.ai.ui.ConversationBar(loop) { dictation.cancel(); vm.speaker.stop() }
             com.drak.ai.ui.ListeningBar(dictation) { vm.speaker.stop(); micPerm.launch(Manifest.permission.RECORD_AUDIO) }
             val section = Nav.sectionOf(tab)
