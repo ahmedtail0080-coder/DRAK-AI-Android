@@ -168,6 +168,7 @@ private fun MeetingForm(c: AppContainer, editId: Long?, learningSession: Boolean
             OutlinedTextField(currency, { currency = it.uppercase().take(5) }, label = { Text("العملة") }, modifier = Modifier.weight(1f), singleLine = true)
         }
         Text(if (learningSession) "الجلسة تستدعي النموذجين وقد تترتب رسوم API. الميزانية القصوى مطلوبة وتُطبّق عبر سجل الاستخدام؛ لم تُرسل أي طلبات بعد." else "عند غياب سعر في كتالوج الأسعار تكون التكلفة غير معروفة؛ وفق سياسة الميزانية قد يُحظر الطلب أو يُطلب تأكيدك.", fontSize = 11.sp)
+        if (learningSession) Text("الخصوصية: الموضوع والسياق ورسائل الجلسة ستُرسل إلى مزوّدي النماذج اللذين اخترتهما لمعالجتها. لا تضع كلمات مرور أو مفاتيح أو بيانات خاصة في الجلسة.", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Switch(objections, { objections = it }); Spacer(Modifier.width(8.dp)); Text("جولات الاعتراض عند الخلاف") }
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Switch(summary, { summary = it }); Spacer(Modifier.width(8.dp)); Text("خلاصة نهائية") }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
