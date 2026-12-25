@@ -16,6 +16,7 @@ data class MeetingSetup(
     val name: String, val goal: String, val context: String, val managerId: String, val members: List<SetupMember>,
     val maxRounds: Int = 2, val maxMinutes: Int = 15, val budgetMicro: Long? = null, val budgetCurrency: String? = null,
     val objections: Boolean = true, val summaryEnabled: Boolean = true,
+    val learningSession: Boolean = false,
 )
 
 /** What the runner may know about a provider. [usable] = enabled and configured; it does NOT mean the connection was proven. */
@@ -37,6 +38,13 @@ object MeetingValidator {
         if (s.maxRounds !in 1..5) e += "عدد الجولات بين 1 و5"
         if (s.maxMinutes !in 1..120) e += "وقت الاجتماع بين 1 و120 دقيقة"
         if (s.budgetMicro != null && (s.budgetMicro < 0 || s.budgetCurrency.isNullOrBlank())) e += "الميزانية تحتاج رقمًا غير سالب وعملة"
+        if (s.learningSession) {
+            if (s.members.size != 2) e += "جلسة تعلّم دحروجة تحتاج نموذجًا متعلّمًا ونموذجًا معلّمًا فقط"
+            if (s.budgetMicro == null || s.budgetCurrency.isNullOrBlank()) e += "حدد سقف ميزانية للجلسة قبل إرسال أي طلبات إلى النماذج"
+            val learner = s.members.filter { it.providerId != s.managerId }
+            if (learner.size == 1 && learner.single().role != MeetingRole.STUDENT) e += "يجب تعيين النموذج الثاني بدور المتعلّم"
+            if (s.managerId.isBlank()) e += "اختر النموذج المعلّم"
+        }
         return e
     }
 }
@@ -79,9 +87,11 @@ class MeetingRunner(
         val errs = MeetingValidator.validate(s, providerViews())
         if (errs.isNotEmpty()) return Result.failure(IllegalArgumentException(errs.joinToString("؛ ")))
         val views = providerViews()
-        val rec = MeetingRecord(name = s.name.ifBlank { s.goal.take(40) }, goal = s.goal.trim(), context = s.context.trim(), createdAt = clock(), managerId = s.managerId,
+        val rec = MeetingRecord(name = s.name.ifBlank { s.goal.take(40) }, goal = s.goal.trim(), context = LearningMeetingContext.encode(s.context, s.learningSession), createdAt = clock(), managerId = s.managerId,
             maxRounds = s.maxRounds, maxMinutes = s.maxMinutes, budgetMicro = s.budgetMicro, budgetCurrency = s.budgetCurrency, objections = s.objections, summaryEnabled = s.summaryEnabled)
-        val rows = s.members.mapIndexed { i, m -> MeetingMemberRow(0, m.providerId, m.providerId, views.getValue(m.providerId).model, (if (m.providerId == s.managerId) MeetingRole.COORDINATOR else m.role)?.name, "WAITING", i) }
+        val rows = s.members.mapIndexed { i, m -> MeetingMemberRow(0, m.providerId, m.providerId, views.getValue(m.providerId).model, (if (s.learningSession) {
+                if (m.providerId == s.managerId) MeetingRole.TEACHER else (m.role ?: MeetingRole.STUDENT)
+            } else if (m.providerId == s.managerId) MeetingRole.COORDINATOR else m.role)?.name, "WAITING", i) }
         val id = repo.createStructured(rec, rows)
         a(id, "meeting", "MEETING_CREATED", "members=${s.members.size} rounds=${s.maxRounds}")
         return Result.success(id)
@@ -95,7 +105,9 @@ class MeetingRunner(
         val views = providerViews()
         repo.updateMeeting(cur.copy(name = s.name.ifBlank { s.goal.take(40) }, goal = s.goal.trim(), context = s.context.trim(), managerId = s.managerId, maxRounds = s.maxRounds,
             maxMinutes = s.maxMinutes, budgetMicro = s.budgetMicro, budgetCurrency = s.budgetCurrency, objections = s.objections, summaryEnabled = s.summaryEnabled))
-        repo.replaceMembers(id, s.members.mapIndexed { i, m -> MeetingMemberRow(id, m.providerId, m.providerId, views.getValue(m.providerId).model, (if (m.providerId == s.managerId) MeetingRole.COORDINATOR else m.role)?.name, "WAITING", i) })
+        repo.replaceMembers(id, s.members.mapIndexed { i, m -> MeetingMemberRow(id, m.providerId, m.providerId, views.getValue(m.providerId).model, (if (s.learningSession) {
+                if (m.providerId == s.managerId) MeetingRole.TEACHER else (m.role ?: MeetingRole.STUDENT)
+            } else if (m.providerId == s.managerId) MeetingRole.COORDINATOR else m.role)?.name, "WAITING", i) })
         a(id, "meeting", "MEETING_SETTINGS_CHANGED", "members=${s.members.size} rounds=${s.maxRounds}")
         return Result.success(Unit)
     }
@@ -200,8 +212,20 @@ class MeetingRunner(
         val ticker = scope.launch { while (isActive) { delay(1000); _state.value = _state.value.copy(elapsedMs = clock() - startedAt) } }
         var status = MeetingStatus.COMPLETED; var reason: String? = null; var summary: String? = null; var error: String? = null
         try {
-            val goal = rec.goal + if (rec.context.isNotBlank()) "\nContext from the manager: ${rec.context}" else ""
-            val outcome = withTimeout(rec.maxMinutes * 60_000L) { MeetingCoordinator(members, rec.managerId, cfg, sink, budgetView, ledger).run(goal) }
+            val learningSession = LearningMeetingContext.isLearning(rec.context)
+            val sessionInstruction = if (learningSession) {
+                "\nThis is a supervised DRAK learning session. The TEACHER must teach the topic step by step with examples and short checks. The STUDENT is Dahrooga trainee: ask questions, explain the lesson back, solve a fresh example, identify gaps and accept corrections. Produce reviewable learning notes; never claim model-weight training.\n"
+            } else ""
+            val cleanContext = LearningMeetingContext.visible(rec.context)
+            val goal = rec.goal + sessionInstruction + if (cleanContext.isNotBlank()) "\nContext from the manager: $cleanContext" else ""
+            val runCfg = if (learningSession) cfg.copy(roleInstruction = { role ->
+                when (role) {
+                    MeetingRole.TEACHER -> "Teach in clear Egyptian or Modern Standard Arabic as appropriate. Use a short lesson, concrete examples, ask the student to explain it back, correct errors, and label unverified claims."
+                    MeetingRole.STUDENT -> "You are Dahrooga in the learner seat. Ask questions, restate what you understood, try a new example, accept correction, and end with specific remaining gaps. Do not claim your weights changed."
+                    else -> role.defaultInstruction
+                }
+            }) else cfg
+            val outcome = withTimeout(rec.maxMinutes * 60_000L) { MeetingCoordinator(members, rec.managerId, runCfg, sink, budgetView, ledger).run(goal) }
             summary = outcome.summary?.toJson()?.toString()
             runCatching { onOutcome(id, rec, outcome) }
             reason = outcome.stopReason.name
