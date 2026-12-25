@@ -270,6 +270,16 @@ class MeetingCoordinator(
             roles[id] = role
         }
         if (out.isEmpty()) return null
+
+        // A planner response is untrusted model output. Even when its JSON is valid, it may omit
+        // a participant. Preserve user-pinned roles and add every missing participant so a
+        // supervised TEACHER/STUDENT session cannot silently turn into a one-sided lesson.
+        val assignedIds = out.map { it.memberId }.toSet()
+        members.keys.filter { it !in assignedIds }.forEachIndexed { index, id ->
+            val role = roles[id] ?: RoleDefaults.roleFor(out.size + index).also { roles[id] = it }
+            out += Assignment(id, role, "Contribute to the goal from your role.")
+        }
+
         val order = JsonExtract.strings(o.optJSONArray("order")).filter { it in members && it != "" }.distinct()
             .let { ord -> ord + out.map { it.memberId }.filter { it !in ord } }.filter { id -> out.any { it.memberId == id } }
         return Plan(o.optString("analysis").ifBlank { goal }, out, order, o.optInt("rounds", 1).coerceIn(1, config.maxRounds), PlanSource.COORDINATOR_MODEL)
