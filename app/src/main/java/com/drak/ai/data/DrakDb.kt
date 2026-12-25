@@ -543,6 +543,7 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
         return BackupSnapshot(
             work = work,
             structured = structured,
+            lessons = this.lessons.backupRows(),
             settings = settings,
             memories = listMemories(100000).reversed(),
             notes = db.rawQuery("SELECT id,title,body,created_at FROM notes ORDER BY id", null).use { c -> buildList { while (c.moveToNext()) add(noteOf(c)) } },
@@ -559,6 +560,8 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
         try {
             listOf("settings", "memories", "notes", "tasks", "chat_messages", "messages", "meeting_calls", "meeting_members", "meetings",
                 "conv_messages", "conversations", "project_tasks", "project_events", "project_checkpoints", "projects", "memory_blocks").forEach { db.delete(it, null, null) }
+            // v1-v3 backups predate lesson backup support; preserve current lessons when restoring them.
+            if (s.lessons != null) db.delete("lessons", null, null)
             db.delete("usage_log", "meeting_id IS NOT NULL", null)   // re-created from the backup below; no duplicates
             s.settings.forEach { (k, v) -> db.insert("settings", null, ContentValues().apply { put("key", k); put("value", v) }) }
             if (s.work == null) s.memories.forEach { db.insert("memories", null, ContentValues().apply { put("kind", it.kind); put("content", it.content); put("created_at", it.createdAt) }) }
@@ -631,6 +634,7 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
                 }
                 b.usage.forEach { u -> insertUsage(u.copy(requestId = remap(u.requestId), meetingId = nid.toString()), db) }
             }
+            s.lessons?.forEach { this.lessons.save(it.lesson, it.createdAt) }
             db.delete("settings", "key IN ('conv.current', 'probe.pid', 'probe.meeting')", null)   // ids were remapped
             db.setTransactionSuccessful()
         } finally {
