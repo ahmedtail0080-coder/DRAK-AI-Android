@@ -57,10 +57,10 @@ object LearningMeetingContext {
         context.lineSequence().any { it.trim() == MARKER }
 
     fun encode(context: String, enabled: Boolean): String {
-        val clean = context.lineSequence().filterNot { it.trim() == MARKER }.joinToString("\\n").trim()
-        return if (enabled) listOf(MARKER, clean).filter { it.isNotBlank() }.joinToString("\\n") else clean
+        val clean = context.lineSequence().filterNot { it.trim() == MARKER }.joinToString("\n").trim()
+        return if (enabled) listOf(MARKER, clean).filter { it.isNotBlank() }.joinToString("\n") else clean
     }
 
     fun visible(context: String): String =
-        context.lineSequence().filterNot { it.trim() == MARKER }.joinToString("\\n").trim()
+        context.lineSequence().filterNot { it.trim() == MARKER }.joinToString("\n").trim()
 }
