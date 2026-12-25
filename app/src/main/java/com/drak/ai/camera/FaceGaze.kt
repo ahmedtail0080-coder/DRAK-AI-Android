@@ -50,7 +50,7 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
                     if (ticket != generation) false
                     else {
                         provider = p
-                        executor = exec
+                        executor = worker
                         lastAnalysis = 0L
                         p.unbindAll()
                         p.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
