@@ -12,6 +12,12 @@ class LessonRepo(private val h: SQLiteOpenHelper) {
     )
     fun list(): List<Lesson> = h.readableDatabase.rawQuery("SELECT id,skill,text,source_model,context,sensitive,stage,reject_reason,checks FROM lessons ORDER BY created_at DESC, id", null)
         .use { c -> buildList { while (c.moveToNext()) add(of(c)) } }
+
+    /** Includes the original creation timestamp so backup/restore preserves review history order. */
+    fun backupRows(): List<BackupLesson> = h.readableDatabase.rawQuery(
+        "SELECT id,skill,text,source_model,context,sensitive,stage,reject_reason,checks,created_at FROM lessons ORDER BY created_at, id", null,
+    ).use { c -> buildList { while (c.moveToNext()) add(BackupLesson(of(c), c.getLong(9))) } }
+
     fun save(l: Lesson, now: Long = System.currentTimeMillis()) {
         h.writableDatabase.insertWithOnConflict("lessons", null, ContentValues().apply {
             put("id", l.id); put("skill", l.skill); put("text", l.text); put("source_model", l.sourceModel); put("context", l.context)
