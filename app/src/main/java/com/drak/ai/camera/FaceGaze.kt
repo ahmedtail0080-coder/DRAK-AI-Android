@@ -25,6 +25,7 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
     private val lock = Any()
     private var generation = 0L
     private var provider: ProcessCameraProvider? = null
+    private var analyzer: ImageAnalysis? = null
     private var executor: ThreadPoolExecutor? = null
     private var lastAnalysis = 0L
 
@@ -43,17 +44,20 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
                     rejectedExecutionHandler = ThreadPoolExecutor.DiscardOldestPolicy()
                 }
                 exec = worker
-                val analysis = ImageAnalysis.Builder().setTargetResolution(Size(320, 240))
+                val useCase = ImageAnalysis.Builder().setTargetResolution(Size(320, 240))
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-                analysis.setAnalyzer(worker) { img -> try { analyse(img) } finally { img.close() } }
+                useCase.setAnalyzer(worker) { img -> try { analyse(img) } finally { img.close() } }
                 val bound = synchronized(lock) {
                     if (ticket != generation) false
                     else {
+                        analyzer?.let { old -> provider?.unbind(old) }
+                        executor?.shutdownNow()
                         provider = p
+                        analyzer = useCase
                         executor = worker
                         lastAnalysis = 0L
-                        p.unbindAll()
-                        p.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                        // Release only our use case; unbindAll() could interrupt the user's Vision camera.
+                        p.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, useCase)
                         true
                     }
                 }
@@ -61,7 +65,8 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
             } catch (e: Exception) {
                 val active = synchronized(lock) {
                     if (ticket == generation) {
-                        runCatching { provider?.unbindAll() }
+                        analyzer?.let { old -> runCatching { provider?.unbind(old) } }
+                        analyzer = null
                         provider = null
                         executor?.shutdownNow()
                         executor = null
@@ -77,7 +82,8 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
     fun stop() {
         synchronized(lock) {
             generation++
-            runCatching { provider?.unbindAll() }
+            analyzer?.let { useCase -> runCatching { provider?.unbind(useCase) } }
+            analyzer = null
             provider = null
             executor?.shutdownNow()
             executor = null
