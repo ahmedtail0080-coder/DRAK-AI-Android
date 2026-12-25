@@ -37,9 +37,6 @@ android {
         storePassword = System.getenv("DRAKAI_TEST_KEYSTORE_PASSWORD")
         keyAlias = System.getenv("DRAKAI_TEST_KEY_ALIAS")
         keyPassword = System.getenv("DRAKAI_TEST_KEY_PASSWORD")
-        // v1 (JAR) signature in addition to v2: same certificate, but some OEM installers/scanners still look for it. Defensive; not a proven cause of the reported failure.
-        enableV1Signing = true
-        enableV2Signing = true
     }
     buildTypes {
         getByName("debug") {
