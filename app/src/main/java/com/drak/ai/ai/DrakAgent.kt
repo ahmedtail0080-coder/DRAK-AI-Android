@@ -149,6 +149,12 @@ class DrakAgent(
     }
 
     private fun providerOrder(choice: String): List<String> {
+        // When the owner explicitly enables the Arabic bridge and leaves the chat on Auto,
+        // send this request only to Gemini. Do not silently fail over to another cloud vendor.
+        if (choice == "auto" && db.getSetting("brain.arabicBridge") == "1") {
+            val arabic = providers.info(Ids.GEMINI)
+            return if (arabic != null && arabic.config.enabled && arabic.hasKey) listOf(Ids.GEMINI) else emptyList()
+        }
         val candidates = providers.candidates()
         val preferred = db.getSetting("router.preferred")
         // Prefer tool-capable providers, but retain text-only compatible servers as chat fallbacks.
