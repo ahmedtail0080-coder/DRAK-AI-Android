@@ -11,7 +11,7 @@ adb wait-for-device; adb shell getprop sys.boot_completed | grep -q 1 || sleep 2
 echo "device: sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r') abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
 launch() { adb logcat -c; adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 12
   adb shell pidof $PKG >/dev/null 2>&1 || fail "process not alive after launch ($1)"
-  adb logcat -d | grep -E "FATAL EXCEPTION|Process: $PKG" | head -5 && fail "crash after launch ($1)"; }
+  if adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q "Process: $PKG"; then adb logcat -d | grep -B1 -A12 "FATAL EXCEPTION" | head -30; fail "crash after launch ($1)"; else echo "no crash for $PKG ($1)"; fi; }
 adb uninstall $PKG >/dev/null 2>&1
 out=$(adb install "$OLD" 2>&1); echo "baseline install: $out"
 echo "$out" | grep -q Success || { fail "baseline install: $out"; echo "INSTALL_TEST_RESULT=FAIL"; exit 1; }
