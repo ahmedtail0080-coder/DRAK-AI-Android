@@ -44,7 +44,15 @@ class AppContainer(val app: Application) {
             onOutcome = { id, rec, o ->
                 val s = o.summary
                 if (s != null && o.stopReason in setOf(com.drak.ai.meeting.StopReason.FINISHED, com.drak.ai.meeting.StopReason.MAX_ROUNDS, com.drak.ai.meeting.StopReason.REPETITION)) {
-                    val n = db.lessons.propose(com.drak.ai.learning.LessonExtractor.fromMeeting(id, rec.goal, s.agreements, s.recommendation, s.structured))
+                    val candidates = if (com.drak.ai.meeting.LearningMeetingContext.isLearning(rec.context)) {
+                        val studentId = db.members(id).firstOrNull { it.role == com.drak.ai.meeting.MeetingRole.STUDENT.name }?.providerId.orEmpty()
+                        com.drak.ai.learning.LessonExtractor.fromLearningMeeting(
+                            id, rec.goal, rec.managerId, studentId, s.opinions, s.agreements, s.recommendation, s.structured,
+                        )
+                    } else {
+                        com.drak.ai.learning.LessonExtractor.fromMeeting(id, rec.goal, s.agreements, s.recommendation, s.structured)
+                    }
+                    val n = db.lessons.propose(candidates)
                     if (n > 0) db.log("INFO", "learning", "meeting $id: $n candidate lessons (need review)")
                 }
             },
