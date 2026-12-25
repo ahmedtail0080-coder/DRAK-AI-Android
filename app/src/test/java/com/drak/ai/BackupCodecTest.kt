@@ -96,6 +96,6 @@ class BackupStructuredCodecTest {
         root.put("version", 3).put("payload", payload).put("sha256", BackupCodec.sha256(payload))
         val decoded = BackupCodec.decode(root.toString())
         assertNull(decoded.lessons)
-        assertTrue(decoded.settings.containsKey("perf.mode"))
+        assertEquals("older structured data remains readable", 1, decoded.structured.size)
     }
 }
