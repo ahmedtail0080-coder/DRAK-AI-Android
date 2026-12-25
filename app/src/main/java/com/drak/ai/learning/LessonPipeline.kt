@@ -73,7 +73,14 @@ object LessonRights {
     val default = mapOf(MEETING to SourceRights(retrievalAllowed = true, trainingAllowed = false), USER to SourceRights(true, true))
 }
 
-/** Candidate lessons from a finished meeting: only what the participants AGREED on plus the recommendation. Opinions/disagreements/unverified items are never lessons. */
+/** Candidate lessons from a finished meeting and supervised learning meetings. */
+object LessonExtractor {
+    fun fromMeeting(meetingId: Long, goal: String, agreements: List<String>, recommendation: String, structured: Boolean): List<Lesson> {
+        if (!structured) return emptyList()
+        val skill = goal.trim().replace(Regex("\\s+"), " ").take(40).ifBlank { "اجتماع" }
+        val texts = (agreements.map { it.trim() } + recommendation.trim()).filter { it.length >= 12 }.distinct().take(8)
+        return texts.mapIndexed { i, t -> Lesson("m$meetingId-$i", skill, t.take(600), LessonRights.MEETING, "meeting:$meetingId") }
+    }
 
     /**
      * Learning-session output is stored as reviewable knowledge candidates. It is NOT automatically
@@ -100,13 +107,5 @@ object LessonRights {
         return texts.mapIndexed { i, text ->
             Lesson("lm$meetingId-$i", skill, text.take(600), LessonRights.MEETING, "learning-meeting:$meetingId")
         }
-    }
-
-object LessonExtractor {
-    fun fromMeeting(meetingId: Long, goal: String, agreements: List<String>, recommendation: String, structured: Boolean): List<Lesson> {
-        if (!structured) return emptyList()
-        val skill = goal.trim().replace(Regex("\\s+"), " ").take(40).ifBlank { "اجتماع" }
-        val texts = (agreements.map { it.trim() } + recommendation.trim()).filter { it.length >= 12 }.distinct().take(8)
-        return texts.mapIndexed { i, t -> Lesson("m$meetingId-$i", skill, t.take(600), LessonRights.MEETING, "meeting:$meetingId") }
     }
 }
