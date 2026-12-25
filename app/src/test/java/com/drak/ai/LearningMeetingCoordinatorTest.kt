@@ -5,11 +5,13 @@ import com.drak.ai.ai.ToolSession
 import com.drak.ai.meeting.*
 import com.drak.ai.model.ChatTurn
 import com.drak.ai.model.Participant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 
 /** End-to-end coordinator flow using deterministic mock providers only. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class LearningMeetingCoordinatorTest {
     private class Script(
         override val id: String,
