@@ -27,3 +27,7 @@ secrets.properties
 .env
 .env.*
 !.env.example
+
+# Python build artefacts
+__pycache__/
+*.pyc

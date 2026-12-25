@@ -120,10 +120,44 @@ jobs:
           (cd dist/release && sha256sum *.apk | tee SHA256SUMS.txt)
           (cd dist/test && sha256sum *.apk | tee SHA256SUMS.txt)
           grep -F "CERT_MATCH=OK" signer.txt >/dev/null || { echo "::error::reference certificate mismatch"; exit 1; }
-          cp signer.txt dist/release/SIGNER_CERT.txt
+          head -3 signer.txt > dist/release/SIGNER_CERT.txt  # release APK is verified first
+          VN=$("$ANDROID_HOME"/build-tools/34.0.0/aapt2 dump badging dist/release/DRAKAI-release-${GITHUB_SHA::7}.apk | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
+          {
+            echo "DRAK AI - signed Release APK (GitHub Actions artifact; NOT a public GitHub Release)"
+            echo "package=com.drak.ai"; echo "versionName=$VN"; echo "commit=$GITHUB_SHA"
+            echo "file=DRAKAI-release-${GITHUB_SHA::7}.apk"
+            echo "apk_sha256=$(sha256sum dist/release/DRAKAI-release-${GITHUB_SHA::7}.apk | cut -d' ' -f1)"
+            grep -E "SIGNER_CERT_SHA256|CERT_MATCH" signer.txt | head -2 | sed 's/^/release_/'
+            echo "built_by=https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "tested_on_phone=NO (CI verified signature only)"
+          } > dist/release/RELEASE_INFO.txt
           cp signer.txt dist/test/SIGNER_CERT.txt
           ls -l dist/release dist/test
       - uses: actions/upload-artifact@v4
         with: { name: drakai-release-apk, path: dist/release/* }
       - uses: actions/upload-artifact@v4
         with: { name: drakai-side-by-side-test-apks, path: dist/test/* }
+
+  verify-artifact:
+    name: verify published artifact
+    needs: apk
+    runs-on: ubuntu-latest
+    env:
+      REF_CERT: ${{ vars.DRAKAI_TEST_CERT_SHA256 }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: drakai-release-apk, path: pub }
+      - uses: android-actions/setup-android@v4
+      - name: Re-verify exactly what was published
+        run: |
+          cd pub; ls -l
+          test "$(ls | sort | tr '\n' ' ')" = "DRAKAI-release-${GITHUB_SHA::7}.apk RELEASE_INFO.txt SHA256SUMS.txt SIGNER_CERT.txt " || { echo "::error::unexpected artifact contents"; exit 1; }
+          sha256sum -c SHA256SUMS.txt
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/34.* | head -1)
+          "$BT"/apksigner verify --verbose --print-certs DRAKAI-release-*.apk > v.txt
+          CERT=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' v.txt | head -1)
+          test "$CERT" = "$REF_CERT" || { echo "::error::certificate mismatch"; exit 1; }
+          B=$("$BT"/aapt2 dump badging DRAKAI-release-*.apk)
+          echo "$B" | grep -q "^package: name='com.drak.ai' " || { echo "::error::wrong package"; exit 1; }
+          if echo "$B" | grep -q application-debuggable; then echo "::error::artifact is debuggable"; exit 1; fi
+          echo "PUBLISHED_ARTIFACT_VERIFIED=OK cert=$CERT $(grep -h -E '^apk_sha256|^versionName' RELEASE_INFO.txt | tr '\n' ' ')"

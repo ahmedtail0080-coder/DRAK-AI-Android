@@ -97,7 +97,10 @@ class DrakAgent(
             if (order.isEmpty()) {
                 db.setAgentTaskStatus(tid, TaskStatus.FAILED, error = "no provider")
                 core.error("agent")
-                return reply("لا يوجد مزود جاهز: أدخل مفتاحًا وفعّل مزودًا من تبويب النماذج.", false)
+                val msg = if (choice == "auto" && db.getSetting("brain.arabicBridge") != "1" && db.getSetting("brain.cloudFallback") != "1")
+                    "عقل DRAK غير مضبوط أو معطّل، ولم تفعّل الرجوع إلى مزودات الشركات، فلن أرسل رسالتك إلى جهة خارجية. اضبط خادم DRAK LLM من تبويب النماذج، أو اختر مزودًا صراحةً."
+                else "لا يوجد مزود جاهز: أدخل مفتاحًا وفعّل مزودًا من تبويب النماذج."
+                return reply(msg, false)
             }
             var lastError = ""
             for (pid in order) {
