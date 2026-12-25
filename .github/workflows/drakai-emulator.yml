@@ -4,6 +4,11 @@ on:
   push:
     branches: [ main, drak-ai-continue ]
     paths: [ '**', '.github/workflows/drakai-emulator.yml' ]
+
+# Keep CI focused on the newest commit for this branch; main runs remain isolated.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   instrumented:
     runs-on: ubuntu-latest
