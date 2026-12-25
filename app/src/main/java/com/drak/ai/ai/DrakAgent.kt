@@ -149,25 +149,36 @@ class DrakAgent(
     }
 
     private fun providerOrder(choice: String): List<String> {
-        // When the owner explicitly enables the Arabic bridge and leaves the chat on Auto,
-        // send this request only to Gemini. Do not silently fail over to another cloud vendor.
+        // The Arabic bridge is an explicit user opt-in and remains a single-provider route.
         if (choice == "auto" && db.getSetting("brain.arabicBridge") == "1") {
             val arabic = providers.info(Ids.GEMINI)
             return if (arabic != null && arabic.config.enabled && arabic.hasKey) listOf(Ids.GEMINI) else emptyList()
         }
+
         val candidates = providers.candidates()
         val preferred = db.getSetting("router.preferred")
-        // Prefer tool-capable providers, but retain text-only compatible servers as chat fallbacks.
         val withTools = ModelRouter.rank(candidates, TaskNeeds(tools = true), preferred)
         val chatOnly = ModelRouter.rank(candidates, TaskNeeds(tools = false), preferred).filterNot { it.supportsTools }
-        var ranked = (withTools + chatOnly).distinctBy { it.id }.map { it.id }
-        // DRAK LLM is the core brain: when the private server is set up, automatic routing uses ONLY it. Company APIs are used for core chat only if the user turns cloud fallback on (or picks one explicitly).
-        if (Ids.DRAK in ranked && db.getSetting("brain.cloudFallback") != "1") ranked = listOf(Ids.DRAK)
-        return when {
-            choice == "auto" -> ranked
-            db.getSetting("router.fallback") == "1" -> listOf(choice) + ranked.filter { it != choice }
-            else -> listOf(choice)
+        val ranked = (withTools + chatOnly).distinctBy { it.id }.map { it.id }
+
+        if (choice == "auto") {
+            val drak = providers.info(Ids.DRAK)
+            val drakReady = drak != null && drak.config.enabled && drak.hasKey
+            val cloudFallbackAllowed = db.getSetting("brain.cloudFallback") == "1"
+
+            // Core automatic chat always prefers the private DRAK endpoint.
+            // Company APIs are never selected implicitly when DRAK is missing or fails.
+            // They can participate only after the owner explicitly enables cloud fallback.
+            return when {
+                drakReady && !cloudFallbackAllowed -> listOf(Ids.DRAK)
+                drakReady && cloudFallbackAllowed -> listOf(Ids.DRAK) + ranked.filter { it != Ids.DRAK }
+                !drakReady && cloudFallbackAllowed -> ranked
+                else -> emptyList()
+            }
         }
+
+        // A manually selected provider is an explicit per-request choice.
+        return if (db.getSetting("router.fallback") == "1") listOf(choice) + ranked.filter { it != choice } else listOf(choice)
     }
 
     private suspend fun approve(tid: Long, spec: ToolSpec, args: JSONObject): Boolean {

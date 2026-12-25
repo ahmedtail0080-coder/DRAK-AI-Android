@@ -61,3 +61,9 @@ These results apply to the protected starting HEAD. A new CI run is required for
 
 - `DrakAgent.continuityBlock()` still said the owner required random initialization only. This contradicted the 2026-12-25 owner decision allowing a pretrained open-weight base. The stale prompt has been corrected to identify Qwen3-0.6B Q4_K_M as the first evaluation candidate, Qwen3.5-0.8B as the upgrade candidate, and the NumPy engine as research only.
 - Source inspection of `DrakApp`, `BrainCard`, `DrakAgent`, `ProviderManager`, and `ModelRegistry` found that the registry/evaluation logic is pure in-memory code with unit coverage, but no proven production wiring into persistent model activation or the chat route. The BrainCard configures/tests an OpenAI-compatible endpoint directly. This is recorded as an integration gap; no new feature was added to close it in this audit pass.
+
+## Core-chat provider routing correction
+
+- Source review found `DrakAgent.providerOrder("auto")` could rank company providers even when no private DRAK endpoint was configured and the cloud-fallback setting was off. This contradicted the project's independence/no-surprise-billing requirement.
+- Corrected automatic routing: use only the ready private DRAK endpoint by default; if unavailable, report no private brain. Company providers enter automatic core chat only when the owner explicitly enables `brain.cloudFallback`. A manually selected provider remains a per-request explicit choice; the separately enabled Arabic bridge remains explicit. Meeting participants are unaffected.
+- No new tests were added as part of this correction; the existing CI workflows are being used for build/unit/emulator validation.

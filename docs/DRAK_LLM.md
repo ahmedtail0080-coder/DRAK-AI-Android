@@ -52,6 +52,10 @@ When GGUF weights run locally through llama.cpp, text inference does not call Op
 The current `ModelRegistry` and `BrainStatusResolver` are pure logic helpers. The inspected runtime wiring (`DrakApp`), chat/UI path (`DrakAgent`, `BrainCard`), and provider manager configure/test a private OpenAI-compatible endpoint directly; these paths do not show a persistent registry + real-inference EvalGate activation check. Treat the registry gate as **not production-wired** until a call-site and persistence audit proves otherwise and the gate actually blocks unapproved model routing. Do not describe the app as enforcing the model release gate today.
 
 
+### Automatic core-chat routing rule
+
+The app's automatic chat route must not silently select a company API. It first uses the configured private DRAK endpoint only. If DRAK is missing/unavailable, automatic chat reports that no private brain is ready unless the owner has explicitly enabled `brain.cloudFallback`. A manually selected provider is an explicit per-request choice. The separately enabled Arabic bridge remains an explicit single-provider opt-in. Meeting participants/advisers remain independently selectable.
+
 ## Device and integration constraints
 
 Target device: OPPO A3s / CPH1803, Android 8.1 / API 27, 2 GB RAM, Snapdragon 450. The selected file is 397 MB on disk at the pinned revision. File size is not peak runtime RAM: model tensors, context/KV cache, compute buffers, native runtime, Android, and the rest of the app all require memory. Do not claim this fits just because the file is smaller than available storage.
