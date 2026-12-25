@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit
  * is left or the app goes to the background. Quality on real devices is NOT verified.
  */
 class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
+    private val lock = Any()
+    private var generation = 0L
     private var provider: ProcessCameraProvider? = null
     private var executor: ThreadPoolExecutor? = null
     private var lastAnalysis = 0L
@@ -29,23 +31,56 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
     fun hasFrontCamera(): Boolean = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FRONT)
 
     fun start(owner: LifecycleOwner, onError: (String) -> Unit) {
+        // A permission/screen transition may stop tracking before CameraX finishes initializing.
+        // The generation token prevents that late callback from turning the camera back on.
+        val ticket = synchronized(lock) { ++generation }
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
+            var exec: ThreadPoolExecutor? = null
             try {
-                val p = future.get(); provider = p
-                val exec = ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, LinkedBlockingQueue()); executor = exec
+                val p = future.get()
+                exec = ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, LinkedBlockingQueue(1)).apply {
+                    rejectedExecutionHandler = ThreadPoolExecutor.DiscardOldestPolicy()
+                }
                 val analysis = ImageAnalysis.Builder().setTargetResolution(Size(320, 240))
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
                 analysis.setAnalyzer(exec) { img -> try { analyse(img) } finally { img.close() } }
-                p.unbindAll()
-                p.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
-            } catch (e: Exception) { onError("تعذّر تشغيل الكاميرا الأمامية لتتبع الوجه") }
+                val bound = synchronized(lock) {
+                    if (ticket != generation) false
+                    else {
+                        provider = p
+                        executor = exec
+                        lastAnalysis = 0L
+                        p.unbindAll()
+                        p.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                        true
+                    }
+                }
+                if (!bound) exec.shutdownNow()
+            } catch (e: Exception) {
+                val active = synchronized(lock) {
+                    if (ticket == generation) {
+                        runCatching { provider?.unbindAll() }
+                        provider = null
+                        executor?.shutdownNow()
+                        executor = null
+                        true
+                    } else false
+                }
+                exec?.shutdownNow()
+                if (active) onError("تعذّر تشغيل الكاميرا الأمامية لتتبع الوجه")
+            }
         }, ContextCompat.getMainExecutor(context))
     }
 
     fun stop() {
-        runCatching { provider?.unbindAll() }; provider = null
-        executor?.shutdown(); executor = null
+        synchronized(lock) {
+            generation++
+            runCatching { provider?.unbindAll() }
+            provider = null
+            executor?.shutdownNow()
+            executor = null
+        }
         tracker.reset()
     }
 
