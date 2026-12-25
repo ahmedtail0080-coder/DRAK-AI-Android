@@ -51,7 +51,7 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
                     if (ticket != generation) false
                     else {
                         analyzer?.let { old -> provider?.unbind(old) }
-                        executor?.shutdownNow()
+                        executor?.shutdown()
                         provider = p
                         analyzer = useCase
                         executor = worker
@@ -73,7 +73,8 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
                         true
                     } else false
                 }
-                exec?.shutdownNow()
+                // Let any already-delivered ImageProxy reach finally { close() }.
+                exec?.shutdown()
                 if (active) onError("تعذّر تشغيل الكاميرا الأمامية لتتبع الوجه")
             }
         }, ContextCompat.getMainExecutor(context))
@@ -85,7 +86,8 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
             analyzer?.let { useCase -> runCatching { provider?.unbind(useCase) } }
             analyzer = null
             provider = null
-            executor?.shutdownNow()
+            // unbind prevents new frames; graceful shutdown drains any queued ImageProxy close().
+            executor?.shutdown()
             executor = null
         }
         tracker.reset()
