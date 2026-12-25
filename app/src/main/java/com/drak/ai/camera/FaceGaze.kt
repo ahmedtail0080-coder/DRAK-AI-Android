@@ -105,10 +105,19 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
             pixels[y * ow + x] = (((v shr 3) shl 11) or ((v shr 2) shl 5) or (v shr 3)).toShort() // gray in RGB565
         }
         val bmp = Bitmap.createBitmap(ow, oh, Bitmap.Config.RGB_565)
-        bmp.copyPixelsFromBuffer(java.nio.ShortBuffer.wrap(pixels))
-        val faces = arrayOfNulls<FaceDetector.Face>(1)
-        val n = FaceDetector(ow, oh, 1).findFaces(bmp, faces)
-        bmp.recycle()
-        if (n > 0 && faces[0] != null) { val m = PointF(); faces[0]!!.getMidPoint(m); tracker.onFace(m.x / ow, m.y / oh, now) } else tracker.onNoFace(now)
+        try {
+            bmp.copyPixelsFromBuffer(java.nio.ShortBuffer.wrap(pixels))
+            val faces = arrayOfNulls<FaceDetector.Face>(1)
+            val count = FaceDetector(ow, oh, 1).findFaces(bmp, faces)
+            if (count > 0 && faces[0] != null) {
+                val midpoint = PointF()
+                faces[0]!!.getMidPoint(midpoint)
+                tracker.onFace(midpoint.x / ow, midpoint.y / oh, now)
+            } else {
+                tracker.onNoFace(now)
+            }
+        } finally {
+            bmp.recycle()
+        }
     }
 }
