@@ -101,18 +101,29 @@ jobs:
           DRAKAI_TEST_KEY_ALIAS: ${{ secrets.DRAKAI_TEST_KEY_ALIAS }}
           DRAKAI_TEST_KEY_PASSWORD: ${{ secrets.DRAKAI_TEST_KEY_PASSWORD }}
         run: |
-          mkdir -p dist
+          mkdir -p dist/release dist/test
           ./gradlew :app:assembleDebug --no-daemon -q
-          cp app/build/outputs/apk/debug/app-debug.apk dist/DRAKAI-debug-${GITHUB_SHA::7}.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/test/DRAKAI-debug-${GITHUB_SHA::7}.apk
           ./gradlew :app:clean :app:assembleDebug -PdrakAppIdSuffix=.test --no-daemon -q
-          cp app/build/outputs/apk/debug/app-debug.apk dist/DRAKAI-debug-test-package-${GITHUB_SHA::7}.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/test/DRAKAI-debug-test-package-${GITHUB_SHA::7}.apk
           ./gradlew :app:clean :app:assembleRelease --no-daemon -q
-          cp app/build/outputs/apk/release/app-release.apk dist/DRAKAI-release-${GITHUB_SHA::7}.apk
-      - name: Verify signature and certificate against the reference (stops delivery on mismatch)
+          cp app/build/outputs/apk/release/app-release.apk dist/release/DRAKAI-release-${GITHUB_SHA::7}.apk
+      - name: Verify signatures, Android compatibility and certificate (stops delivery on mismatch)
         run: |
-          for f in dist/*.apk; do echo "== $f"; bash ci/verify-signature.sh "$f" "$REF_CERT" | tee -a signer.txt || { echo "::error::certificate mismatch or invalid signature: $f"; exit 1; }; done
-          (cd dist && sha256sum *.apk | tee SHA256SUMS.txt)
-          for f in dist/*.apk; do echo "== badging $f"; "$ANDROID_HOME"/build-tools/34.0.0/aapt2 dump badging "$f" | grep -E "^package:|minSdkVersion|targetSdkVersion|application-debuggable" | head -5; done
-          cp signer.txt dist/SIGNER_CERT.txt; ls -l dist
+          for f in dist/release/*.apk dist/test/*.apk; do
+            echo "== $f"
+            bash ci/verify-signature.sh "$f" "$REF_CERT" | tee -a signer.txt || { echo "::error::certificate mismatch or invalid signature: $f"; exit 1; }
+            badging=$("$ANDROID_HOME"/build-tools/34.0.0/aapt2 dump badging "$f")
+            echo "$badging" | grep -E "^package:|minSdkVersion|targetSdkVersion|application-debuggable" | head -5
+            echo "$badging" | grep -q "minSdkVersion:'27'" || { echo "::error::APK does not target Android 8.1/API 27 minimum: $f"; exit 1; }
+          done
+          (cd dist/release && sha256sum *.apk | tee SHA256SUMS.txt)
+          (cd dist/test && sha256sum *.apk | tee SHA256SUMS.txt)
+          grep -F "CERT_MATCH=OK" signer.txt >/dev/null || { echo "::error::reference certificate mismatch"; exit 1; }
+          cp signer.txt dist/release/SIGNER_CERT.txt
+          cp signer.txt dist/test/SIGNER_CERT.txt
+          ls -l dist/release dist/test
       - uses: actions/upload-artifact@v4
-        with: { name: drakai-debug-apk, path: dist/* }
+        with: { name: drakai-release-apk, path: dist/release/* }
+      - uses: actions/upload-artifact@v4
+        with: { name: drakai-side-by-side-test-apks, path: dist/test/* }
