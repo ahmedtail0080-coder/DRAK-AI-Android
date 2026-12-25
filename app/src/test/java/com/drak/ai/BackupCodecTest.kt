@@ -13,6 +13,16 @@ class BackupCodecTest {
         tasks = listOf(TaskItem(1, "مهمة", 99L, false, 30), TaskItem(2, "بدون موعد", null, true, 31)),
         meetings = listOf(BackupMeeting("موضوع", 40, listOf(BackupMessage(1, "ChatGPT", "hi", "heard hi", false, 41), BackupMessage(2, "النظام", "x", null, true, 42)))),
         chat = listOf(ChatRow("user", "سؤال", 50)),
+        lessons = listOf(
+            BackupLesson(
+                com.drak.ai.learning.Lesson(
+                    "lesson-1", "الخصوصية", "لا تحفظ مفاتيح API داخل الذاكرة",
+                    com.drak.ai.learning.LessonRights.USER, "manual review", false,
+                    com.drak.ai.learning.LessonStage.APPROVED, null, listOf("pass:independent-check"),
+                ),
+                60L,
+            ),
+        ),
     )
 
     @Test fun roundTripPreservesEverything() {
@@ -23,6 +33,7 @@ class BackupCodecTest {
         assertEquals(snap.tasks.map { Triple(it.title, it.dueAt, it.done) }, back.tasks.map { Triple(it.title, it.dueAt, it.done) })
         assertEquals(snap.meetings, back.meetings)
         assertEquals(snap.chat, back.chat)
+        assertEquals(snap.lessons, back.lessons)
     }
 
     @Test fun tamperingIsDetected() {
@@ -74,6 +85,17 @@ class BackupStructuredCodecTest {
         val v1 = org.json.JSONObject(BackupCodec.encode(snap(), now = 1))
         val payload = org.json.JSONObject(v1.getString("payload")); payload.remove("structured")
         val p = payload.toString(); v1.put("version", 1).put("payload", p).put("sha256", BackupCodec.sha256(p))
-        assertTrue(BackupCodec.decode(v1.toString()).structured.isEmpty())
+        val decoded = BackupCodec.decode(v1.toString())
+        assertTrue(decoded.structured.isEmpty())
+        assertNull("v1-v3 backup does not claim to contain lessons", decoded.lessons)
+    }
+
+    @Test fun legacyVersionThreeBackupWithoutLessonsRemainsReadable() {
+        val root = org.json.JSONObject(BackupCodec.encode(snap(), now = 1))
+        val payload = org.json.JSONObject(root.getString("payload")).apply { remove("lessons") }.toString()
+        root.put("version", 3).put("payload", payload).put("sha256", BackupCodec.sha256(payload))
+        val decoded = BackupCodec.decode(root.toString())
+        assertNull(decoded.lessons)
+        assertTrue(decoded.settings.containsKey("perf.mode"))
     }
 }
