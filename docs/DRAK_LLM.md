@@ -36,7 +36,7 @@ When GGUF weights run locally through llama.cpp, text inference does not call Op
 
 | Item | State |
 |---|---|
-| Android release registry / evaluation gate / rollback | Implemented and previously tested in JVM CI |
+| ModelRegistry / EvalGate / rollback logic | Pure in-memory logic with JVM unit coverage; **NOT wired into persistent app brain activation or the chat route** |
 | Android connection to a private OpenAI-compatible endpoint | Implemented; prior verification used a mock server, not a real model |
 | Qwen3-0.6B Q4_K_M exact artifact downloaded into this repo | **NOT DONE** |
 | llama.cpp runtime built for this app/device | **NOT DONE** |
@@ -46,6 +46,11 @@ When GGUF weights run locally through llama.cpp, text inference does not call Op
 | DRAK persona/skill adapter or fine-tuned DRAK weights | **NOT CREATED** |
 | Model connected to DRAK AI production chat | **NOT CONNECTED** |
 | Actual OPPO A3s memory, latency, heat, and battery measurements | **NOT AVAILABLE** |
+
+## Confirmed integration gap from source inspection
+
+The current `ModelRegistry` and `BrainStatusResolver` are pure logic helpers. The inspected runtime wiring (`DrakApp`), chat/UI path (`DrakAgent`, `BrainCard`), and provider manager configure/test a private OpenAI-compatible endpoint directly; these paths do not show a persistent registry + real-inference EvalGate activation check. Treat the registry gate as **not production-wired** until a call-site and persistence audit proves otherwise and the gate actually blocks unapproved model routing. Do not describe the app as enforcing the model release gate today.
+
 
 ## Device and integration constraints
 
