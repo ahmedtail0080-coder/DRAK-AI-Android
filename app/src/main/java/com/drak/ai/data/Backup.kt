@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.drak.ai.usage.CostBasis
 import com.drak.ai.usage.UsageRecord
+import com.drak.ai.learning.Lesson
+import com.drak.ai.learning.LessonStage
 import java.security.MessageDigest
 
 data class BackupMessage(val msgId: Long, val speaker: String, val text: String, val heard: String?, val isSystem: Boolean, val ts: Long)
@@ -15,6 +17,8 @@ data class BackupStructured(val meeting: MeetingRecord, val members: List<Meetin
 data class BackupConversation(val conversation: Conversation, val messages: List<ConvMessage>)
 data class BackupCheckpoint(val ts: Long, val label: String, val snapshot: String)
 data class BackupProject(val project: Project, val tasks: List<ProjectTask>, val events: List<ProjectEvent>, val checkpoints: List<BackupCheckpoint>)
+/** A reviewed lesson plus its original database timestamp. */
+data class BackupLesson(val lesson: Lesson, val createdAt: Long)
 /** Conversations, projects and layered memory (v3). Ids are remapped on restore. Null in snapshots read from v1/v2 files. */
 data class BackupWork(val conversations: List<BackupConversation>, val projects: List<BackupProject>, val memories: List<MemoryEntry>, val blocks: List<String>)
 
@@ -28,6 +32,8 @@ data class BackupSnapshot(
     val chat: List<ChatRow>,
     val structured: List<BackupStructured> = emptyList(),
     val work: BackupWork? = null,
+    /** Null means an older v1-v3 backup did not contain lessons; restore must preserve current lessons. */
+    val lessons: List<BackupLesson>? = null,
 )
 
 class BackupException(message: String) : Exception(message)
@@ -39,7 +45,7 @@ class BackupException(message: String) : Exception(message)
  */
 object BackupCodec {
     const val FORMAT = "drak-backup"
-    const val VERSION = 3
+    const val VERSION = 4
 
     fun sha256(s: String): String =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
@@ -57,6 +63,14 @@ object BackupCodec {
             put("chat", JSONArray().also { a -> s.chat.forEach { a.put(JSONObject().put("role", it.role).put("content", it.content).put("ts", it.ts)) } })
             s.work?.let { put("work", workToJson(it)) }
             put("structured", JSONArray().also { a -> s.structured.forEach { a.put(structuredToJson(it)) } })
+            put("lessons", JSONArray().also { a -> s.lessons.orEmpty().forEach { b ->
+                val l = b.lesson
+                a.put(JSONObject().put("id", l.id).put("skill", l.skill).put("text", l.text)
+                    .put("sourceModel", l.sourceModel).put("context", l.context).put("sensitive", l.sensitive)
+                    .put("stage", l.stage.name).putN("rejectReason", l.rejectReason)
+                    .put("checks", JSONArray().also { checks -> l.checks.forEach { checks.put(it) } })
+                    .put("createdAt", b.createdAt))
+            } })
             put("meetings", JSONArray().also { a ->
                 s.meetings.forEach { m ->
                     a.put(JSONObject().put("topic", m.topic).put("startedAt", m.startedAt).put("messages", JSONArray().also { ma ->
@@ -166,6 +180,18 @@ object BackupCodec {
             chat = arr("chat") { ChatRow(it.getString("role"), it.getString("content"), it.getLong("ts")) },
             structured = arr("structured") { structuredFromJson(it) },
             work = p.optJSONObject("work")?.let { workFromJson(it) },
+            lessons = if (p.has("lessons")) arr("lessons") { item ->
+                val stage = LessonStage.values().firstOrNull { it.name == item.optString("stage") } ?: LessonStage.REJECTED
+                val checks = item.optJSONArray("checks")?.let { a -> (0 until a.length()).map { i -> a.getString(i) } } ?: emptyList()
+                BackupLesson(
+                    Lesson(
+                        item.getString("id"), item.getString("skill"), item.getString("text"),
+                        item.getString("sourceModel"), item.getString("context"), item.optBoolean("sensitive"),
+                        stage, item.strN("rejectReason"), checks,
+                    ),
+                    item.getLong("createdAt"),
+                )
+            } else null,
             meetings = arr("meetings") { m ->
                 BackupMeeting(m.getString("topic"), m.getLong("startedAt"), m.getJSONArray("messages").let { ma ->
                     (0 until ma.length()).map { i ->
