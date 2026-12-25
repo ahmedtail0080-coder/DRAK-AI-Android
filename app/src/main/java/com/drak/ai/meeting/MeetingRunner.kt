@@ -103,7 +103,7 @@ class MeetingRunner(
         val errs = MeetingValidator.validate(s, providerViews())
         if (errs.isNotEmpty()) return Result.failure(IllegalArgumentException(errs.joinToString("؛ ")))
         val views = providerViews()
-        repo.updateMeeting(cur.copy(name = s.name.ifBlank { s.goal.take(40) }, goal = s.goal.trim(), context = s.context.trim(), managerId = s.managerId, maxRounds = s.maxRounds,
+        repo.updateMeeting(cur.copy(name = s.name.ifBlank { s.goal.take(40) }, goal = s.goal.trim(), context = LearningMeetingContext.encode(s.context, s.learningSession), managerId = s.managerId, maxRounds = s.maxRounds,
             maxMinutes = s.maxMinutes, budgetMicro = s.budgetMicro, budgetCurrency = s.budgetCurrency, objections = s.objections, summaryEnabled = s.summaryEnabled))
         repo.replaceMembers(id, s.members.mapIndexed { i, m -> MeetingMemberRow(id, m.providerId, m.providerId, views.getValue(m.providerId).model, (if (s.learningSession) {
                 if (m.providerId == s.managerId) MeetingRole.TEACHER else (m.role ?: MeetingRole.STUDENT)
