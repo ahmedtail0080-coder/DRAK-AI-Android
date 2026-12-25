@@ -5,6 +5,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.drak.ai.data.*
 import com.drak.ai.model.Message
+import com.drak.ai.learning.Lesson
+import com.drak.ai.learning.LessonRights
+import com.drak.ai.learning.LessonStage
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -62,6 +66,8 @@ class DatabaseTest {
         val src = fresh("src_${System.nanoTime()}.db")
         src.addNote("ملاحظة", "محتوى"); src.addTask("مهمة", 5L); src.addMemory("preference", "ذاكرة")
         src.setSetting("perf.mode", "lite"); src.addChat("user", "مرحبا")
+        src.lessons.save(Lesson("approved-lesson", "الخصوصية", "لا تحفظ كلمات المرور أو مفاتيح API", LessonRights.USER,
+            "user-approved", false, LessonStage.APPROVED, null, listOf("pass:owner-check")), now = 77L)
         val id = src.createMeeting("اجتماع")
         src.saveMessage(id, Message(1, "chatgpt", "ChatGPT", "كلام", heardText = "سمعت"))
         val file = BackupManager(src).export()
@@ -76,7 +82,26 @@ class DatabaseTest {
         assertEquals(5L, dst.listTasks(true).single().dueAt)
         assertTrue(dst.exportLatest().contains("سمعت"))
         assertEquals("مرحبا", dst.recentChat(5).single().content)
+        val restoredLesson = dst.lessons.list().single()
+        assertEquals("approved-lesson", restoredLesson.id)
+        assertEquals(LessonStage.APPROVED, restoredLesson.stage)
+        assertEquals(listOf("pass:owner-check"), restoredLesson.checks)
+        assertEquals(77L, dst.lessons.backupRows().single().createdAt)
         src.close(); dst.close()
+    }
+
+    @Test fun restoringLegacyBackupPreservesLessonsThatWereNotInItsFormat() {
+        val db = fresh("legacy_backup.db")
+        val kept = Lesson("keep-lesson", "الذاكرة", "حقيقة راجعها المستخدم ولا يجب فقدها", LessonRights.USER,
+            "already on device", false, LessonStage.APPROVED, null, listOf("pass:review"))
+        db.lessons.save(kept, now = 123L)
+        val root = JSONObject(BackupManager(db).export())
+        val payload = JSONObject(root.getString("payload")).apply { remove("lessons") }.toString()
+        root.put("version", 3).put("payload", payload).put("sha256", BackupCodec.sha256(payload))
+        db.lessons.save(kept.copy(id = "newer-device-lesson"), now = 456L)
+        BackupManager(db).restore(root.toString())
+        assertEquals(setOf("keep-lesson", "newer-device-lesson"), db.lessons.list().map { it.id }.toSet())
+        db.close()
     }
 
     @Test fun corruptBackupDoesNotTouchData() {
