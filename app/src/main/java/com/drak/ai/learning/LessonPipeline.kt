@@ -74,6 +74,34 @@ object LessonRights {
 }
 
 /** Candidate lessons from a finished meeting: only what the participants AGREED on plus the recommendation. Opinions/disagreements/unverified items are never lessons. */
+
+    /**
+     * Learning-session output is stored as reviewable knowledge candidates. It is NOT automatically
+     * promoted to weight-training data: external model output rights default to memory-only.
+     */
+    fun fromLearningMeeting(
+        meetingId: Long,
+        goal: String,
+        teacherId: String,
+        studentId: String,
+        opinions: Map<String, String>,
+        agreements: List<String>,
+        recommendation: String,
+        structured: Boolean,
+    ): List<Lesson> {
+        if (!structured) return emptyList()
+        val skill = goal.trim().replace(Regex("\\s+"), " ").take(40).ifBlank { "تعلم دحروجة" }
+        val texts = buildList {
+            opinions[teacherId]?.takeIf { it.length >= 12 }?.let { add("شرح المعلّم: $it") }
+            opinions[studentId]?.takeIf { it.length >= 12 }?.let { add("إعادة شرح المتعلّم: $it") }
+            agreements.map { it.trim() }.filter { it.length >= 12 }.forEach { add("نقطة تعليمية متفق عليها: $it") }
+            recommendation.trim().takeIf { it.length >= 12 }?.let { add("خطوة متابعة مقترحة: $it") }
+        }.distinct().take(8)
+        return texts.mapIndexed { i, text ->
+            Lesson("lm$meetingId-$i", skill, text.take(600), LessonRights.MEETING, "learning-meeting:$meetingId")
+        }
+    }
+
 object LessonExtractor {
     fun fromMeeting(meetingId: Long, goal: String, agreements: List<String>, recommendation: String, structured: Boolean): List<Lesson> {
         if (!structured) return emptyList()
