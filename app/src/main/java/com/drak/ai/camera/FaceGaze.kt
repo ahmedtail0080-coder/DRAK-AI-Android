@@ -39,12 +39,13 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
             var exec: ThreadPoolExecutor? = null
             try {
                 val p = future.get()
-                exec = ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, LinkedBlockingQueue(1)).apply {
+                val worker = ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, LinkedBlockingQueue(1)).apply {
                     rejectedExecutionHandler = ThreadPoolExecutor.DiscardOldestPolicy()
                 }
+                exec = worker
                 val analysis = ImageAnalysis.Builder().setTargetResolution(Size(320, 240))
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-                analysis.setAnalyzer(exec) { img -> try { analyse(img) } finally { img.close() } }
+                analysis.setAnalyzer(worker) { img -> try { analyse(img) } finally { img.close() } }
                 val bound = synchronized(lock) {
                     if (ticket != generation) false
                     else {
@@ -56,7 +57,7 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
                         true
                     }
                 }
-                if (!bound) exec.shutdownNow()
+                if (!bound) worker.shutdownNow()
             } catch (e: Exception) {
                 val active = synchronized(lock) {
                     if (ticket == generation) {
