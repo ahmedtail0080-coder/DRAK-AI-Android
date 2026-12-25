@@ -214,7 +214,7 @@ class MeetingRunner(
         try {
             val learningSession = LearningMeetingContext.isLearning(rec.context)
             val sessionInstruction = if (learningSession) {
-                "\nThis is a supervised DRAK learning session. The TEACHER must teach the topic step by step with examples and short checks. The STUDENT is Dahrooga trainee: ask questions, explain the lesson back, solve a fresh example, identify gaps and accept corrections. Produce reviewable learning notes; never claim model-weight training.\n"
+                "[DRAK_LEARNING_SESSION]\\nThis is a supervised DRAK learning session. The TEACHER must teach the topic step by step with examples and short checks. The STUDENT is Dahrooga trainee: ask questions, explain the lesson back, solve a fresh example, identify gaps and accept corrections. Produce reviewable learning notes; never claim model-weight training.\\n"
             } else ""
             val cleanContext = LearningMeetingContext.visible(rec.context)
             val goal = rec.goal + sessionInstruction + if (cleanContext.isNotBlank()) "\nContext from the manager: $cleanContext" else ""
