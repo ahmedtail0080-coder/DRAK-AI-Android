@@ -83,7 +83,7 @@ class BackupStructuredCodecTest {
 
     @Test fun version1BackupsStillRestore() {
         val v1 = org.json.JSONObject(BackupCodec.encode(snap(), now = 1))
-        val payload = org.json.JSONObject(v1.getString("payload")); payload.remove("structured")
+        val payload = org.json.JSONObject(v1.getString("payload")); payload.remove("structured"); payload.remove("lessons")
         val p = payload.toString(); v1.put("version", 1).put("payload", p).put("sha256", BackupCodec.sha256(p))
         val decoded = BackupCodec.decode(v1.toString())
         assertTrue(decoded.structured.isEmpty())
