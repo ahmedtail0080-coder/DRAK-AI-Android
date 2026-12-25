@@ -19,7 +19,7 @@ import com.drak.ai.core.AppContainer
  * or the Vision screen using the camera all stop it.
  */
 @Composable
-fun FaceTrackingEffect(c: AppContainer, lite: Boolean) {
+fun FaceTrackingEffect(c: AppContainer, lite: Boolean, characterVisible: Boolean) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val enabled by c.gazeEnabled.collectAsState()
@@ -32,7 +32,7 @@ fun FaceTrackingEffect(c: AppContainer, lite: Boolean) {
         owner.lifecycle.addObserver(ob); onDispose { owner.lifecycle.removeObserver(ob) }
     }
     val perm = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    val run = persona && GazePolicy.shouldRun(enabled, perm, c.faceGaze.hasFrontCamera(), resumed, cam.mustShowIndicator, lite)
+    val run = persona && GazePolicy.shouldRun(enabled, perm, c.faceGaze.hasFrontCamera(), resumed && characterVisible, cam.mustShowIndicator, lite)
     DisposableEffect(run) {
         if (run) c.faceGaze.start(owner) { error = it; c.setGaze(false) }
         onDispose { c.faceGaze.stop() }
