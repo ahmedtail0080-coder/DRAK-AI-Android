@@ -114,5 +114,59 @@ class Pipeline(unittest.TestCase):
             s.shutdown(); s.server_close()
 
 
+class TrainingEdges(unittest.TestCase):
+    def setUp(self):
+        self.cfg = Config(vocab=8, d=4, n_layers=1, n_heads=1, d_ff=8, ctx=4)
+
+    def test_batcher_accepts_exactly_one_next_token_window(self):
+        from drakllm.train import batches
+        tokens = np.arange(5, dtype=np.int64)
+        x, y = next(batches(tokens, self.cfg, 1, np.random.default_rng(0)))
+        np.testing.assert_array_equal(x, [[0, 1, 2, 3]])
+        np.testing.assert_array_equal(y, [[1, 2, 3, 4]])
+
+    def test_batcher_can_sample_the_last_valid_start(self):
+        from drakllm.train import batches
+
+        class LastStart:
+            def integers(self, low, high, size):
+                self.bounds = (low, high, size)
+                return np.full(size, high - 1, dtype=np.int64)
+
+        rng = LastStart()
+        x, y = next(batches(np.arange(6, dtype=np.int64), self.cfg, 1, rng))
+        self.assertEqual((0, 2, 1), rng.bounds)
+        np.testing.assert_array_equal(x, [[1, 2, 3, 4]])
+        np.testing.assert_array_equal(y, [[2, 3, 4, 5]])
+
+    def test_batcher_rejects_corpus_without_next_token_target(self):
+        from drakllm.train import batches
+        with self.assertRaisesRegex(ValueError, "ctx\\+1"):
+            next(batches(np.arange(4), self.cfg, 1, np.random.default_rng(0)))
+
+    def test_train_creates_new_log_directory_and_closes_log(self):
+        from drakllm.train import train
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as root:
+            out = os.path.join(root, "new-run")
+            params = init_params(self.cfg, seed=3)
+            result, log = train(
+                params, self.cfg, np.arange(12, dtype=np.int64) % self.cfg.vocab,
+                None, steps=1, batch=1, lr=1e-3, warm=0, log_every=1, out_dir=out,
+            )
+            self.assertEqual(1, result["steps"])
+            self.assertEqual(1, len(log))
+            self.assertTrue(Path(out, "train_log.jsonl").is_file())
+            with open(Path(out, "train_log.jsonl"), encoding="utf-8") as f:
+                self.assertEqual(1, len(f.readlines()))
+
+    def test_schedule_rejects_invalid_warmup_and_zero_steps(self):
+        from drakllm.train import lr_at
+        with self.assertRaises(ValueError):
+            lr_at(0, 0, 1e-3, 0)
+        with self.assertRaises(ValueError):
+            lr_at(0, 2, 1e-3, 3)
+
+
 if __name__ == "__main__":
     unittest.main()
