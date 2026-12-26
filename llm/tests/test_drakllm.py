@@ -198,8 +198,8 @@ class ResumeAndTextRun(unittest.TestCase):
         self.assertIn("llm", m["rejected"]); self.assertFalse(m["usable_as_assistant"])
         self.assertEqual(m["result"]["steps_done"], 30)
         self.assertTrue(os.path.exists(os.path.join(d, "out", "resume_state.npz")))
-        m2 = cli.run_text(man, os.path.join(d, "out"), vocab=300, d=16, layers=1, heads=2, dff=24, ctx=16, steps=40, batch=4, resume=True)
-        self.assertEqual(m2["result"]["steps_done"], 40)
+        with self.assertRaises(SystemExit):  # a different step budget changes the LR schedule: exact resume is refused
+            cli.run_text(man, os.path.join(d, "out"), vocab=300, d=16, layers=1, heads=2, dff=24, ctx=16, steps=40, batch=4, resume=True)
 
 
 if __name__ == "__main__":

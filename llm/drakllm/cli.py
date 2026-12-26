@@ -174,7 +174,7 @@ def _load_resume_checkpoint(out, expected_cfg, expected_signature):
     )
 
 
-def run_text(manifest_path, out, vocab=4000, d=128, layers=3, heads=4, dff=384, ctx=128, steps=2000, batch=16, lr=3e-3, resume=False, seed=0):
+def run_text(manifest_path, out, vocab=4000, d=128, layers=3, heads=4, dff=384, ctx=128, steps=2000, batch=16, lr=3e-3, resume=False, seed=0, stop_at=None):
     """Train a ~1M-parameter random-init Transformer on licensed text; --resume requires an exact checkpoint/state pair."""
     import time
     from .train import load_state, save_state
@@ -226,7 +226,7 @@ def run_text(manifest_path, out, vocab=4000, d=128, layers=3, heads=4, dff=384, 
     t0 = time.time()
     res, log = train(
         p, cfg, tr, va, steps, batch=batch, lr=lr, seed=seed, out_dir=out,
-        ckpt_every=max(50, steps // 20), meta=meta, state=state,
+        ckpt_every=max(50, steps // 20), meta=meta, state=state, stop_at=stop_at,
     )
     final_meta = dict(meta)
     final_meta["training_step"] = int(state.get("step", 0))
@@ -259,11 +259,11 @@ if __name__ == "__main__":
     t.add_argument("manifest"); t.add_argument("out")
     for k, d_ in (("vocab", 4000), ("d", 128), ("layers", 3), ("heads", 4), ("dff", 384), ("ctx", 128), ("steps", 2000), ("batch", 16)):
         t.add_argument("--" + k, type=int, default=d_)
-    t.add_argument("--lr", type=float, default=3e-3); t.add_argument("--resume", action="store_true")
+    t.add_argument("--lr", type=float, default=3e-3); t.add_argument("--resume", action="store_true"); t.add_argument("--stop-at", type=int, default=None, help="stop early at this step (split a run; resume later with the same flags)")
     a = ap.parse_args()
     if a.cmd == "fixture":
         m = run_fixture(a.out)
         print(json.dumps({k: m[k] for k in ("params", "initial_val_loss", "result", "checkpoint_sha256")}, indent=1))
     else:
-        m = run_text(a.manifest, a.out, a.vocab, a.d, a.layers, a.heads, a.dff, a.ctx, a.steps, a.batch, a.lr, a.resume)
+        m = run_text(a.manifest, a.out, a.vocab, a.d, a.layers, a.heads, a.dff, a.ctx, a.steps, a.batch, a.lr, a.resume, stop_at=a.stop_at)
         print(json.dumps({k: m[k] for k in ("params", "vocab", "data", "rejected", "result")}, indent=1, ensure_ascii=False))
