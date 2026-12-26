@@ -292,10 +292,20 @@ class DrakAgent(
         var ranked = (withTools + chatOnly).distinctBy { it.id }.map { it.id }
         // The core brain is private DRAK only by default. If it is absent/unreachable, do not silently route to a company model.
         if (choice == "auto") {
+            // Approval needs both a persisted ACTIVE release and a current-process authenticated
+            // server probe whose weights fingerprint matches that exact release.
+            val activeWeightsSha256 = runCatching {
+                db.brainReleases.loadRegistry().active()?.weightsSha256
+            }.getOrNull()
+            val drakApproved = ModelRouter.matchesApprovedWeights(
+                activeWeightsSha256,
+                providers.verifiedDRAKWeightsSha256(),
+            )
             ranked = ModelRouter.rankCoreBrain(
                 candidates,
                 Ids.DRAK,
                 cloudFallback = db.getSetting("brain.cloudFallback") == "1",
+                drakApproved = drakApproved,
                 preferredId = preferred,
                 needs = TaskNeeds(tools = false),
             ).map { it.id }
