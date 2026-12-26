@@ -57,10 +57,11 @@ class BrainBackupRestoreTest {
 
     @Test fun restoreKeepsBrainProvenanceButNeverRestoresActiveApproval() {
         val source = database("source")
+        activate(source, "0.0.9", "e".repeat(64))
         activate(source, "0.1.0", "a".repeat(64))
         val original = source.brainReleases.loadRegistry()
         assertEquals("0.1.0", original.active()!!.version)
-        assertEquals(listOf("0.1.0"), original.activationHistory())
+        assertEquals(listOf("0.0.9", "0.1.0"), original.activationHistory())
 
         val backup = BackupManager(source).export()
         assertFalse("weights files must not be embedded", backup.contains("modelState"))
@@ -70,13 +71,18 @@ class BrainBackupRestoreTest {
         BackupManager(restored).restore(backup)
         val after = restored.brainReleases.loadRegistry()
         assertNull("restore must not re-activate a brain without a fresh current-device probe", after.active())
-        assertTrue(after.activationHistory().isEmpty())
-        val candidate = after.all().single()
-        assertEquals("0.1.0", candidate.version)
+        assertEquals(listOf("0.0.9"), after.activationHistory())
+        val candidate = after.all().single { it.version == "0.1.0" }
         assertEquals(ReleaseStatus.CANDIDATE, candidate.status)
         assertEquals("a".repeat(64), candidate.weightsSha256)
         assertEquals("b".repeat(64), candidate.eval!!.datasetSha256)
         assertEquals(0, candidate.eval!!.safetyFailures)
+        assertEquals(ReleaseStatus.RETIRED, after.all().single { it.version == "0.0.9" }.status)
+
+        // After a fresh owner review, the candidate can be reactivated and rollback returns to the older release.
+        assertEquals(GateResult.Pass, after.activate("0.1.0"))
+        assertEquals("0.0.9", after.rollback().getOrThrow())
+        assertEquals("0.0.9", restored.brainReleases.loadRegistry().active()!!.version)
     }
 
     @Test fun legacyBackupWithoutBrainRegistryPreservesCurrentBrainRecords() {
