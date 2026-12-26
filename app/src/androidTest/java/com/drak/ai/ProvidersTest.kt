@@ -99,15 +99,15 @@ class ProvidersTest {
 
     @Test fun drakBrainConfigureTestAndClear() {
         assertNull(pm.brain())
-        assertNotNull(pm.configureBrain("http://example.com", "drak-1", ""))              // plain HTTP to a remote host is refused
+        assertNotNull(pm.configureBrain("http://example.com", "drak-llm", ""))              // plain HTTP to a remote host is refused
         assertNotNull(pm.configureBrain("https://gpu.example.com", "", ""))              // model name required
-        assertNotNull(pm.configureBrain("http://127.0.0.1:${server.port}", "drak-1", "tok-123456"))
+        assertNotNull(pm.configureBrain("http://127.0.0.1:${server.port}", "drak-llm", "tok-123456"))
         assertNull(pm.brain())
         assertFalse(pm.info("drak-llm")?.hasKey ?: false)
-        assertNull(pm.configureBrain("http://127.0.0.1:${server.port}", "drak-1", "tok-123456789012345678901234"))
+        assertNull(pm.configureBrain("http://127.0.0.1:${server.port}", "drak-llm", "tok-123456789012345678901234"))
         val c = pm.brain()!!
         assertEquals("drak-llm", c.id); assertTrue(pm.info("drak-llm")!!.hasKey)
-        assertNotNull(pm.configureBrain("http://127.0.0.1:${server.port}", "drak-1", "short")) // invalid replacement must not overwrite saved token
+        assertNotNull(pm.configureBrain("http://127.0.0.1:${server.port}", "drak-llm", "short")) // invalid replacement must not overwrite saved token
         assertTrue(pm.info("drak-llm")!!.hasKey)
         server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"OK"}}]}"""))
         server.enqueue(MockResponse().setBody("""{"model_id":"drak-llm","format":"drak-llm-pytorch","weights_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","tokenizer_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","pretrained_weights_used":false,"third_party_model_outputs_used":false}"""))
@@ -115,6 +115,13 @@ class ProvidersTest {
         val r = runBlocking { pm.test("drak-llm") }
         assertTrue(r, r.startsWith("متصل"))
         assertEquals("OK", pm.brain()!!.lastStatus)
+        assertEquals("a".repeat(64), pm.verifiedDRAKWeightsSha256())
+        pm.setModel("drak-llm", "different-model")
+        assertNull(pm.verifiedDRAKWeightsSha256()) // model changes invalidate the tested weights identity
+        pm.setModel("drak-llm", "drak-llm")
+        server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"OK"}}]}"""))
+        server.enqueue(MockResponse().setBody("""{"model_id":"drak-llm","format":"drak-llm-pytorch","weights_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","tokenizer_sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","pretrained_weights_used":false,"third_party_model_outputs_used":false}"""))
+        assertTrue(runBlocking { pm.test("drak-llm") }.startsWith("متصل"))
         assertEquals("a".repeat(64), pm.verifiedDRAKWeightsSha256())
         val req = server.takeRequest()
         assertTrue(req.path!!.endsWith("/chat/completions")); assertEquals("Bearer tok-123456789012345678901234", req.getHeader("Authorization"))
