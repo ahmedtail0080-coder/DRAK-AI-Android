@@ -236,6 +236,12 @@ def prepare(
             "rights_training": True,
             "origin": "human",
             "kind": "chat_jsonl",
+            "role_mapping": {
+                "speaker": "user",
+                "listener": "assistant",
+                "semantics": "human-human dialogue remapped only for experimental role-conditioned continuation; listener turns are not AI-authored",
+                "source_language": "Modern Standard Arabic",
+            },
         }]
     }
     (output_dir / "PROVENANCE.json").write_text(
