@@ -17,15 +17,24 @@ Why: the app already speaks to an OpenAI-compatible server and allows plain HTTP
      MODEL_DIR="$HOME/models"
    fi
    mkdir -p "$MODEL_DIR"
-   printf 'Model directory: %s\\n' "$MODEL_DIR"
+   printf 'Model directory: %s\n' "$MODEL_DIR"
+   printf '%s\n' "$MODEL_DIR" > "$HOME/.drak-model-dir"
    df -h "$MODEL_DIR"
    ```
    On Termux, `~/storage/external-1`—when the device exposes it—is Termux's private app directory on the external SD card, not the SD-card root. If it is absent or not writable, do not assume the card is accessible; use `~/models` only after checking free space. ([Termux storage documentation](https://github.com/termux/termux-tools/blob/master/doc/termux.1.md.in); [external-storage issue](https://github.com/termux/termux-app/issues/4439))
-4. Download the exact file documented in docs/DRAK_LLM.md (`Qwen3-0.6B-Q4_K_M.gguf`, pinned URL there) into the `MODEL_DIR` printed above. Check the file with `sha256sum "$MODEL_DIR/Qwen3-0.6B-Q4_K_M.gguf"` and compare it with the pinned SHA-256 in docs/DRAK_LLM.md. Keep the executable `llama-server` in Termux's package path; use the SD card for the model data file only.
-4. Start it with a small context to save RAM:
-   `llama-server -m ~/models/Qwen3-0.6B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -c 1024 -t 4 --alias qwen3-0.6b`
-   (`-t 4` = four cores. Add `--api-key <token>` if you want one.)
-5. In DRAK AI → Models tab → DRAK LLM: address `http://127.0.0.1:8080`, model name `qwen3-0.6b`, Save, then "اختبار الاتصال". The result now says exactly which stage failed (not configured / server unreachable / key rejected / model name not found / inference failed) and, on success, shows the model's real answer to an Arabic question. A good connection proves only that text came back, not that the model reasons well.
-6. Keep Termux alive: acquire its wake lock (`termux-wake-lock`) and exclude Termux from ColorOS battery optimisation, otherwise the server is killed in the background.
+4. Download the exact file documented in docs/DRAK_LLM.md (`Qwen3-0.6B-Q4_K_M.gguf`, pinned URL there) into the directory selected above. The saved path is in `$HOME/.drak-model-dir`. Check it:
+   ```sh
+   MODEL_DIR="$(cat "$HOME/.drak-model-dir")"
+   sha256sum "$MODEL_DIR/Qwen3-0.6B-Q4_K_M.gguf"
+   ```
+   Compare the SHA-256 with the pinned value in docs/DRAK_LLM.md. Keep the executable `llama-server` in Termux's package path; use the SD card for the model data file only.
+5. Start the server (the model path is read from the saved location):
+   ```sh
+   MODEL_DIR="$(cat "$HOME/.drak-model-dir")"
+   llama-server -m "$MODEL_DIR/Qwen3-0.6B-Q4_K_M.gguf" --host 127.0.0.1 --port 8080 -c 1024 -t 4 --alias qwen3-0.6b
+   ```
+   (`-t 4` = four CPU threads. Add `--api-key <token>` only if you also configure the same token in the app.)
+6. In DRAK AI → Models tab → DRAK LLM: address `http://127.0.0.1:8080`, model name `qwen3-0.6b`, Save, then "اختبار الاتصال". The result now says exactly which stage failed (not configured / server unreachable / key rejected / model name not found / inference failed) and, on success, shows the model's real answer to an Arabic question. A good connection proves only that text came back, not that the model reasons well.
+7. Keep Termux alive: acquire its wake lock (`termux-wake-lock`) and exclude Termux from ColorOS battery optimisation, otherwise the server is killed in the background.
 
 Report back: tokens/second (llama-server prints timing), whether Android killed it, and the model's answers to a few Arabic/Egyptian questions. Those are the first real measurements of the device gate described in docs/DRAK_LLM.md.
