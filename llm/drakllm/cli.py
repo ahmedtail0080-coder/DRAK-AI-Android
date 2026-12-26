@@ -3,7 +3,8 @@
 This is only an end-to-end engineering smoke test. The generated checkpoint is NOT
 an Arabic language model and must never be activated as DRAK's assistant.
 """
-import json, os, sys
+import glob, hashlib, json, os, re, sys
+from dataclasses import asdict
 import numpy as np
 from .model import Config, init_params, n_params, save_checkpoint, load_checkpoint, eval_loss, generate
 from .tokenizer import BPE
@@ -98,48 +99,152 @@ def run_fixture(out, steps=300, seed=0):
     return report
 
 
-def run_text(manifest_path, out, vocab=4000, d=128, layers=3, heads=4, dff=384, ctx=128, steps=2000, batch=16, lr=3e-3, resume=False, seed=0):
-    """Train a ~1M-parameter byte-BPE Transformer from random weights on the owner's LICENSED text files.
-    manifest: JSON list of {id, path, license, origin, rights_training, ...}; sources failing drakllm.data rules are refused and reported."""
-    import time
+def _training_signature(tokenizer_path, train_tokens, val_tokens, cfg, steps, batch, lr):
+    """Fingerprint every input that affects deterministic continuation."""
+    h = hashlib.sha256()
+    for label, tokens in ((b"train", train_tokens), (b"val", val_tokens)):
+        h.update(label)
+        h.update(tokens.tobytes())
+    with open(tokenizer_path, "rb") as f:
+        h.update(f.read())
+    settings = {
+        "config": asdict(cfg),
+        "steps": int(steps),
+        "batch": int(batch),
+        "lr": float(lr),
+        "warm": 20,
+        "weight_decay": 0.01,
+        "clip": 1.0,
+    }
+    h.update(json.dumps(settings, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    return h.hexdigest()
+
+
+def _load_resume_checkpoint(out, expected_cfg, expected_signature):
+    """Load only a checkpoint whose parameter step matches its optimizer/RNG state."""
     from .train import load_state
+
+    state_path = os.path.join(out, "resume_state.npz")
+    if not os.path.isfile(state_path):
+        raise RuntimeError("resume_state.npz is missing; no complete resumable checkpoint exists")
+    state = load_state(state_path)
+    state_step = int(state.get("step", -1))
+    if state_step < 1 or "rng" not in state:
+        raise RuntimeError("resume_state.npz is incomplete or has an invalid step/RNG state")
+
+    candidates = []
+    latest = os.path.join(out, "latest.npz")
+    if os.path.isfile(latest):
+        candidates.append(latest)
+    numbered = []
+    for path in glob.glob(os.path.join(out, "ckpt_*.npz")):
+        match = re.search(r"ckpt_(\\d+)\\.npz$", os.path.basename(path))
+        if match:
+            numbered.append((int(match.group(1)), path))
+    candidates.extend(path for _, path in sorted(numbered, reverse=True))
+
+    for path in candidates:
+        try:
+            params, saved_cfg, meta = load_checkpoint(path)
+        except Exception:
+            continue
+        saved_step = meta.get("training_step")
+        if saved_step is None:
+            match = re.search(r"ckpt_(\\d+)\\.npz$", os.path.basename(path))
+            if match:
+                saved_step = int(match.group(1))
+        if saved_step is None or int(saved_step) != state_step:
+            continue
+        if asdict(saved_cfg) != asdict(expected_cfg):
+            raise RuntimeError("checkpoint model configuration differs from the requested CLI configuration")
+        if meta.get("resume_signature") != expected_signature:
+            raise RuntimeError("training data/tokenizer/hyperparameters changed; exact resume is refused")
+        for slot in ("m", "v"):
+            values = state.get(slot)
+            if not isinstance(values, dict) or set(values) != set(params):
+                raise RuntimeError(f"optimizer state {slot} does not match checkpoint parameters")
+            for name, value in params.items():
+                if values[name].shape != value.shape:
+                    raise RuntimeError(f"optimizer state {slot} has an incompatible shape for {name}")
+        return params, saved_cfg, state, meta, path
+
+    raise RuntimeError(
+        f"no checkpoint matches optimizer state step {state_step}; "
+        "the run will not silently restart from random weights"
+    )
+
+
+def run_text(manifest_path, out, vocab=4000, d=128, layers=3, heads=4, dff=384, ctx=128, steps=2000, batch=16, lr=3e-3, resume=False, seed=0):
+    """Train a ~1M-parameter random-init Transformer on licensed text; --resume requires an exact checkpoint/state pair."""
+    import time
+    from .train import load_state, save_state
     os.makedirs(out, exist_ok=True)
     with open(manifest_path, encoding="utf-8") as f:
         man = json.load(f)
+
     def read(s):
         with open(s["path"], encoding="utf-8") as f:
-            for para in f.read().split("\n\n"):
+            for para in f.read().split("\\n\\n"):
                 yield para
+
     splits, rep = data.prepare(man, read)
     if not splits["train"]:
         raise SystemExit("no usable training text: " + json.dumps(rep["rejected"], ensure_ascii=False))
+
     tp = os.path.join(out, "tokenizer.json")
-    if resume and os.path.exists(tp):
+    if resume:
+        if not os.path.isfile(tp):
+            raise SystemExit("--resume refused: tokenizer.json is missing; use the original output directory")
         tok = BPE.load(tp)
     else:
-        tok = BPE.train(splits["train"], vocab); tok.save(tp)
-    enc = lambda docs: np.array([i for d_ in docs for i in tok.encode(d_ + "\n")], dtype=np.int64)
+        tok = BPE.train(splits["train"], vocab)
+        tok.save(tp)
+
+    enc = lambda docs: np.array([i for d_ in docs for i in tok.encode(d_ + "\\n")], dtype=np.int64)
     tr, va = enc(splits["train"]), enc(splits["val"])
     cfg = Config(vocab=tok.vocab_size, d=d, n_layers=layers, n_heads=heads, d_ff=dff, ctx=ctx)
-    ck, st = os.path.join(out, "latest.npz"), os.path.join(out, "resume_state.npz")
-    state = {}
-    if resume and os.path.exists(ck) and os.path.exists(st):
-        p, cfg, _ = load_checkpoint(ck); state = load_state(st)
+    signature = _training_signature(tp, tr, va, cfg, steps, batch, lr)
+
+    ck = os.path.join(out, "latest.npz")
+    st = os.path.join(out, "resume_state.npz")
+    if resume:
+        try:
+            p, cfg, state, previous_meta, resumed_from = _load_resume_checkpoint(out, cfg, signature)
+        except RuntimeError as exc:
+            raise SystemExit(f"--resume refused: {exc}")
     else:
         p = init_params(cfg, seed)
-    meta = {"weights_origin": "random-init", "pretrained_weights_used": False, "scale": "experimental-1M", "data_report": rep}
+        state = {}
+
+    meta = {
+        "weights_origin": "random-init",
+        "pretrained_weights_used": False,
+        "scale": "experimental-1M",
+        "data_report": rep,
+        "resume_signature": signature,
+    }
     t0 = time.time()
-    res, log = train(p, cfg, tr, va, steps, batch=batch, lr=lr, seed=seed, out_dir=out, ckpt_every=max(50, steps // 20), meta=meta, state=state)
-    save_checkpoint(ck, p, cfg, meta)
-    from .train import save_state
+    res, log = train(
+        p, cfg, tr, va, steps, batch=batch, lr=lr, seed=seed, out_dir=out,
+        ckpt_every=max(50, steps // 20), meta=meta, state=state,
+    )
+    final_meta = dict(meta)
+    final_meta["training_step"] = int(state.get("step", 0))
+    save_checkpoint(ck, p, cfg, final_meta)
     save_state(st, state)
+
     samples = []
     for pr in ("السلام عليكم", "القاهرة"):
         ids = generate(p, cfg, tok.encode(pr, bos=True), 60, temperature=0.8, seed=1)
         samples.append(tok.decode(ids))
-    man_out = {"params": n_params(p), "vocab": tok.vocab_size, "data": rep["counts"], "rejected": rep["rejected"], "result": res,
-               "samples": samples, "usable_as_assistant": False,
-               "note": "Experimental tiny model: output quality is expected to be poor; never present it as a working assistant."}
+    man_out = {
+        "params": n_params(p), "vocab": tok.vocab_size, "data": rep["counts"],
+        "rejected": rep["rejected"], "result": res, "samples": samples,
+        "training_step": int(state.get("step", 0)),
+        "resume_signature": signature,
+        "usable_as_assistant": False,
+        "note": "Experimental tiny model: output quality is expected to be poor; never present it as a working assistant.",
+    }
     with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(man_out, f, indent=1, ensure_ascii=False)
     return man_out
