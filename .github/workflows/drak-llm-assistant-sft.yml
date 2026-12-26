@@ -88,6 +88,10 @@ jobs:
           assert len(dialogue_files) == len(manifest_files) == len(provenance_files) == 1
           base_card = json.loads(card_files[0].read_text(encoding="utf-8"))
           provenance = json.loads(provenance_files[0].read_text(encoding="utf-8"))
+          base_sha = hashlib.sha256(base_files[0].read_bytes()).hexdigest()
+          tokenizer_sha = hashlib.sha256(tokenizer_files[0].read_bytes()).hexdigest()
+          assert base_card["checkpoint_sha256"] == base_sha
+          assert base_card["tokenizer_sha256"] == tokenizer_sha
           assert base_card["weights_origin"] == "random-init"
           assert base_card["pretrained_weights_used"] is False
           assert base_card["third_party_model_outputs_used"] is False
