@@ -75,6 +75,15 @@ class AssistantOnlySFTTests(unittest.TestCase):
             "training_seed": 17,
             "step": 100,
         }, checkpoint_path)
+        import hashlib
+        base_card = {
+            "checkpoint_sha256": hashlib.sha256(checkpoint_path.read_bytes()).hexdigest(),
+            "tokenizer_sha256": hashlib.sha256(tokenizer_path.read_bytes()).hexdigest(),
+            "weights_origin": "random-init",
+            "pretrained_weights_used": False,
+            "usable_as_assistant": False,
+        }
+        (root / "model-card.json").write_text(json.dumps(base_card), encoding="utf-8")
         return checkpoint_path, tokenizer_path, tokenizer
 
     def _run(self, base, tokenizer, manifest, output, *, resume=False, stop_at=None, learning_rate=1e-3):
