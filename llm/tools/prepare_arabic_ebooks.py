@@ -122,8 +122,11 @@ def prepare_corpus(
 
     with zipfile.ZipFile(archive_path, "r") as archive:
         members = sorted(
-            info for info in archive.infolist()
-            if not info.is_dir() and Path(info.filename).suffix.lower() in _ALLOWED_SUFFIXES
+            (
+                info for info in archive.infolist()
+                if not info.is_dir() and Path(info.filename).suffix.lower() in _ALLOWED_SUFFIXES
+            ),
+            key=lambda info: info.filename.casefold(),
         )
         if not members:
             raise ValueError("text archive contains no .txt/.text/.utf8 files")
