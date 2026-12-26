@@ -36,8 +36,10 @@ def lr_at(step, steps, lr, warm):
 
 
 def train(p, cfg, train_tokens, val_tokens, steps, batch=8, lr=3e-3, warm=20, wd=0.01, clip=1.0, seed=0,
-          out_dir=None, ckpt_every=0, log_every=10, meta=None):
-    """Train in-place. A supplied output directory is created before opening its log."""
+          out_dir=None, ckpt_every=0, log_every=10, meta=None, state=None, stop_at=None):
+    """Train in-place. A supplied output directory is created before opening its log.
+    state: dict that receives (and, if non-empty, supplies) optimizer moments, step and RNG so a stopped run RESUMES exactly.
+    stop_at: stop early at this step (< steps) to split a run."""
     if steps <= 0:
         raise ValueError("training steps must be positive")
     if batch <= 0:
@@ -56,16 +58,21 @@ def train(p, cfg, train_tokens, val_tokens, steps, batch=8, lr=3e-3, warm=20, wd
         raise ValueError("gradient clipping threshold must be positive")
 
     rng = np.random.default_rng(seed)
+    state = state if state is not None else {}
+    if "rng" in state:
+        rng.bit_generator.state = state["rng"]
     it = batches(train_tokens, cfg, batch, rng)
-    m = {k: np.zeros_like(v) for k, v in p.items()}
-    v2 = {k: np.zeros_like(v) for k, v in p.items()}
+    m = state.get("m") or {k: np.zeros_like(v) for k, v in p.items()}
+    v2 = state.get("v") or {k: np.zeros_like(v) for k, v in p.items()}
+    start = int(state.get("step", 0))
+    end = steps if stop_at is None else min(steps, stop_at)
     log, t0 = [], time.time()
     logf = None
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
-        logf = open(os.path.join(out_dir, "train_log.jsonl"), "w", encoding="utf-8")
+        logf = open(os.path.join(out_dir, "train_log.jsonl"), "a" if start else "w", encoding="utf-8")
     try:
-        for step in range(steps):
+        for step in range(start, end):
             x, y = next(it)
             loss, g = loss_and_grads(p, cfg, x, y)
             gn = math.sqrt(sum(float((a * a).sum()) for a in g.values()))
@@ -86,10 +93,12 @@ def train(p, cfg, train_tokens, val_tokens, steps, batch=8, lr=3e-3, warm=20, wd
                 if logf:
                     logf.write(json.dumps(rec) + "\n")
                     logf.flush()
+            state.update(m=m, v=v2, step=step + 1, rng=rng.bit_generator.state)
             if out_dir and ckpt_every and (step + 1) % ckpt_every == 0:
                 from .model import save_checkpoint
                 save_checkpoint(os.path.join(out_dir, f"ckpt_{step + 1:07d}.npz"), p, cfg, meta)
-        res = {"final_train_loss": log[-1]["loss"], "steps": steps}
+                save_state(os.path.join(out_dir, "resume_state.npz"), state)
+        res = {"final_train_loss": log[-1]["loss"] if log else None, "steps_done": int(state.get("step", start)), "steps": steps, "seconds": round(time.time() - t0, 1)}
         if val_tokens is not None and len(val_tokens) > cfg.ctx + 1:
             vl, pp = eval_loss(p, cfg, val_tokens)
             res.update(val_loss=round(vl, 5), val_perplexity=round(pp, 4))
@@ -97,3 +106,21 @@ def train(p, cfg, train_tokens, val_tokens, steps, batch=8, lr=3e-3, warm=20, wd
     finally:
         if logf:
             logf.close()
+
+
+def save_state(path, state):
+    """Optimizer moments + step + RNG so a stopped run resumes bit-for-bit (atomic write)."""
+    arr = {f"m.{k}": v for k, v in state["m"].items()}
+    arr.update({f"v.{k}": v for k, v in state["v"].items()})
+    arr["__meta__"] = np.frombuffer(json.dumps({"step": state["step"], "rng": state["rng"]}).encode(), dtype=np.uint8)
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        np.savez(f, **arr)
+    os.replace(tmp, path)
+
+
+def load_state(path):
+    z = np.load(path)
+    meta = json.loads(bytes(z["__meta__"]).decode())
+    return {"m": {k[2:]: z[k] for k in z.files if k.startswith("m.")}, "v": {k[2:]: z[k] for k in z.files if k.startswith("v.")},
+            "step": meta["step"], "rng": meta["rng"]}

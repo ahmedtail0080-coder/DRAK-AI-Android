@@ -97,6 +97,19 @@ fun ChatScreen(vm: MeetingViewModel, lite: Boolean, dictated: String?, onDictate
                 listOf(0.8f, 1.0f, 1.3f).forEach { r -> FilterChip(rate == r, { rate = r; vm.speaker.rate = r }, label = { Text("${r}x") }) }
             }
             Text("حالة الصوت: $voiceNote", fontSize = 11.sp)
+            if (speakerStatus is SpeakerStatus.Unavailable) {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                DisposableEffect(owner) {   // coming back from the system TTS screen re-probes the engine
+                    var replay = true  // the observer is told the current state when added; only a LATER resume (back from settings) re-probes
+                    val ob = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { if (replay) replay = false else vm.speaker.refresh() } }
+                    owner.lifecycle.addObserver(ob); onDispose { owner.lifecycle.removeObserver(ob) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { com.drak.ai.voice.VoiceSetup.open(ctx) }) { Text("⚙ إعداد صوت العربية") }
+                    OutlinedButton(onClick = { vm.speaker.refresh() }) { Text("↻ إعادة فحص الصوت") }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(enabled = speakerStatus is SpeakerStatus.Ready, onClick = { vm.speaker.speak("أهلًا، أنا دحروجة. ده اختبار الصوت.") }) { Text("🔈 جرّب الصوت") }
                 OutlinedButton(onClick = onVoiceChat) { Text(if (voiceChatOn) "⏹ إنهاء المحادثة الصوتية" else "🎙 محادثة صوتية مستمرة") }

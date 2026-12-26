@@ -168,5 +168,39 @@ class TrainingEdges(unittest.TestCase):
             lr_at(0, 2, 1e-3, 3)
 
 
+class ResumeAndTextRun(unittest.TestCase):
+    def _setup(self):
+        texts = cli.fixture_texts(300)
+        tok = BPE.train(texts, 280)
+        ids = np.array([i for d in texts for i in tok.encode(d + "\n")], dtype=np.int64)
+        cfg = Config(vocab=tok.vocab_size, d=16, n_layers=1, n_heads=2, d_ff=24, ctx=16)
+        return cfg, ids
+
+    def test_resume_is_bit_identical_to_an_uninterrupted_run(self):
+        from drakllm.train import train, save_state, load_state
+        cfg, ids = self._setup()
+        full = init_params(cfg, 3); train(full, cfg, ids, None, 24, batch=4, seed=7)
+        part = init_params(cfg, 3); st = {}
+        train(part, cfg, ids, None, 24, batch=4, seed=7, state=st, stop_at=10)
+        path = os.path.join(tempfile.mkdtemp(), "s.npz"); save_state(path, st)
+        train(part, cfg, ids, None, 24, batch=4, seed=7, state=load_state(path))
+        for k in full: self.assertTrue(np.array_equal(full[k], part[k]), k)
+
+    def test_train_text_runs_only_on_licensed_sources_and_reports_rejections(self):
+        d = tempfile.mkdtemp()
+        good, bad = os.path.join(d, "g.txt"), os.path.join(d, "b.txt")
+        open(good, "w", encoding="utf-8").write("\n\n".join(cli.fixture_texts(400)))
+        open(bad, "w", encoding="utf-8").write("secret model generated text\n\n" * 50)
+        man = os.path.join(d, "m.json")
+        json.dump([{"id": "ok", "path": good, "license": "CC0", "origin": "human", "rights_training": True},
+                   {"id": "llm", "path": bad, "license": "CC0", "origin": "model_generated", "rights_training": True}], open(man, "w"))
+        m = cli.run_text(man, os.path.join(d, "out"), vocab=300, d=16, layers=1, heads=2, dff=24, ctx=16, steps=30, batch=4)
+        self.assertIn("llm", m["rejected"]); self.assertFalse(m["usable_as_assistant"])
+        self.assertEqual(m["result"]["steps_done"], 30)
+        self.assertTrue(os.path.exists(os.path.join(d, "out", "resume_state.npz")))
+        m2 = cli.run_text(man, os.path.join(d, "out"), vocab=300, d=16, layers=1, heads=2, dff=24, ctx=16, steps=40, batch=4, resume=True)
+        self.assertEqual(m2["result"]["steps_done"], 40)
+
+
 if __name__ == "__main__":
     unittest.main()

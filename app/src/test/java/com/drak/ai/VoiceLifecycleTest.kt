@@ -288,4 +288,22 @@ class VoiceLifecycleTest {
         val r = DictRig(); r.d.onPermissionResult(true); r.d.shutdown()
         assertEquals(1, r.eng.destroys); assertEquals(CoreState.IDLE, r.state); assertEquals(ListenPhase.IDLE, r.ui.phase)
     }
+
+    // ---------- refresh after the user installs Arabic voice data (device screen -> back to the app) ----------
+    @Test fun refreshReprobesAfterVoiceDataIsInstalled() {
+        var installed = false
+        val engines = mutableListOf<FakeEngine>()
+        val speaker = ReplySpeaker(CoreController(TestScope())) { onInit, _ ->
+            FakeEngine { l -> if (installed && l.language == "ar") COUNTRY else NOT_SUPPORTED }.also { engines += it; onInit(OK) }
+        }
+        assertTrue(speaker.status.value is SpeakerStatus.Unavailable)
+        assertTrue(speaker.voiceNote.value.contains("إعادة فحص الصوت"))   // tells the user exactly what to do next
+        installed = true
+        speaker.refresh()
+        assertEquals(SpeakerStatus.Ready, speaker.status.value)
+        assertEquals(1, engines[0].shutdowns)                              // the old engine was released
+        val before = engines.size
+        speaker.refresh()                                                   // ready engine is never torn down
+        assertEquals(before, engines.size)
+    }
 }

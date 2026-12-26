@@ -27,6 +27,8 @@ interface TtsEngine {
     fun speak(text: String, volume: Float, id: String): Boolean
     fun stop()
     fun shutdown()
+    /** Human-readable description of the platform engines (empty for fakes), used only in diagnostics. */
+    fun info(): String = ""
 }
 
 /** Engine callbacks, always tagged with the utterance id they belong to. */
@@ -65,6 +67,11 @@ class AndroidTts(context: Context, onInit: (Int) -> Unit, private val events: Tt
     }
     override fun stop() { tts?.stop() }
     override fun shutdown() { tts?.shutdown(); tts = null }
+    override fun info(): String = try {
+        val t = tts
+        val all = t?.engines?.joinToString("، ") { "${it.label} (${it.name})" }.orEmpty()
+        "المحرك الافتراضي: ${t?.defaultEngine ?: "غير معروف"}؛ المحركات المثبتة: ${if (all.isBlank()) "لا شيء" else all}"
+    } catch (e: Exception) { "" }
 }
 
 /**
@@ -74,7 +81,7 @@ class AndroidTts(context: Context, onInit: (Int) -> Unit, private val events: Tt
  * current utterance id, so a late callback from an old/stopped utterance can never flip the state back.
  * Arabic text is only ever spoken with an Arabic voice; without one the reply stays text.
  */
-class ReplySpeaker(private val core: CoreController, factory: TtsFactory) {
+class ReplySpeaker(private val core: CoreController, private val factory: TtsFactory) {
     constructor(context: Context, core: CoreController) : this(core, { init, ev -> AndroidTts(context.applicationContext, init, ev) })
 
     private val _status = MutableStateFlow<SpeakerStatus>(SpeakerStatus.Starting)
@@ -100,11 +107,22 @@ class ReplySpeaker(private val core: CoreController, factory: TtsFactory) {
         override fun onStop(id: String?) { endIfCurrent(id) }
     }
 
-    init {
+    init { start() }
+
+    private fun start() {
         engine = try {
             factory({ code -> onEngineInit(code) }, events)
         } catch (e: Exception) { _status.value = SpeakerStatus.Unavailable("تعذّر تشغيل محرك النطق"); _voiceNote.value = "تعذّر تشغيل محرك النطق؛ الردود تظهر نصًا"; null }
         pendingInit?.let { pendingInit = null; onEngineInit(it) }
+    }
+
+    /** Re-creates the engine and re-probes the languages, e.g. after the user installed voice data. Never interrupts a ready, speaking engine. */
+    fun refresh() {
+        if (_status.value is SpeakerStatus.Ready) return
+        runCatching { engine?.shutdown() }
+        engine = null; pendingInit = null
+        _status.value = SpeakerStatus.Starting; _voiceNote.value = "جارٍ فحص محرك الصوت…"
+        start()
     }
 
     private fun isMissing(r: Int) = r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED
@@ -120,11 +138,19 @@ class ReplySpeaker(private val core: CoreController, factory: TtsFactory) {
         when {
             egyptian -> { _voiceNote.value = "صوت عربي مصري مثبّت على هذا الجهاز (الجودة تعتمد على المحرك)"; _status.value = SpeakerStatus.Ready }
             arabicOk -> { t.setLanguage(Locale("ar")); _voiceNote.value = "صوت عربي عام (غير مصري) — اللهجة المصرية غير متاحة في محرك هذا الجهاز"; _status.value = SpeakerStatus.Ready }
-            else -> { _voiceNote.value = "لا يوجد صوت عربي مثبّت؛ الردود تظهر نصًا"; _status.value = SpeakerStatus.Unavailable("بيانات الصوت العربي غير مثبّتة (ثبّتها من إعدادات تحويل النص إلى كلام)") }
+            else -> {
+                val info = t.info()
+                val fix = "الحل: الإعدادات ← اللغة والإدخال (أو إدارة عامة) ← تحويل النص إلى كلام ← ⚙ بجانب المحرك ← تثبيت بيانات الصوت ← العربية، ثم ارجع واضغط «إعادة فحص الصوت»."
+                _voiceNote.value = "لا يوجد صوت عربي مثبّت؛ الردود تظهر نصًا. ${if (info.isNotBlank()) "$info. " else ""}$fix"
+                _status.value = SpeakerStatus.Unavailable("بيانات الصوت العربي غير مثبّتة (المحرك لا يدعم ar-EG ولا ar)")
+            }
         }
     }
 
-    private fun noEngine() { _status.value = SpeakerStatus.Unavailable("لا يوجد محرك نطق على هذا الجهاز"); _voiceNote.value = "لا يوجد محرك نطق؛ الردود تظهر نصًا" }
+    private fun noEngine() {
+        _status.value = SpeakerStatus.Unavailable("لا يوجد محرك نطق على هذا الجهاز")
+        _voiceNote.value = "لا يوجد محرك نطق يعمل على الجهاز؛ الردود تظهر نصًا. الحل: ثبّت محرك نطق يدعم العربية (مثل «Speech Services by Google» من متجر التطبيقات) ثم ثبّت بيانات العربية من إعدادات تحويل النص إلى كلام، وارجع واضغط «إعادة فحص الصوت»."
+    }
 
     private fun endIfCurrent(id: String?) { if (id != null && id == currentId) { currentId = null; finish() } }
     private fun finish() { _speaking.value = false; core.resetSpeech(); core.end("tts") }

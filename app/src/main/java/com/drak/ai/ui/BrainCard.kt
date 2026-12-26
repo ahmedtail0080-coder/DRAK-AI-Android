@@ -45,7 +45,7 @@ fun BrainCard(vm: MeetingViewModel) {
                 Button(onClick = { msg = vm.providers.configureBrain(url, model, token) ?: "تم الحفظ"; token = ""; tick++; vm.bump() }) { Text("حفظ") }
                 OutlinedButton(enabled = cfg != null && !testing, onClick = {
                     testing = true; msg = "جارٍ الاختبار…"
-                    scope.launch { msg = vm.providers.test(com.drak.ai.model.Ids.DRAK); testing = false; tick++; vm.bump() }
+                    scope.launch { val d = vm.providers.diagnoseBrain(); msg = d.text + (d.answer?.let { "\nالإجابة: $it" } ?: ""); testing = false; tick++; vm.bump() }
                 }) { Text("اختبار الاتصال") }
                 if (cfg != null) TextButton(onClick = { vm.providers.clearBrain(); tick++; msg = "أُزيل الخادم"; vm.bump() }) { Text("إزالة") }
             }

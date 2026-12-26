@@ -179,6 +179,29 @@ class ProviderManager(
         }
     }
 
+    /** Step-by-step check of the private brain with a real Arabic question; never claims "thinking works" from a connection alone. */
+    suspend fun diagnoseBrain(): com.drak.ai.brain.BrainDiagnosis {
+        val cfg = brain() ?: return com.drak.ai.brain.BrainDiagnosis(com.drak.ai.brain.BrainProblem.NOT_CONFIGURED, "لم يُضبط خادم DRAK LLM (عنوان واسم نموذج).")
+        val info = info(Ids.DRAK) ?: return com.drak.ai.brain.BrainDiagnosis(com.drak.ai.brain.BrainProblem.NOT_CONFIGURED, "المزود غير موجود")
+        if (!cfg.enabled) return com.drak.ai.brain.BrainDiagnosis(com.drak.ai.brain.BrainProblem.NOT_CONFIGURED, "مزود DRAK معطّل في الإعدادات.")
+        val listed = try { withTimeout(15_000) { listModels(Ids.DRAK) } }
+            catch (e: CancellationException) { if (e is kotlinx.coroutines.TimeoutCancellationException) return com.drak.ai.brain.BrainDiagnoser.fromError("timeout", "قراءة قائمة النماذج") else throw e }
+            catch (e: Exception) {
+                val d = com.drak.ai.brain.BrainDiagnoser.fromError(e.message, "قراءة قائمة النماذج")
+                // Many servers do not implement /v1/models: only a transport/auth failure is final here.
+                if (d.problem != com.drak.ai.brain.BrainProblem.INFERENCE_FAILED) return d else emptyList()
+            }
+        com.drak.ai.brain.BrainDiagnoser.modelProblem(listed, cfg.model)?.let { return it }
+        return try {
+            val out = withTimeout(60_000) { meter(info, build(info)).reply("أنت مساعد عربي مختصر.", listOf(ChatTurn("user", com.drak.ai.brain.BrainDiagnoser.QUESTION))) }
+            val d = com.drak.ai.brain.BrainDiagnoser.fromAnswer(out)
+            store.updateProviderStatus(Ids.DRAK, if (d.problem == com.drak.ai.brain.BrainProblem.ANSWERED) "OK" else "FAILED", if (d.problem == com.drak.ai.brain.BrainProblem.ANSWERED) null else d.text, System.currentTimeMillis())
+            d
+        } catch (e: CancellationException) {
+            if (e is kotlinx.coroutines.TimeoutCancellationException) com.drak.ai.brain.BrainDiagnoser.fromError("timeout", "توليد الإجابة") else throw e
+        } catch (e: Exception) { com.drak.ai.brain.BrainDiagnoser.fromError(e.message, "توليد الإجابة") }
+    }
+
     private fun fail(id: String, msg: String): String {
         store.updateProviderStatus(id, "FAILED", msg, null)
         events?.log("WARN", "provider:$id", "connection test failed: $msg")
