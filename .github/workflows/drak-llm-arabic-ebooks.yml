@@ -1,0 +1,213 @@
+name: DRAK LLM Arabic e-book CPU training
+
+on:
+  push:
+    branches: [drak-ai-continue, 'work/**']
+    paths:
+      - 'llm/drakllm/torch_engine.py'
+      - 'llm/drakllm/cli.py'
+      - 'llm/tools/prepare_arabic_ebooks.py'
+      - 'llm/tests/test_torch_resume.py'
+      - 'llm/tests/test_prepare_arabic_ebooks.py'
+      - '.github/workflows/drak-llm-arabic-ebooks.yml'
+  workflow_dispatch:
+    inputs:
+      max_mb:
+        description: "Maximum cleaned Arabic text corpus (MB)"
+        required: true
+        default: "20"
+      steps:
+        description: "Total PyTorch training steps"
+        required: true
+        default: "8000"
+      stop_at:
+        description: "First-stage stop step (resume stage continues to total steps)"
+        required: true
+        default: "4000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drak-llm-arabic-ebooks-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      MAX_MB: \${{ inputs.max_mb || '20' }}
+      STEPS: \${{ inputs.steps || '8000' }}
+      STOP_AT: \${{ inputs.stop_at || '4000' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: llm/requirements-torch.txt
+
+      - name: Install NumPy and official PyTorch CPU wheel
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python - <<'PY'
+          import torch
+          print(f"PyTorch {torch.__version__}; CUDA available: {torch.cuda.is_available()}")
+          assert not torch.cuda.is_available(), "This workflow must remain CPU-only."
+          torch.set_num_threads(2)
+          PY
+
+      - name: Compile Python and run DRAK LLM tests
+        working-directory: llm
+        run: |
+          python -m py_compile drakllm/*.py tools/*.py
+          python -m unittest discover -s tests -v 2>&1 | tee ../llm-pytorch-tests.log
+          test \${PIPESTATUS[0]} -eq 0
+          if grep -q "Optional PyTorch backend is not installed" ../llm-pytorch-tests.log; then
+            echo "::error::PyTorch tests unexpectedly skipped."
+            exit 1
+          fi
+
+      - name: Download and prepare licensed Arabic book corpus
+        run: |
+          python llm/tools/prepare_arabic_ebooks.py \\
+            --out work/data \\
+            --max-mb "$MAX_MB" \\
+            --max-books 500
+          python - <<'PY'
+          import json
+          p = json.load(open("work/data/prepared/PROVENANCE.json", encoding="utf-8"))
+          m = json.load(open("work/data/prepared/manifest.json", encoding="utf-8"))
+          assert p["license"] == "CC-BY-4.0"
+          assert p["unique_paragraphs"] >= 100
+          assert p["cleaned_text_bytes"] >= 5_000_000
+          assert m["sources"][0]["license_verified"] is True
+          print("PREPARED", p["cleaned_text_bytes"], "bytes;", p["unique_paragraphs"], "paragraphs")
+          print("ARCHIVE_SHA256", p["archive_sha256"])
+          print("CORPUS_SHA256", p["cleaned_text_sha256"])
+          PY
+
+      - name: Train stage 1 from random initialization
+        working-directory: llm
+        run: |
+          HALF="$STOP_AT"
+          python -m drakllm.cli train-torch \\
+            --manifest ../work/data/prepared/manifest.json \\
+            --out ../work/out \\
+            --vocab-size 4096 \\
+            --d-model 160 \\
+            --layers 4 \\
+            --heads 5 \\
+            --d-ff 480 \\
+            --context 128 \\
+            --steps "$STEPS" \\
+            --batch-size 4 \\
+            --learning-rate 0.0003 \\
+            --warmup-steps 200 \\
+            --eval-every 500 \\
+            --checkpoint-every 500 \\
+            --eval-batches 10 \\
+            --device cpu \\
+            --seed 20261227 \\
+            --stop-at "$HALF" | tee ../work/stage1.log
+          test -s ../work/out/resume.pt
+          test -s ../work/out/tokenizer.json
+
+      - name: Resume exact model, optimizer, and RNG state
+        working-directory: llm
+        run: |
+          python -m drakllm.cli train-torch \\
+            --manifest ../work/data/prepared/manifest.json \\
+            --out ../work/out \\
+            --vocab-size 4096 \\
+            --d-model 160 \\
+            --layers 4 \\
+            --heads 5 \\
+            --d-ff 480 \\
+            --context 128 \\
+            --steps "$STEPS" \\
+            --batch-size 4 \\
+            --learning-rate 0.0003 \\
+            --warmup-steps 200 \\
+            --eval-every 500 \\
+            --checkpoint-every 500 \\
+            --eval-batches 10 \\
+            --device cpu \\
+            --seed 20261227 \\
+            --resume | tee ../work/stage2.log
+          test -s ../work/out/drak-llm-from-scratch.pt
+          test -s ../work/out/model-card.json
+
+      - name: Produce deterministic Arabic generation samples
+        working-directory: llm
+        run: |
+          python - <<'PY' | tee ../work/samples.txt
+          from drakllm.torch_engine import load_model, generate
+          root = "../work/out"
+          model, cfg, tokenizer = load_model(
+              root + "/drak-llm-from-scratch.pt",
+              root + "/tokenizer.json",
+              "cpu",
+          )
+          prompts = [
+              "<|user|>السلام عليكم، عرّف نفسك بالعربية.<|assistant|>",
+              "<|user|>اشرح معنى الصدق في جملة واحدة.<|assistant|>",
+              "<|user|>ما الفرق بين السؤال والجواب؟<|assistant|>",
+          ]
+          for index, prompt in enumerate(prompts, 1):
+              print(f"SAMPLE_{index}")
+              print(generate(model, cfg, tokenizer, prompt, max_new_tokens=48, temperature=0.0, device_name="cpu"))
+              print()
+          PY
+
+      - name: Verify model card, weights provenance, training completion, and hashes
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, torch
+          root = "work/out"
+          card = json.load(open(root + "/model-card.json", encoding="utf-8"))
+          resume = torch.load(root + "/resume.pt", map_location="cpu", weights_only=True)
+          assert card["weights_origin"] == "random-init"
+          assert card["pretrained_weights_used"] is False
+          assert card["third_party_model_outputs_used"] is False
+          assert card["usable_as_assistant"] is False
+          assert resume["completed_step"] == card["training"]["steps"] == int(os.environ["STEPS"])
+          for path in ("drak-llm-from-scratch.pt", "tokenizer.json", "model-card.json", "training.jsonl", "resume.pt"):
+              h = hashlib.sha256(open(root + "/" + path, "rb").read()).hexdigest()
+              print(path, h)
+          print("PARAMETERS", card["parameters"])
+          print("VALIDATION", card["validation"])
+          print("TEST", card["test"])
+          print("USABLE_AS_ASSISTANT", card["usable_as_assistant"])
+          PY
+          sha256sum work/out/drak-llm-from-scratch.pt work/out/tokenizer.json work/out/model-card.json work/data/prepared/corpus.txt > work/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drak-llm-arabic-ebooks-cpu
+          if-no-files-found: warn
+          retention-days: 30
+          path: |
+            work/out/drak-llm-from-scratch.pt
+            work/out/tokenizer.json
+            work/out/model-card.json
+            work/out/training.jsonl
+            work/out/resume.pt
+            work/out/partial-training.json
+            work/stage1.log
+            work/stage2.log
+            work/samples.txt
+            work/SHA256SUMS.txt
+            work/data/prepared/corpus.txt
+            work/data/prepared/manifest.json
+            work/data/prepared/PROVENANCE.json
+            llm-pytorch-tests.log
