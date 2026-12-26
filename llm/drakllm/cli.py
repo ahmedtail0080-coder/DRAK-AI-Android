@@ -104,11 +104,69 @@ def run_torch_training(argv):
     }, ensure_ascii=False, indent=2))
 
 
+def run_torch_sft(argv):
+    import argparse
+    from .torch_engine import train_sft_from_manifest
+
+    parser = argparse.ArgumentParser(
+        description="Continue a random-init DRAK checkpoint with assistant-only masked dialogue loss."
+    )
+    parser.add_argument("--base-checkpoint", required=True, help="Verified random-init DRAK PyTorch checkpoint")
+    parser.add_argument("--tokenizer", required=True, help="Exact tokenizer used by the base checkpoint")
+    parser.add_argument("--manifest", required=True, help="Verified human-authored/licensed chat_jsonl source manifest")
+    parser.add_argument("--out", required=True, help="Dedicated SFT output directory; never reuse pretraining output")
+    parser.add_argument("--steps", type=int, default=2000)
+    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--learning-rate", type=float, default=5e-5)
+    parser.add_argument("--warmup-steps", type=int, default=50)
+    parser.add_argument("--eval-every", type=int, default=100)
+    parser.add_argument("--checkpoint-every", type=int, default=100)
+    parser.add_argument("--eval-batches", type=int, default=10)
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--stop-at", type=int, default=None)
+    parser.add_argument("--seed", type=int, default=4321)
+    args = parser.parse_args(argv)
+    card = train_sft_from_manifest(
+        args.base_checkpoint,
+        args.tokenizer,
+        args.manifest,
+        args.out,
+        steps=args.steps,
+        batch_size=args.batch_size,
+        learning_rate=args.learning_rate,
+        warmup_steps=args.warmup_steps,
+        eval_every=args.eval_every,
+        checkpoint_every=args.checkpoint_every,
+        eval_batches=args.eval_batches,
+        device_name=args.device,
+        resume=args.resume,
+        stop_at=args.stop_at,
+        seed=args.seed,
+    )
+    if card.get("status") == "PARTIAL_RESUMABLE":
+        print(json.dumps(card, ensure_ascii=False, indent=2))
+        return
+    print(json.dumps({
+        "training_phase": card["training_phase"],
+        "parameters": card["parameters"],
+        "base_checkpoint_sha256": card["base_checkpoint_sha256"],
+        "checkpoint_sha256": card["checkpoint_sha256"],
+        "validation": card["validation"],
+        "test": card["test"],
+        "usable_as_assistant": card["usable_as_assistant"],
+        "activation_status": card["activation_status"],
+        "model_card": os.path.join(args.out, "sft-model-card.json"),
+    }, ensure_ascii=False, indent=2))
+
+
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "fixture":
         m = run_fixture(sys.argv[2])
         print(json.dumps({k: m[k] for k in ("params", "initial_val_loss", "result", "checkpoint_sha256")}, indent=1))
     elif len(sys.argv) >= 2 and sys.argv[1] == "train-torch":
         run_torch_training(sys.argv[2:])
+    elif len(sys.argv) >= 2 and sys.argv[1] == "sft-torch":
+        run_torch_sft(sys.argv[2:])
     else:
         print(__doc__)
