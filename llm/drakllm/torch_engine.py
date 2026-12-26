@@ -440,8 +440,8 @@ def train_from_manifest(
         if saved.get("config") != asdict(cfg):
             raise RuntimeError("--resume refused: model configuration changed")
         start_step = int(saved.get("completed_step", 0))
-        if not 0 < start_step < steps:
-            raise RuntimeError("--resume refused: checkpoint step is not inside the remaining training schedule")
+        if not 0 < start_step <= steps or start_step > stop_step:
+            raise RuntimeError("--resume refused: checkpoint step is outside the requested remaining training schedule")
         model.load_state_dict(saved["model_state"], strict=True)
         optimizer.load_state_dict(saved["optimizer_state"])
         rng.bit_generator.state = saved["numpy_rng_state"]
