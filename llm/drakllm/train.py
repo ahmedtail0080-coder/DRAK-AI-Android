@@ -96,7 +96,9 @@ def train(p, cfg, train_tokens, val_tokens, steps, batch=8, lr=3e-3, warm=20, wd
             state.update(m=m, v=v2, step=step + 1, rng=rng.bit_generator.state)
             if out_dir and ckpt_every and (step + 1) % ckpt_every == 0:
                 from .model import save_checkpoint
-                save_checkpoint(os.path.join(out_dir, f"ckpt_{step + 1:07d}.npz"), p, cfg, meta)
+                checkpoint_meta = dict(meta or {})
+                checkpoint_meta["training_step"] = int(state["step"])
+                save_checkpoint(os.path.join(out_dir, f"ckpt_{step + 1:07d}.npz"), p, cfg, checkpoint_meta)
                 save_state(os.path.join(out_dir, "resume_state.npz"), state)
         res = {"final_train_loss": log[-1]["loss"] if log else None, "steps_done": int(state.get("step", start)), "steps": steps, "seconds": round(time.time() - t0, 1)}
         if val_tokens is not None and len(val_tokens) > cfg.ctx + 1:
