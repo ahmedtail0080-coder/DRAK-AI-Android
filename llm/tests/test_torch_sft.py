@@ -146,6 +146,16 @@ class AssistantOnlySFTTests(unittest.TestCase):
                 self.assertTrue(torch.equal(full["model_state"][name], split["model_state"][name]), name)
             self.assertEqual(full["step"], split["step"])
 
+    def test_sft_rejects_tokenizer_not_bound_to_base_model_card(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _, manifest, rows = self._make_sources(root)
+            base, tokenizer, _ = self._base(root, rows)
+            wrong_tokenizer = root / "different-tokenizer.json"
+            BPE.train(["مجموعة كلمات عربية مختلفة تماما عن بيانات الأساس"], 300).save(str(wrong_tokenizer))
+            with self.assertRaisesRegex(ValueError, "base tokenizer SHA-256 does not match"):
+                self._run(base, wrong_tokenizer, manifest, root / "must-not-train")
+
     def test_sft_resume_refuses_changed_learning_rate(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
