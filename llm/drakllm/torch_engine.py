@@ -331,26 +331,29 @@ def train_from_manifest(
     device_name: str = "cuda",
     approved_source_ids: Iterable[str] = (),
     allow_private_sources: Iterable[str] = (),
+    resume: bool = False,
+    stop_at: int | None = None,
 ) -> dict:
-    """Train from random init using a verified source manifest. Does not load pretrained weights."""
+    """Train from random init; exact resume binds model, optimizer, RNG, corpus and settings."""
     torch, nn, F = _require_torch()
     if steps <= 0 or batch_size <= 0 or eval_every <= 0:
         raise ValueError("steps, batch_size, and eval_every must be positive")
     if checkpoint_every < 0 or eval_batches <= 0:
         raise ValueError("checkpoint_every cannot be negative and eval_batches must be positive")
-    if learning_rate <= 0 or grad_clip <= 0:
-        raise ValueError("learning_rate and grad_clip must be positive")
+    if learning_rate <= 0 or grad_clip <= 0 or weight_decay < 0 or warmup_steps < 0:
+        raise ValueError("invalid optimizer/schedule settings")
     if device_name.startswith("cuda") and not torch.cuda.is_available():
         raise RuntimeError("CUDA was requested but this PyTorch installation has no available CUDA device")
     device = torch.device(device_name)
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    if device.type == "cuda":
-        torch.cuda.manual_seed_all(seed)
+    stop_step = steps if stop_at is None else int(stop_at)
+    if not 1 <= stop_step <= steps:
+        raise ValueError("stop_at must be between 1 and total steps")
 
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
+    resume_path = output / "resume.pt"
+    if not resume and resume_path.exists():
+        raise RuntimeError("resume.pt already exists; use --resume or a new output directory")
     sources = _read_manifest(Path(manifest_path))
     approvals = set(approved_source_ids) | set(allow_private_sources)
     # Apply the licence/privacy gate BEFORE opening or hashing any source file.
@@ -358,20 +361,27 @@ def train_from_manifest(
     source_hashes = {src["id"]: _sha256(Path(src["path"])) for src in eligible_sources}
     splits, data_report = data_policy.prepare(sources, _documents_for, approvals=approvals)
     used_sources = [src for src in eligible_sources if src["id"] in data_report["sources"]]
-    # Reject the run if an approved source changes during corpus preparation.
-    for src in used_sources:
-        if _sha256(Path(src["path"])) != source_hashes[src["id"]]:
-            raise RuntimeError("training source changed while being prepared: " + src["id"])
     if not splits["train"] or not splits["val"] or not splits["test"]:
         raise ValueError(
             "training, validation, and test documents are required; add sufficient licensed documents "
             "so deterministic splits are non-empty"
         )
+    for src in used_sources:
+        if _sha256(Path(src["path"])) != source_hashes[src["id"]]:
+            raise RuntimeError("training source changed while being prepared: " + src["id"])
 
-    tokenizer = BPE.train(splits["train"], vocab_size)
     tokenizer_path = output / "tokenizer.json"
-    tokenizer.save(str(tokenizer_path))
-    train_path, val_path, test_path = output / "train_tokens.bin", output / "val_tokens.bin", output / "test_tokens.bin"
+    if resume:
+        if not tokenizer_path.is_file():
+            raise RuntimeError("--resume refused: tokenizer.json is missing")
+        tokenizer = BPE.load(str(tokenizer_path))
+    else:
+        tokenizer = BPE.train(splits["train"], vocab_size)
+        tokenizer.save(str(tokenizer_path))
+
+    train_path = output / "train_tokens.bin"
+    val_path = output / "val_tokens.bin"
+    test_path = output / "test_tokens.bin"
     train_count = _write_token_stream(train_path, splits["train"], tokenizer)
     val_count = _write_token_stream(val_path, splits["val"], tokenizer)
     test_count = _write_token_stream(test_path, splits["test"], tokenizer)
@@ -382,18 +392,93 @@ def train_from_manifest(
     cfg = TorchConfig(vocab_size=tokenizer.vocab_size, d_model=d_model, n_layers=n_layers,
                       n_heads=n_heads, d_ff=d_ff, context=context)
     cfg.validate()
+    tokenizer_sha = _sha256(tokenizer_path)
+    token_hashes = {
+        "train": _sha256(train_path),
+        "validation": _sha256(val_path),
+        "test": _sha256(test_path),
+    }
+    training_contract = {
+        "sources": [
+            {k: src.get(k) for k in ("id", "license", "license_verified", "license_evidence", "rights_training", "origin", "kind")}
+            | {"file_sha256": source_hashes[src["id"]]}
+            for src in used_sources
+        ],
+        "config": asdict(cfg),
+        "tokenizer_sha256": tokenizer_sha,
+        "token_hashes": token_hashes,
+        "steps": int(steps),
+        "batch_size": int(batch_size),
+        "learning_rate": float(learning_rate),
+        "warmup_steps": int(warmup_steps),
+        "weight_decay": float(weight_decay),
+        "grad_clip": float(grad_clip),
+        "eval_every": int(eval_every),
+        "eval_batches": int(eval_batches),
+        "seed": int(seed),
+        "device": str(device),
+    }
+    signature = hashlib.sha256(
+        json.dumps(training_contract, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
     model = build_model(cfg, seed=seed).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay, betas=(0.9, 0.95))
     rng = np.random.default_rng(seed + 1)
-    log_path = output / "training.jsonl"
-    start_time = time.time()
+    start_step = 0
     best_val = float("inf")
     best_eval = None
-    last_eval = None
     checkpoint_path = output / "drak-llm-from-scratch.pt"
+    if resume:
+        if not resume_path.is_file():
+            raise RuntimeError("--resume refused: resume.pt is missing")
+        saved = torch.load(resume_path, map_location="cpu", weights_only=True)
+        if saved.get("format") != "drak-llm-resume-v1":
+            raise RuntimeError("--resume refused: unsupported resume checkpoint format")
+        if saved.get("training_signature") != signature:
+            raise RuntimeError("--resume refused: source data, tokenizer, model, schedule or training settings changed")
+        if saved.get("config") != asdict(cfg):
+            raise RuntimeError("--resume refused: model configuration changed")
+        start_step = int(saved.get("completed_step", 0))
+        if not 0 < start_step < steps:
+            raise RuntimeError("--resume refused: checkpoint step is not inside the remaining training schedule")
+        model.load_state_dict(saved["model_state"], strict=True)
+        optimizer.load_state_dict(saved["optimizer_state"])
+        rng.bit_generator.state = saved["numpy_rng_state"]
+        torch.set_rng_state(saved["torch_rng_state"].cpu())
+        if device.type == "cuda" and saved.get("cuda_rng_states") is not None:
+            torch.cuda.set_rng_state_all(saved["cuda_rng_states"])
+        best_val = float(saved.get("best_validation_loss", float("inf")))
+        best_eval = saved.get("best_validation")
+        if not checkpoint_path.is_file():
+            raise RuntimeError("--resume refused: best validation checkpoint is missing")
+    else:
+        torch.manual_seed(seed)
+        if device.type == "cuda":
+            torch.cuda.manual_seed_all(seed)
 
-    with log_path.open("w", encoding="utf-8") as log:
-        for step in range(1, steps + 1):
+    log_path = output / "training.jsonl"
+    started_at = time.time()
+    log_mode = "a" if resume else "w"
+
+    def save_resume(completed_step: int) -> None:
+        payload = {
+            "format": "drak-llm-resume-v1",
+            "training_signature": signature,
+            "config": asdict(cfg),
+            "completed_step": int(completed_step),
+            "model_state": model.state_dict(),
+            "optimizer_state": optimizer.state_dict(),
+            "numpy_rng_state": rng.bit_generator.state,
+            "torch_rng_state": torch.get_rng_state(),
+            "cuda_rng_states": torch.cuda.get_rng_state_all() if device.type == "cuda" else None,
+            "best_validation_loss": best_val,
+            "best_validation": best_eval,
+        }
+        _atomic_torch_save(torch, payload, resume_path)
+
+    with log_path.open(log_mode, encoding="utf-8") as log:
+        for step in range(start_step + 1, stop_step + 1):
             model.train()
             lr = learning_rate * min(step / max(warmup_steps, 1), 1.0)
             if step > warmup_steps:
@@ -414,19 +499,18 @@ def train_from_manifest(
 
             if step % 10 == 0 or step == 1:
                 entry = {"step": step, "train_loss": float(loss.item()), "learning_rate": lr,
-                         "elapsed_seconds": round(time.time() - start_time, 1)}
+                         "elapsed_seconds": round(time.time() - started_at, 1)}
                 log.write(json.dumps(entry, ensure_ascii=False) + "\n")
                 log.flush()
 
-            if step % eval_every == 0 or step == steps:
-                last_eval = evaluate(model, val_tokens, cfg, batch_size, eval_batches, device, torch, F, seed + step)
-                record = {"step": step, "validation": last_eval}
-                log.write(json.dumps(record, ensure_ascii=False) + "\n")
+            if step % eval_every == 0 or step == stop_step:
+                validation = evaluate(model, val_tokens, cfg, batch_size, eval_batches, device, torch, F, seed + step)
+                log.write(json.dumps({"step": step, "validation": validation}, ensure_ascii=False) + "\n")
                 log.flush()
-                if last_eval["loss"] < best_val:
-                    best_val = last_eval["loss"]
-                    best_eval = last_eval
-                    payload = {
+                if validation["loss"] < best_val:
+                    best_val = validation["loss"]
+                    best_eval = validation
+                    best_payload = {
                         "format": "drak-llm-pytorch",
                         "version": 1,
                         "config": asdict(cfg),
@@ -436,9 +520,9 @@ def train_from_manifest(
                         "third_party_model_outputs_used": False,
                         "training_seed": seed,
                         "step": step,
-                        "validation": last_eval,
+                        "validation": validation,
                     }
-                    _atomic_torch_save(torch, payload, checkpoint_path)
+                    _atomic_torch_save(torch, best_payload, checkpoint_path)
 
             if checkpoint_every and step % checkpoint_every == 0:
                 step_path = output / ("checkpoint-step-" + str(step).zfill(8) + ".pt")
@@ -452,16 +536,29 @@ def train_from_manifest(
                     "third_party_model_outputs_used": False,
                     "training_seed": seed,
                     "step": step,
-                    "validation": last_eval,
+                    "validation": best_eval,
                 }
                 _atomic_torch_save(torch, step_payload, step_path)
                 log.write(json.dumps({"checkpoint_step": step, "checkpoint": step_path.name}, ensure_ascii=False) + "\n")
                 log.flush()
+                save_resume(step)
 
-    if not checkpoint_path.exists():
-        raise RuntimeError("no checkpoint was saved; no trained model artifact exists")
+        # Always persist the final completed step, including a deliberate halfway stop.
+        save_resume(stop_step)
 
-    # Evaluate the best validation checkpoint, not an unrelated last-step state.
+    if stop_step < steps:
+        partial = {
+            "status": "PARTIAL_RESUMABLE",
+            "completed_step": stop_step,
+            "total_steps": steps,
+            "training_signature": signature,
+            "resume_checkpoint": str(resume_path),
+            "best_validation": best_eval,
+            "usable_as_assistant": False,
+        }
+        (output / "partial-training.json").write_text(json.dumps(partial, ensure_ascii=False, indent=2), encoding="utf-8")
+        return partial
+
     best_payload = torch.load(checkpoint_path, map_location=device, weights_only=True)
     model.load_state_dict(best_payload["model_state"], strict=True)
     model.eval()
@@ -474,6 +571,7 @@ def train_from_manifest(
             "id": src["id"],
             "license": src.get("license", ""),
             "license_verified": bool(src.get("license_verified", False)),
+            "license_evidence": src.get("license_evidence", ""),
             "license_evidence_sha256": hashlib.sha256(str(src.get("license_evidence", "")).encode("utf-8")).hexdigest(),
             "rights_training": bool(src.get("rights_training", False)),
             "origin": src.get("origin", "unknown"),
@@ -490,9 +588,9 @@ def train_from_manifest(
         "parameters": count_parameters(model),
         "config": asdict(cfg),
         "training": {
-            "steps": steps, "batch_size": batch_size, "learning_rate": learning_rate,
-            "warmup_steps": warmup_steps, "weight_decay": weight_decay, "grad_clip": grad_clip,
-            "seed": seed, "device": str(device),
+            **{k: training_contract[k] for k in ("steps", "batch_size", "learning_rate", "warmup_steps", "weight_decay", "grad_clip", "seed", "device")},
+            "resumed_from_step": start_step,
+            "finished_step": steps,
         },
         "data": data_report,
         "source_provenance": source_provenance,
@@ -510,7 +608,6 @@ def train_from_manifest(
     }
     (output / "model-card.json").write_text(json.dumps(model_card, ensure_ascii=False, indent=2), encoding="utf-8")
     return model_card
-
 
 def load_model(checkpoint_path: str, tokenizer_path: str, device_name: str = "cpu"):
     """Load only a DRAK-format checkpoint; rejects metadata that claims pretrained or unknown weights."""
