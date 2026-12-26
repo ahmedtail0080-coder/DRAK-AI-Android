@@ -130,3 +130,55 @@ class BackupStructuredCodecTest {
         assertEquals("older structured data remains readable", 1, decoded.structured.size)
     }
 }
+
+
+class BrainBackupCodecTest {
+    @Test fun brainRegistryEvaluationMetadataRoundTripsWithoutModelWeights() {
+        val digest = "a".repeat(64)
+        val release = com.drak.ai.brain.BrainRelease(
+            version = "0.3.0",
+            baseModel = "drak-transformer-from-scratch",
+            license = "CC-BY-4.0",
+            weightsSha256 = digest,
+            quantization = "none",
+            status = com.drak.ai.brain.ReleaseStatus.ACTIVE,
+            eval = com.drak.ai.brain.EvalReport(
+                scores = com.drak.ai.brain.REQUIRED_SUITES.associateWith { 0.8 },
+                weightsSha256 = digest,
+                datasetSha256 = "b".repeat(64),
+                evidenceSha256 = "c".repeat(64),
+                evaluatorVersion = "drak-human-review-v1",
+                evaluatedAt = 1798400000000L,
+            ),
+        )
+        val snapshot = BackupSnapshot(
+            settings = emptyMap(),
+            memories = emptyList(),
+            notes = emptyList(),
+            tasks = emptyList(),
+            meetings = emptyList(),
+            chat = emptyList(),
+            brainRegistry = BackupBrainRegistry(listOf(release), listOf("0.3.0")),
+        )
+
+        val encoded = BackupCodec.encode(snapshot, now = 7L)
+        val decoded = BackupCodec.decode(encoded)
+
+        assertEquals(release, decoded.brainRegistry!!.releases.single())
+        assertEquals(listOf("0.3.0"), decoded.brainRegistry.activationHistory)
+        assertFalse(encoded.contains("modelState"))
+        assertFalse(encoded.contains("weightsBytes"))
+    }
+
+    @Test fun legacyBackupWithoutBrainRegistryRemainsAbsent() {
+        val snapshot = BackupSnapshot(
+            settings = emptyMap(),
+            memories = emptyList(),
+            notes = emptyList(),
+            tasks = emptyList(),
+            meetings = emptyList(),
+            chat = emptyList(),
+        )
+        assertNull(BackupCodec.decode(BackupCodec.encode(snapshot)).brainRegistry)
+    }
+}
