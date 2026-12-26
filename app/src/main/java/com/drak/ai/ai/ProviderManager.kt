@@ -35,7 +35,11 @@ class ProviderManager(
     private val accountant: com.drak.ai.usage.UsageAccountant? = null,
     private val audit: com.drak.ai.data.AuditStore? = null,
 ) {
+    @Volatile private var testedDrakWeightsSha256: String? = null
+    fun verifiedDRAKWeightsSha256(): String? = testedDrakWeightsSha256
+
     companion object {
+        private const val MIN_DRAK_TOKEN_LENGTH = 24
         val DEFAULTS = listOf(
             ProviderConfig(Ids.CHATGPT, ProviderKind.OPENAI.name, "ChatGPT (OpenAI)", "", "gpt-4o-mini", true, null, null, null),
             ProviderConfig(Ids.CLAUDE, ProviderKind.ANTHROPIC.name, "Claude (Anthropic)", "", "claude-sonnet-5-5", true, null, null, null),
@@ -139,17 +143,26 @@ class ProviderManager(
 
     fun brain(): ProviderConfig? = store.getProvider(Ids.DRAK)
 
-    /** Sets up (or updates) the private DRAK LLM server. The token is optional and is stored encrypted, never shown again. @return error text or null. */
+    /** Saves a private DRAK server. A fresh authenticated model-fingerprint probe is required after every change. */
     fun configureBrain(baseUrl: String, model: String, token: String): String? {
         if (model.isBlank()) return "اسم النموذج مطلوب"
         val b = normalizeBase(baseUrl)
         checkBase(b)?.let { return it }
         val old = brain()
+        val effectiveToken = token.trim().ifBlank { keys.providerKey(Ids.DRAK) }
+        if (effectiveToken.length < MIN_DRAK_TOKEN_LENGTH) {
+            return "رمز خادم DRAK مطلوب ويجب ألا يقل عن 24 حرفًا/رقمًا. يمكن تركه فارغًا فقط إذا كان هناك رمز صالح محفوظ مسبقًا."
+        }
+        testedDrakWeightsSha256 = null
         store.upsertProvider(ProviderConfig(Ids.DRAK, ProviderKind.OPENAI_COMPATIBLE.name, "DRAK LLM (خادم خاص)", b, model.trim(), old?.enabled ?: true, null, null, null))
         if (token.isNotBlank()) keys.setProviderKey(Ids.DRAK, token.trim())
         return null
     }
-    fun clearBrain() { store.deleteProvider(Ids.DRAK); keys.setProviderKey(Ids.DRAK, "") }
+    fun clearBrain() {
+        testedDrakWeightsSha256 = null
+        store.deleteProvider(Ids.DRAK)
+        keys.setProviderKey(Ids.DRAK, "")
+    }
 
     /** @return error text, or null when added. */
     fun addCustom(name: String, baseUrl: String, model: String, key: String): String? {
@@ -163,12 +176,28 @@ class ProviderManager(
         return null
     }
 
-    /** Real round-trip with a tiny prompt. Records status/time/error for the UI. */
+    /** Authenticated round-trip. DRAK is approved only when the same server identifies a random-init DRAK checkpoint by SHA-256. */
     suspend fun test(id: String): String {
         val info = info(id) ?: return "المزود غير موجود"
         if (!info.hasKey) return "لا يوجد مفتاح/عنوان"
+        if (id == Ids.DRAK) testedDrakWeightsSha256 = null
         return try {
             val out = withTimeout(25_000) { meter(info, build(info)).reply("Answer with the single word OK.", listOf(ChatTurn("user", "ping"))) }
+            if (id == Ids.DRAK) {
+                val config = info.config
+                val statusJson = Http.getJson(
+                    "${normalizeBase(config.baseUrl)}/drak/status",
+                    mapOf("Authorization" to "Bearer ${keyOf(config)}"),
+                )
+                val status = JSONObject(statusJson)
+                require(status.optString("model_id") == "drak-llm") { "endpoint did not identify as the DRAK model server" }
+                require(status.optString("format") == "drak-llm-pytorch") { "server is not running a DRAK PyTorch checkpoint" }
+                require(!status.optBoolean("pretrained_weights_used", true)) { "server checkpoint is not random-init DRAK weights" }
+                require(!status.optBoolean("third_party_model_outputs_used", true)) { "server model has unapproved third-party outputs" }
+                val digest = status.optString("weights_sha256")
+                require(Regex("[0-9a-fA-F]{64}").matches(digest)) { "server did not provide a valid checkpoint SHA-256" }
+                testedDrakWeightsSha256 = digest.lowercase()
+            }
             store.updateProviderStatus(id, "OK", null, System.currentTimeMillis())
             events?.log("INFO", "provider:$id", "connection test OK")
             "متصل ✓ (الرد: ${out.take(40)})"
@@ -203,6 +232,7 @@ class ProviderManager(
     }
 
     private fun fail(id: String, msg: String): String {
+        if (id == Ids.DRAK) testedDrakWeightsSha256 = null
         store.updateProviderStatus(id, "FAILED", msg, null)
         events?.log("WARN", "provider:$id", "connection test failed: $msg")
         return "فشل الاتصال: ${msg.take(160)}"
