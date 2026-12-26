@@ -68,6 +68,8 @@ def run_torch_training(argv):
     parser.add_argument("--checkpoint-every", type=int, default=500)
     parser.add_argument("--eval-batches", type=int, default=20)
     parser.add_argument("--device", default="cuda", help="cuda, cuda:0, or cpu (CPU is for small experiments only)")
+    parser.add_argument("--resume", action="store_true", help="resume only from a matching model+optimizer+RNG checkpoint")
+    parser.add_argument("--stop-at", type=int, default=None, help="stop at this absolute step and preserve exact resume state")
     parser.add_argument("--seed", type=int, default=1234)
     parser.add_argument("--approve-source-id", action="append", default=[],
                         help="Explicitly approve a source ID whose origin is not human-authored")
@@ -84,7 +86,12 @@ def run_torch_training(argv):
         seed=args.seed, device_name=args.device,
         approved_source_ids=args.approve_source_id,
         allow_private_sources=args.allow_private_source_id,
+        resume=args.resume,
+        stop_at=args.stop_at,
     )
+    if card.get("status") == "PARTIAL_RESUMABLE":
+        print(json.dumps(card, ensure_ascii=False, indent=2))
+        return
     print(json.dumps({
         "parameters": card["parameters"],
         "checkpoint_sha256": card["checkpoint_sha256"],
