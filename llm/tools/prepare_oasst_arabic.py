@@ -11,6 +11,7 @@ import datetime
 import gzip
 import hashlib
 import json
+import math
 import os
 import urllib.request
 from collections import defaultdict
@@ -115,7 +116,8 @@ def is_eligible(message: dict) -> bool:
 
 def _rank_key(message: dict) -> tuple[int, int, str]:
     rank = message.get("rank")
-    rank_value = rank if isinstance(rank, int) else 10_000
+    # OASST exports rank as a float in some JSON/parquet views (e.g. 0.0, 1.0).
+    rank_value = float(rank) if isinstance(rank, (int, float)) and not isinstance(rank, bool) and math.isfinite(float(rank)) else 10_000.0
     review_count = message.get("review_count")
     review_value = review_count if isinstance(review_count, int) else 0
     return rank_value, -review_value, str(message.get("message_id", ""))
