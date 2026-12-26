@@ -51,7 +51,8 @@ class AEConvsPreparationTests(unittest.TestCase):
         # Conv 1 rejected for email/PII, conv 2 for non-Arabic, conv 3 for too-short turn,
         # conv 4 for non-alternating roles.
         self.assertEqual([], conversations)
-        self.assertEqual(4, stats["rejected_conversations"])
+        self.assertEqual(3, stats["rejected_conversations"])  # the PII-only tree is dropped before grouping
+        self.assertGreaterEqual(stats["rejected_rows"], 4)
 
     def test_csv_file_is_read_with_role_and_conversation_columns(self):
         with tempfile.TemporaryDirectory() as temp:
