@@ -31,11 +31,14 @@ object ModelRouter {
         all: List<Candidate>,
         drakId: String,
         cloudFallback: Boolean,
+        drakApproved: Boolean = false,
         preferredId: String? = null,
         needs: TaskNeeds = TaskNeeds(tools = false),
     ): List<Candidate> {
-        val drakOnly = rank(all.filter { it.id == drakId }, needs, preferredId)
+        // A configured endpoint is not proof of an evaluated/activated DRAK release.
+        val permitted = all.filter { it.id != drakId || drakApproved }
+        val drakOnly = rank(permitted.filter { it.id == drakId }, needs, preferredId)
         return if (drakOnly.isNotEmpty() || !cloudFallback) drakOnly
-        else rank(all, needs, preferredId)
+        else rank(permitted, needs, preferredId)
     }
 }

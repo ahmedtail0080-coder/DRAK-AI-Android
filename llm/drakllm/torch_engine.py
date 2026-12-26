@@ -18,7 +18,7 @@ from typing import Iterable
 import numpy as np
 
 from . import data as data_policy
-from .tokenizer import BPE
+from .tokenizer import BPE, escape_control_tokens
 
 
 @dataclass
@@ -200,31 +200,80 @@ def _eligible_sources(sources: list[dict], approvals: set[str]) -> list[dict]:
     return [src for src in sources if data_policy.check_source(src, approvals) is None]
 
 
+def render_training_conversation(messages) -> str:
+    """Render a checked system/user/assistant transcript using dedicated DRAK control tokens."""
+    if not isinstance(messages, list) or not 2 <= len(messages) <= 64:
+        raise ValueError("conversation must contain 2 to 64 messages")
+    rendered = []
+    expected_role = "user"
+    has_user = False
+    has_assistant = False
+    total_chars = 0
+    for index, message in enumerate(messages):
+        if not isinstance(message, dict):
+            raise ValueError("conversation message must be an object")
+        role = message.get("role")
+        content = message.get("content")
+        if role not in ("system", "user", "assistant"):
+            raise ValueError("conversation role must be system, user or assistant")
+        if not isinstance(content, str) or not content.strip() or len(content) > 20000:
+            raise ValueError("conversation message content is empty or too large")
+        total_chars += len(content)
+        if total_chars > 100000:
+            raise ValueError("conversation exceeds the 100000 character limit")
+        if role == "system":
+            if index != 0:
+                raise ValueError("system message is only allowed at the beginning")
+        elif role == "user":
+            if expected_role != "user":
+                raise ValueError("conversation must alternate user and assistant messages")
+            expected_role = "assistant"
+            has_user = True
+        else:
+            if expected_role != "assistant":
+                raise ValueError("assistant message must follow a user message")
+            expected_role = "user"
+            has_assistant = True
+        # Prevent message contents from injecting structural control tokens.
+        content = escape_control_tokens(content)
+        rendered.append({"system": "<|system|>", "user": "<|user|>", "assistant": "<|assistant|>"}[role] + content + "\n")
+    if not has_user or not has_assistant or expected_role != "user" or messages[-1].get("role") != "assistant":
+        raise ValueError("conversation must end with an assistant response")
+    return "".join(rendered)
+
 def _documents_for(source: dict) -> Iterable[str]:
     path = Path(source["path"])
     if not path.is_file():
         raise FileNotFoundError(f"training source does not exist: {source['id']}")
     # One line = one document. This keeps memory use bounded during file reading.
     with path.open("r", encoding="utf-8") as f:
-        for line in f:
+        for line_number, line in enumerate(f, 1):
             text = line.strip()
-            if text:
+            if not text:
+                continue
+            if source.get("kind") == "chat_jsonl":
+                try:
+                    payload = json.loads(text)
+                    messages = payload.get("messages") if isinstance(payload, dict) else payload
+                    yield render_training_conversation(messages)
+                except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                    raise ValueError(f"invalid chat_jsonl source {source['id']} at line {line_number}: {type(exc).__name__}") from exc
+            else:
                 yield text
 
 
-def _write_token_stream(path: Path, docs: list[str], tokenizer: BPE) -> int:
+def _write_token_stream(path, docs: list[str], tokenizer: BPE) -> int:
+    # Accept a plain string or pathlib.Path from callers and normalize once.
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     count = 0
     with path.open("wb") as out:
         for doc in docs:
-            tokens = tokenizer.encode(doc + "\n")
+            tokens = tokenizer.encode(doc + "\n", eos=True)
             if tokens:
                 arr = np.asarray(tokens, dtype=np.int32)
                 arr.tofile(out)
                 count += len(arr)
-        # Ensure an EOS token is represented at the end of each split.
-        np.asarray([tokenizer.special("<eos>")], dtype=np.int32).tofile(out)
-        count += 1
     return count
 
 
@@ -504,7 +553,7 @@ def generate(model, cfg: TorchConfig, tokenizer: BPE, prompt: str, max_new_token
                     logits = logits.masked_fill(logits < threshold, float("-inf"))
                 probs = torch.softmax(logits, dim=-1)
                 next_id = int(torch.multinomial(probs, num_samples=1, generator=generator).item())
-            if next_id == tokenizer.special("<eos>"):
+            if next_id in (tokenizer.special("<eos>"), tokenizer.special("<|user|>"), tokenizer.special("<|system|>")):
                 break
             generated.append(next_id)
             next_tensor = torch.tensor([[next_id]], dtype=torch.long, device=device)

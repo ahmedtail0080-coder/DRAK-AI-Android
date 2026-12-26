@@ -1,13 +1,68 @@
-# Running the private DRAK LLM server (owner-side, not run in CI)
+# تشغيل خادم DRAK LLM الخاص
 
-The phone only needs an HTTPS address that speaks the OpenAI chat API (`/v1/chat/completions`). Nothing below was executed in this project's CI; it is the intended path and must be verified on your own GPU host.
+هذا الدليل يشرح مسار الخادم الفعلي المبني على Transformer الخاص بالمشروع. لا تشغّل الخادم على هاتف OPPO A3s؛ الهاتف عميل للواجهة والتفاعل فقط. لم يتم إنشاء خادم GPU أو تشغيل تدريب حقيقي بعد.
 
-1. Get a GPU host you control (a PC with an NVIDIA GPU, or a rented GPU VM). Do not use the phone.
-2. Serve DRAK's own checkpoint with the stdlib server in this repo (plain HTTP on the host; the TLS proxy in step 3 provides HTTPS):
-   `cd llm && python3 -c "from drakllm.model import load_checkpoint; from drakllm.tokenizer import BPE; from drakllm.serve import serve; p,c,_=load_checkpoint('final.npz'); serve(p,c,BPE.load('tokenizer.json'),api_token='<long random token>')"`
-   Only a trained, evaluated DRAK checkpoint belongs here. Today only a toy fixture exists, which must not be served as an assistant. (The endpoint is OpenAI-compatible, so any server you operate for DRAK's own weights works too; do not point it at third-party company models if you want DRAK to be independent.)
-3. Put a TLS reverse proxy in front (Caddy/Nginx with a real certificate) so the phone connects over `https://…`. The app refuses plain HTTP to remote hosts.
-4. In the app: Models tab → "DRAK LLM": enter the HTTPS address, the model name (`drak-llm`), the token (type it only into the app), Save, then "اختبار الاتصال". The status says "متصل ✓" only after a real round-trip succeeds.
-5. Keep the weights and server logs off the phone; user data stays on the phone/SD.
+## المتطلبات قبل التشغيل
 
-Limits: speed and quality depend on your GPU and the base model; no real DRAK weights exist yet (see docs/DRAK_LLM_TRAINING.md); no benchmark against other models has been run.
+- خادم GPU تملكه أو تتحكم فيه، وبيئة Python مناسبة لإصدار PyTorch المثبت.
+- مجموعة تدريب ومحادثات تقييم بشرية مكتوبة/مرخّصة، مع إثبات صريح لحقوق التدريب لكل مصدر.
+- ملف checkpoint بصيغة `drak-llm-pytorch` ناتج عن `train-torch` من أوزان عشوائية، وليس الأوزان التجريبية الصغيرة.
+- ملف `tokenizer.json` من نفس عملية التدريب.
+- رمز وصول عشوائي قوي لا يقل عن 24 حرفًا/رقمًا. الخادم والتطبيق يرفضان الرمز الأقصر.
+
+## بناء النموذج وتدريبه
+
+راجع `docs/DRAK_LLM_TORCH_TRAINING.md` للحصول على manifest والـ JSONL المحادثي وأوامر التدريب. يجب أن يحتوي مصدر الحوار على رسائل `system/user/assistant` متناوبة، وينتهي برد assistant. لا يتم استخدام محادثات الهاتف أو ملفاته تلقائيًا؛ أي مصدر خاص يحتاج موافقة صريحة وحقًا قانونيًا صالحًا.
+
+مثال هيكلي فقط — لا تنفذه قبل أن توفر بياناتك المرخّصة وخادمك وتراجع استهلاك الذاكرة:
+
+```bash
+cd llm
+python -m drakllm.cli train-torch \
+  --manifest ./training-manifest.json \
+  --out ./runs/drak-llm-candidate-001 \
+  --vocab-size 8192 \
+  --d-model 512 \
+  --layers 8 \
+  --heads 8 \
+  --d-ff 2048 \
+  --context 1024 \
+  --steps 10000 \
+  --batch-size 4 \
+  --device cuda
+```
+
+لا تعتبر انخفاض loss أو اكتمال التدريب دليلًا على أن النموذج أصبح مساعدًا. يجب تشغيل مجموعات تقييم عربية/مصرية مستقلة للتحدث والاستدلال والتلخيص والبرمجة ورفض الطلبات الضارة، ثم اعتماد إصدار الأوزان عبر بوابة التقييم في التطبيق. حاليًا كل مجموعات القدرات `NOT_RUN` ولا توجد أوزان DRAK مدرّبة.
+
+## تشغيل خادم الاستدلال الخاص
+
+أنشئ رمزًا عشوائيًا على الخادم نفسه، ولا تضعه في المستودع أو رسائل المحادثة:
+
+```bash
+export DRAK_LLM_API_TOKEN="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+python -m drakllm.torch_serve \
+  --checkpoint ./runs/drak-llm-candidate-001/drak-llm-from-scratch.pt \
+  --tokenizer ./runs/drak-llm-candidate-001/tokenizer.json \
+  --host 127.0.0.1 \
+  --port 8000 \
+  --device cuda
+```
+
+الخادم يربط على loopback افتراضيًا، ويطلب Bearer token بطول 24 على الأقل، ولا يسجل نصوص الطلبات أو الردود، ويقبل `/v1/models` و`/v1/chat/completions`. لا يوجد تحويل تلقائي إلى ChatGPT أو Claude أو Gemini.
+
+## الاتصال من الهاتف
+
+1. ضع reverse proxy يديره المالك مع شهادة TLS صحيحة (أو VPN خاص يوفر HTTPS).
+2. لا تعرض منفذ HTTP الخام للإنترنت. استخدم `DRAK_LLM_TLS_TERMINATED=1` فقط إذا كان هناك reverse proxy حقيقي ينهي TLS أمام الخادم.
+3. من التطبيق: Models → DRAK LLM.
+4. أدخل عنوان HTTPS، ومعرّف النموذج `drak-llm`، ورمز الوصول العشوائي الكامل.
+5. احفظ ثم استخدم «اختبار الاتصال». لن يظهر DRAK كجاهز من دون عنوان ورمز صالحين ونتيجة اتصال ناجحة.
+6. اترك Cloud fallback مغلقًا لإبقاء التفكير الأساسي على DRAK فقط. تشغيله يحتاج قرارًا صريحًا، وقد يرسل الطلبات إلى مزود خارجي.
+
+## الحالة الحالية
+
+- مسار Transformer وtokenizer الحواري واختبارات CPU موجودة في المستودع.
+- اختبارات PyTorch CPU نجحت على رأس الاختبار الموثق، لكنها اختبارات هندسية وليست تدريب مساعد.
+- لا يوجد corpus حقيقي مرخّص أو عملية تدريب فعلية أو checkpoint مساعد أو خادم GPU حي.
+- ملف الـ fixture الصغير غير صالح للاستخدام كمساعد ولا يجب تشغيله كعقل DRAK.
+- لا يوجد APK حديث مثبت أو مختبر على OPPO A3s نتيجة لهذا الدليل.

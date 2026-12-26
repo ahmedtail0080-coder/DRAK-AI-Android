@@ -34,10 +34,12 @@ class ModelRouterTest {
     @Test fun coreBrainUsesPrivateDrakOnlyByDefaultAndNeverSilentlyFallsBack() {
         val drak = Candidate("drak-llm", true, true, supportsTools = false, supportsImages = false, costTier = 1, speedTier = 3)
         val commercial = Candidate("chatgpt", true, true, supportsTools = true, supportsImages = true, costTier = 1, speedTier = 1)
-        val ranked = ModelRouter.rankCoreBrain(listOf(commercial, drak), "drak-llm", cloudFallback = false)
+        val blocked = ModelRouter.rankCoreBrain(listOf(commercial, drak), "drak-llm", cloudFallback = false)
+        assertTrue(blocked.isEmpty()) // no release has been approved
+        val ranked = ModelRouter.rankCoreBrain(listOf(commercial, drak), "drak-llm", cloudFallback = false, drakApproved = true)
         assertEquals(listOf("drak-llm"), ranked.map { it.id })
-        assertTrue(ModelRouter.rankCoreBrain(listOf(commercial), "drak-llm", cloudFallback = false).isEmpty())
-        assertEquals(listOf("chatgpt"), ModelRouter.rankCoreBrain(listOf(commercial), "drak-llm", cloudFallback = true).map { it.id })
+        assertTrue(ModelRouter.rankCoreBrain(listOf(commercial), "drak-llm", cloudFallback = false, drakApproved = true).isEmpty())
+        assertEquals(listOf("chatgpt"), ModelRouter.rankCoreBrain(listOf(commercial, drak), "drak-llm", cloudFallback = true).map { it.id })
     }
 
     @Test fun disabledOrKeylessPrivateBrainIsNotUsed() {

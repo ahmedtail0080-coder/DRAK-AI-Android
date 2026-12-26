@@ -3,8 +3,15 @@ import json, re
 from collections import Counter
 
 SPECIALS = ["<pad>", "<bos>", "<eos>", "<|user|>", "<|assistant|>", "<|system|>"]
+_SPECIAL_PATTERN = re.compile("(" + "|".join(re.escape(token) for token in SPECIALS) + ")")
 _SPLIT = re.compile(r" ?[^\s]+|\s+", re.UNICODE)
 
+
+def escape_control_tokens(text: str) -> str:
+    """Keep user/dataset text from injecting tokenizer control-token IDs."""
+    for token in SPECIALS:
+        text = text.replace(token, token.replace("<", "&lt;").replace(">", "&gt;"))
+    return text
 
 class BPE:
     def __init__(self, merges=None):
@@ -26,8 +33,11 @@ class BPE:
             raise ValueError("vocab_size too small")
         words = Counter()
         for t in texts:
-            for w in _SPLIT.findall(t):
-                words[tuple(w.encode("utf-8"))] += 1
+            for part in _SPECIAL_PATTERN.split(t):
+                if part in SPECIALS:
+                    continue  # reserved control tokens never become ordinary BPE byte merges
+                for w in _SPLIT.findall(part):
+                    words[tuple(w.encode("utf-8"))] += 1
         words = {k: v for k, v in words.items()}
         merges = []
         for i in range(n_merges):
@@ -72,8 +82,14 @@ class BPE:
 
     def encode(self, text, bos=False, eos=False):
         out = [self.special("<bos>")] if bos else []
-        for w in _SPLIT.findall(text):
-            out.extend(self._word(w))
+        for part in _SPECIAL_PATTERN.split(text):
+            if not part:
+                continue
+            if part in SPECIALS:
+                out.append(self.special(part))
+                continue
+            for w in _SPLIT.findall(part):
+                out.extend(self._word(w))
         if eos:
             out.append(self.special("<eos>"))
         return out

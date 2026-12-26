@@ -22,6 +22,7 @@ import com.drak.ai.tools.defaultTools
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** Process-wide wiring. Everything is lazy so the launcher starts without touching the DB or Keystore. */
 class AppContainer(val app: Application) {
@@ -37,6 +38,7 @@ class AppContainer(val app: Application) {
         })
     }
     val providers by lazy { ProviderManager(keys, db, db, accountant = accountant, audit = db).also { it.ensureSeeded() } }
+    val brainRegistry by lazy { db.brainReleases.loadRegistry() }
     val meetingRunner by lazy {
         com.drak.ai.meeting.MeetingRunner(
             scope = appScope, repo = db, providerFor = { providers.live(it) }, providerViews = { meetingProviderViews() },
@@ -122,6 +124,12 @@ class DrakApp : Application() {
         super.onCreate()
         crash.install()
         container = AppContainer(this)
+        container.appScope.launch(Dispatchers.IO) {
+            val recovery = runCatching { container.db.toolWorkflows.recoverInterruptedRuns() }
+            recovery.exceptionOrNull()?.let { failure ->
+                runCatching { container.db.log("WARN", "workflow_recovery", "startup recovery failed: ${failure.javaClass.simpleName}") }
+            }
+        }
     }
 }
 
