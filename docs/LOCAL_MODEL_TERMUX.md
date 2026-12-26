@@ -7,7 +7,7 @@ Why: the app already speaks to an OpenAI-compatible server and allows plain HTTP
 1. Install Termux from F-Droid (you already did for the signing script).
 2. Install the packaged runtime (do not compile it from source on this 2 GB phone):
    `pkg update && pkg upgrade -y && pkg install llama-cpp curl`
-   Verify the server exists: `command -v llama-server && llama-server --version`. The Termux main repository currently provides `llama-cpp`; if installation fails, copy the exact package error rather than trying a large source build. citeturn927663search0
+   Verify the server exists: `command -v llama-server && llama-server --version`. The Termux main repository currently provides `llama-cpp`; if installation fails, copy the exact package error rather than trying a large source build. ([Termux llama-cpp package](https://github.com/termux/termux-packages/tree/master/packages/llama-cpp))
 3. **Check SD-card access before downloading the 397 MB model.** Run `termux-setup-storage` and grant Termux Storage permission when Android asks. Then run:
    ```sh
    ls -la "$HOME/storage"
@@ -20,7 +20,7 @@ Why: the app already speaks to an OpenAI-compatible server and allows plain HTTP
    printf 'Model directory: %s\\n' "$MODEL_DIR"
    df -h "$MODEL_DIR"
    ```
-   On Termux, `~/storage/external-1`—when the device exposes it—is Termux's private app directory on the external SD card, not the SD-card root. If it is absent or not writable, do not assume the card is accessible; use `~/models` only after checking free space. citeturn779568search1turn779568search0
+   On Termux, `~/storage/external-1`—when the device exposes it—is Termux's private app directory on the external SD card, not the SD-card root. If it is absent or not writable, do not assume the card is accessible; use `~/models` only after checking free space. ([Termux storage documentation](https://github.com/termux/termux-tools/blob/master/doc/termux.1.md.in); [external-storage issue](https://github.com/termux/termux-app/issues/4439))
 4. Download the exact file documented in docs/DRAK_LLM.md (`Qwen3-0.6B-Q4_K_M.gguf`, pinned URL there) into the `MODEL_DIR` printed above. Check the file with `sha256sum "$MODEL_DIR/Qwen3-0.6B-Q4_K_M.gguf"` and compare it with the pinned SHA-256 in docs/DRAK_LLM.md. Keep the executable `llama-server` in Termux's package path; use the SD card for the model data file only.
 4. Start it with a small context to save RAM:
    `llama-server -m ~/models/Qwen3-0.6B-Q4_K_M.gguf --host 127.0.0.1 --port 8080 -c 1024 -t 4 --alias qwen3-0.6b`
