@@ -799,6 +799,18 @@ def train_sft_from_manifest(
         raise FileNotFoundError("base checkpoint and tokenizer must both exist")
     base_sha = _sha256(base_path)
     tokenizer_sha = _sha256(tokenizer_file)
+    base_card_path = base_path.parent / "model-card.json"
+    if not base_card_path.is_file():
+        raise FileNotFoundError("base model-card.json is required to pair checkpoint and tokenizer provenance")
+    base_card = json.loads(base_card_path.read_text(encoding="utf-8"))
+    if base_card.get("checkpoint_sha256") != base_sha:
+        raise ValueError("base checkpoint SHA-256 does not match its model card")
+    if base_card.get("tokenizer_sha256") != tokenizer_sha:
+        raise ValueError("base tokenizer SHA-256 does not match its model card")
+    if base_card.get("weights_origin") != "random-init" or base_card.get("pretrained_weights_used") is not False:
+        raise ValueError("base model card does not identify random-init DRAK weights")
+    if base_card.get("usable_as_assistant") is not False:
+        raise ValueError("base model card must remain a non-activated experimental checkpoint")
     base_payload = torch.load(base_path, map_location="cpu", weights_only=True)
     if base_payload.get("format") != "drak-llm-pytorch":
         raise ValueError("base checkpoint format is not DRAK PyTorch")
