@@ -118,6 +118,7 @@ def prepare_corpus(
     duplicate_count = 0
     books_seen = 0
     archive_members: list[str] = []
+    limit_reached = False
 
     with zipfile.ZipFile(archive_path, "r") as archive:
         members = sorted(
@@ -137,12 +138,13 @@ def prepare_corpus(
                         continue
                     encoded = (paragraph + "\n").encode("utf-8")
                     if written_bytes + len(encoded) > max_text_bytes:
+                        limit_reached = True
                         break
                     seen.add(key)
                     selected.append(paragraph)
                     written_bytes += len(encoded)
                     paragraphs += 1
-                if written_bytes >= max_text_bytes:
+                if limit_reached or written_bytes >= max_text_bytes:
                     break
 
     if paragraphs < 100 or written_bytes < 100_000:
