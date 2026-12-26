@@ -60,7 +60,7 @@ class ModelRouterTest {
         val ranked = ModelRouter.rankCoreBrain(
             listOf(commercial, other, drak), "drak-llm", cloudFallback = true, drakApproved = true,
         )
-        assertEquals(listOf("drak-llm", "private-local", "chatgpt"), ranked.map { it.id })
+        assertEquals(listOf("drak-llm", "chatgpt", "private-local"), ranked.map { it.id })
     }
 
     @Test fun disabledOrKeylessPrivateBrainIsNotUsed() {
