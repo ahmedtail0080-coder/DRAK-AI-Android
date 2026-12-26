@@ -121,6 +121,18 @@ object Migrations {
             "CREATE TABLE lessons(id TEXT PRIMARY KEY, skill TEXT NOT NULL, text TEXT NOT NULL, source_model TEXT NOT NULL, context TEXT NOT NULL, sensitive INTEGER NOT NULL DEFAULT 0, " +
                 "stage TEXT NOT NULL, reject_reason TEXT, checks TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)",
         ),
+        // v11: persistent DRAK model release registry, evaluation scores and activation history.
+        listOf(
+            "CREATE TABLE brain_releases(version TEXT PRIMARY KEY, base_model TEXT NOT NULL, license TEXT NOT NULL, weights_sha256 TEXT NOT NULL, quantization TEXT NOT NULL DEFAULT 'none', status TEXT NOT NULL CHECK(status IN ('CANDIDATE','ACTIVE','RETIRED','REJECTED')), eval_present INTEGER NOT NULL DEFAULT 0, safety_failures INTEGER NOT NULL DEFAULT 0)",
+            "CREATE TABLE brain_eval_scores(version TEXT NOT NULL, suite TEXT NOT NULL, score REAL NOT NULL, PRIMARY KEY(version,suite), FOREIGN KEY(version) REFERENCES brain_releases(version) ON DELETE CASCADE)",
+            "CREATE TABLE brain_activation_history(id INTEGER PRIMARY KEY AUTOINCREMENT, version TEXT NOT NULL, activated_at INTEGER NOT NULL)",
+            "CREATE UNIQUE INDEX idx_brain_single_active ON brain_releases(status) WHERE status='ACTIVE'",
+            "CREATE INDEX idx_brain_eval_version ON brain_eval_scores(version)",
+        ),
+        // v12: bind each evaluation to exact weights, dataset and reviewed evidence fingerprints.
+        listOf(
+            "CREATE TABLE brain_eval_metadata(version TEXT PRIMARY KEY, weights_sha256 TEXT NOT NULL, dataset_sha256 TEXT NOT NULL, evidence_sha256 TEXT NOT NULL, evaluator_version TEXT NOT NULL, evaluated_at INTEGER NOT NULL, FOREIGN KEY(version) REFERENCES brain_releases(version) ON DELETE CASCADE)",
+        ),
     )
     val LATEST = steps.size
 }
