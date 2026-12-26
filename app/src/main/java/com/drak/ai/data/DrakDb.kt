@@ -552,6 +552,7 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
             tasks = db.rawQuery("SELECT id,title,due_at,done,created_at FROM tasks ORDER BY id", null).use { c -> buildList { while (c.moveToNext()) add(taskOf(c)) } },
             meetings = meetings,
             chat = db.rawQuery("SELECT role,content,ts FROM chat_messages ORDER BY id", null).use { c -> buildList { while (c.moveToNext()) add(ChatRow(c.getString(0), c.getString(1), c.getLong(2))) } },
+            brainRegistry = brainReleases.loadRegistry().let { BackupBrainRegistry(it.all(), it.activationHistory()) },
         )
     }
 
@@ -564,6 +565,12 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
                 "conv_messages", "conversations", "project_tasks", "project_events", "project_checkpoints", "projects", "memory_blocks").forEach { db.delete(it, null, null) }
             // v1-v3 backups predate lesson backup support; preserve current lessons when restoring them.
             if (s.lessons != null) db.delete("lessons", null, null)
+            if (s.brainRegistry != null) {
+                db.delete("brain_activation_history", null, null)
+                db.delete("brain_eval_metadata", null, null)
+                db.delete("brain_eval_scores", null, null)
+                db.delete("brain_releases", null, null)
+            }
             db.delete("usage_log", "meeting_id IS NOT NULL", null)   // re-created from the backup below; no duplicates
             s.settings.forEach { (k, v) -> db.insert("settings", null, ContentValues().apply { put("key", k); put("value", v) }) }
             if (s.work == null) s.memories.forEach { db.insert("memories", null, ContentValues().apply { put("kind", it.kind); put("content", it.content); put("created_at", it.createdAt) }) }
@@ -637,6 +644,40 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
                 b.usage.forEach { u -> insertUsage(u.copy(requestId = remap(u.requestId), meetingId = nid.toString()), db) }
             }
             s.lessons?.forEach { this.lessons.save(it.lesson, it.createdAt) }
+            s.brainRegistry?.releases?.forEach { release ->
+                // Restore release metadata as candidates; a backup must never restore production activation.
+                val restoredStatus = if (release.status == com.drak.ai.brain.ReleaseStatus.ACTIVE) {
+                    com.drak.ai.brain.ReleaseStatus.CANDIDATE
+                } else release.status
+                db.insertOrThrow("brain_releases", null, ContentValues().apply {
+                    put("version", release.version)
+                    put("base_model", release.baseModel)
+                    put("license", release.license)
+                    put("weights_sha256", release.weightsSha256)
+                    put("quantization", release.quantization)
+                    put("status", restoredStatus.name)
+                    put("eval_present", if (release.eval == null) 0 else 1)
+                    put("safety_failures", release.eval?.safetyFailures ?: 0)
+                })
+                release.eval?.let { report ->
+                    db.insertOrThrow("brain_eval_metadata", null, ContentValues().apply {
+                        put("version", release.version)
+                        put("weights_sha256", report.weightsSha256)
+                        put("dataset_sha256", report.datasetSha256)
+                        put("evidence_sha256", report.evidenceSha256)
+                        put("evaluator_version", report.evaluatorVersion)
+                        put("evaluated_at", report.evaluatedAt)
+                    })
+                    report.scores.forEach { (suite, score) ->
+                        db.insertOrThrow("brain_eval_scores", null, ContentValues().apply {
+                            put("version", release.version)
+                            put("suite", suite)
+                            put("score", score)
+                        })
+                    }
+                }
+            }
+            // Activation history is intentionally reset on restore: the owner must re-test and re-activate.
             db.delete("settings", "key IN ('conv.current', 'probe.pid', 'probe.meeting')", null)   // ids were remapped
             db.setTransactionSuccessful()
         } finally {
