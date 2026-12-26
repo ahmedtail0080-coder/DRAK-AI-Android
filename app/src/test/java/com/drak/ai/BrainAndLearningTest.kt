@@ -7,7 +7,14 @@ import org.junit.Test
 
 class BrainAndLearningTest {
     private val sha = "a".repeat(64)
-    private fun good(delta: Double = 0.0) = EvalReport(\n        scores = REQUIRED_SUITES.associateWith { 0.8 + delta },\n        weightsSha256 = sha,\n        datasetSha256 = "b".repeat(64),\n        evidenceSha256 = "c".repeat(64),\n        evaluatorVersion = "test-evaluator-v1",\n        evaluatedAt = 1L,\n    )
+    private fun good(delta: Double = 0.0) = EvalReport(
+        scores = REQUIRED_SUITES.associateWith { 0.8 + delta },
+        weightsSha256 = sha,
+        datasetSha256 = "b".repeat(64),
+        evidenceSha256 = "c".repeat(64),
+        evaluatorVersion = "test-evaluator-v1",
+        evaluatedAt = 1L,
+    )
     private fun rel(v: String) = BrainRelease(v, "base", "Apache-2.0", sha)
 
     @Test fun registerRequiresDigestAndLicense() {
