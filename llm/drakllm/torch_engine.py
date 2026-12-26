@@ -713,8 +713,8 @@ def _write_assistant_masked_streams(
             mask_array.tofile(mask_file)
             token_count += len(token_array)
             target_count += int(mask_array.sum())
-    if token_count != target_count and token_count <= 0:
-        raise ValueError("assistant-only stream is empty")
+    if token_count <= 0 or target_count <= 0:
+        raise ValueError("assistant-only stream or assistant target mask is empty")
     return token_count, target_count
 
 
@@ -828,6 +828,9 @@ def train_sft_from_manifest(
     source_hashes = {source["id"]: _sha256(Path(source["path"])) for source in eligible_sources}
     splits, data_report = data_policy.prepare(sources, _read_chat_jsonl_documents, approvals=approvals)
     used_sources = [source for source in eligible_sources if source["id"] in data_report["sources"]]
+    for source in used_sources:
+        if _sha256(Path(source["path"])) != source_hashes[source["id"]]:
+            raise RuntimeError("SFT source changed while being prepared: " + source["id"])
     if not used_sources or not splits["train"] or not splits["val"] or not splits["test"]:
         raise ValueError("SFT requires licensed chat sources with non-empty train/validation/test conversation splits")
     for source in used_sources:
