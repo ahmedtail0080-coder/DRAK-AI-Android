@@ -29,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: drak-llm-arabic-ebooks-\${{ github.ref }}
+  group: drak-llm-arabic-ebooks-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -41,9 +41,9 @@ jobs:
       MKL_NUM_THREADS: "2"
       OPENBLAS_NUM_THREADS: "1"
       TOKENIZERS_PARALLELISM: "false"
-      MAX_MB: \${{ inputs.max_mb || '20' }}
-      STEPS: \${{ inputs.steps || '8000' }}
-      STOP_AT: \${{ inputs.stop_at || '4000' }}
+      MAX_MB: ${{ inputs.max_mb || '20' }}
+      STEPS: ${{ inputs.steps || '8000' }}
+      STOP_AT: ${{ inputs.stop_at || '4000' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -70,7 +70,7 @@ jobs:
         run: |
           python -m py_compile drakllm/*.py tools/*.py
           python -m unittest discover -s tests -v 2>&1 | tee ../llm-pytorch-tests.log
-          test \${PIPESTATUS[0]} -eq 0
+          test ${PIPESTATUS[0]} -eq 0
           if grep -q "Optional PyTorch backend is not installed" ../llm-pytorch-tests.log; then
             echo "::error::PyTorch tests unexpectedly skipped."
             exit 1
@@ -78,9 +78,9 @@ jobs:
 
       - name: Download and prepare licensed Arabic book corpus
         run: |
-          python llm/tools/prepare_arabic_ebooks.py \\
-            --out work/data \\
-            --max-mb "$MAX_MB" \\
+          python llm/tools/prepare_arabic_ebooks.py \
+            --out work/data \
+            --max-mb "$MAX_MB" \
             --max-books 500
           python - <<'PY'
           import json
@@ -99,24 +99,24 @@ jobs:
         working-directory: llm
         run: |
           HALF="$STOP_AT"
-          python -m drakllm.cli train-torch \\
-            --manifest ../work/data/prepared/manifest.json \\
-            --out ../work/out \\
-            --vocab-size 4096 \\
-            --d-model 160 \\
-            --layers 4 \\
-            --heads 5 \\
-            --d-ff 480 \\
-            --context 128 \\
-            --steps "$STEPS" \\
-            --batch-size 4 \\
-            --learning-rate 0.0003 \\
-            --warmup-steps 200 \\
-            --eval-every 500 \\
-            --checkpoint-every 500 \\
-            --eval-batches 10 \\
-            --device cpu \\
-            --seed 20261227 \\
+          python -m drakllm.cli train-torch \
+            --manifest ../work/data/prepared/manifest.json \
+            --out ../work/out \
+            --vocab-size 4096 \
+            --d-model 160 \
+            --layers 4 \
+            --heads 5 \
+            --d-ff 480 \
+            --context 128 \
+            --steps "$STEPS" \
+            --batch-size 4 \
+            --learning-rate 0.0003 \
+            --warmup-steps 200 \
+            --eval-every 500 \
+            --checkpoint-every 500 \
+            --eval-batches 10 \
+            --device cpu \
+            --seed 20261227 \
             --stop-at "$HALF" | tee ../work/stage1.log
           test -s ../work/out/resume.pt
           test -s ../work/out/tokenizer.json
@@ -124,24 +124,24 @@ jobs:
       - name: Resume exact model, optimizer, and RNG state
         working-directory: llm
         run: |
-          python -m drakllm.cli train-torch \\
-            --manifest ../work/data/prepared/manifest.json \\
-            --out ../work/out \\
-            --vocab-size 4096 \\
-            --d-model 160 \\
-            --layers 4 \\
-            --heads 5 \\
-            --d-ff 480 \\
-            --context 128 \\
-            --steps "$STEPS" \\
-            --batch-size 4 \\
-            --learning-rate 0.0003 \\
-            --warmup-steps 200 \\
-            --eval-every 500 \\
-            --checkpoint-every 500 \\
-            --eval-batches 10 \\
-            --device cpu \\
-            --seed 20261227 \\
+          python -m drakllm.cli train-torch \
+            --manifest ../work/data/prepared/manifest.json \
+            --out ../work/out \
+            --vocab-size 4096 \
+            --d-model 160 \
+            --layers 4 \
+            --heads 5 \
+            --d-ff 480 \
+            --context 128 \
+            --steps "$STEPS" \
+            --batch-size 4 \
+            --learning-rate 0.0003 \
+            --warmup-steps 200 \
+            --eval-every 500 \
+            --checkpoint-every 500 \
+            --eval-batches 10 \
+            --device cpu \
+            --seed 20261227 \
             --resume | tee ../work/stage2.log
           test -s ../work/out/drak-llm-from-scratch.pt
           test -s ../work/out/model-card.json
