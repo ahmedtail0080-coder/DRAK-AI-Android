@@ -644,40 +644,52 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
                 b.usage.forEach { u -> insertUsage(u.copy(requestId = remap(u.requestId), meetingId = nid.toString()), db) }
             }
             s.lessons?.forEach { this.lessons.save(it.lesson, it.createdAt) }
-            s.brainRegistry?.releases?.forEach { release ->
-                // Restore release metadata as candidates; a backup must never restore production activation.
-                val restoredStatus = if (release.status == com.drak.ai.brain.ReleaseStatus.ACTIVE) {
-                    com.drak.ai.brain.ReleaseStatus.CANDIDATE
-                } else release.status
-                db.insertOrThrow("brain_releases", null, ContentValues().apply {
-                    put("version", release.version)
-                    put("base_model", release.baseModel)
-                    put("license", release.license)
-                    put("weights_sha256", release.weightsSha256)
-                    put("quantization", release.quantization)
-                    put("status", restoredStatus.name)
-                    put("eval_present", if (release.eval == null) 0 else 1)
-                    put("safety_failures", release.eval?.safetyFailures ?: 0)
-                })
-                release.eval?.let { report ->
-                    db.insertOrThrow("brain_eval_metadata", null, ContentValues().apply {
+            s.brainRegistry?.let { brain ->
+                val restoredHistory = brain.activationHistory.toMutableList()
+                brain.releases.forEach { release ->
+                    // Restore release metadata as candidates; a backup must never restore production activation.
+                    val wasActive = release.status == com.drak.ai.brain.ReleaseStatus.ACTIVE
+                    val restoredStatus = if (wasActive) com.drak.ai.brain.ReleaseStatus.CANDIDATE else release.status
+                    db.insertOrThrow("brain_releases", null, ContentValues().apply {
                         put("version", release.version)
-                        put("weights_sha256", report.weightsSha256)
-                        put("dataset_sha256", report.datasetSha256)
-                        put("evidence_sha256", report.evidenceSha256)
-                        put("evaluator_version", report.evaluatorVersion)
-                        put("evaluated_at", report.evaluatedAt)
+                        put("base_model", release.baseModel)
+                        put("license", release.license)
+                        put("weights_sha256", release.weightsSha256)
+                        put("quantization", release.quantization)
+                        put("status", restoredStatus.name)
+                        put("eval_present", if (release.eval == null) 0 else 1)
+                        put("safety_failures", release.eval?.safetyFailures ?: 0)
                     })
-                    report.scores.forEach { (suite, score) ->
-                        db.insertOrThrow("brain_eval_scores", null, ContentValues().apply {
+                    release.eval?.let { report ->
+                        db.insertOrThrow("brain_eval_metadata", null, ContentValues().apply {
                             put("version", release.version)
-                            put("suite", suite)
-                            put("score", score)
+                            put("weights_sha256", report.weightsSha256)
+                            put("dataset_sha256", report.datasetSha256)
+                            put("evidence_sha256", report.evidenceSha256)
+                            put("evaluator_version", report.evaluatorVersion)
+                            put("evaluated_at", report.evaluatedAt)
                         })
+                        report.scores.forEach { (suite, score) ->
+                            db.insertOrThrow("brain_eval_scores", null, ContentValues().apply {
+                                put("version", release.version)
+                                put("suite", suite)
+                                put("score", score)
+                            })
+                        }
+                    }
+                    // The most recent active activation is not trusted after restore; keep older
+                    // history so rollback remains possible after the owner re-tests and re-activates.
+                    if (wasActive && restoredHistory.lastOrNull() == release.version) {
+                        restoredHistory.removeAt(restoredHistory.lastIndex)
                     }
                 }
+                restoredHistory.forEach { version ->
+                    db.insertOrThrow("brain_activation_history", null, ContentValues().apply {
+                        put("version", version)
+                        put("activated_at", System.currentTimeMillis())
+                    })
+                }
             }
-            // Activation history is intentionally reset on restore: the owner must re-test and re-activate.
             db.delete("settings", "key IN ('conv.current', 'probe.pid', 'probe.meeting')", null)   // ids were remapped
             db.setTransactionSuccessful()
         } finally {
