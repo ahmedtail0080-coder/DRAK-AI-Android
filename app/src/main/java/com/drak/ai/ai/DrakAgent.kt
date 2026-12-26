@@ -165,19 +165,23 @@ class DrakAgent(
         val ranked = (withTools + chatOnly).distinctBy { it.id }.map { it.id }
 
         if (choice == "auto") {
-            val drak = providers.info(Ids.DRAK)
-            val drakReady = drak != null && drak.config.enabled && drak.hasKey
-            val cloudFallbackAllowed = db.getSetting("brain.cloudFallback") == "1"
-
-            // Core automatic chat always prefers the private DRAK endpoint.
-            // Company APIs are never selected implicitly when DRAK is missing or fails.
-            // They can participate only after the owner explicitly enables cloud fallback.
-            return when {
-                drakReady && !cloudFallbackAllowed -> listOf(Ids.DRAK)
-                drakReady && cloudFallbackAllowed -> listOf(Ids.DRAK) + ranked.filter { it != Ids.DRAK }
-                !drakReady && cloudFallbackAllowed -> ranked
-                else -> emptyList()
-            }
+            val config = providers.brain()
+            val activeWeights = runCatching { db.brainReleases.loadRegistry().active()?.weightsSha256 }.getOrNull()
+            val testedWeights = providers.verifiedDRAKWeightsSha256()
+            val drakApproved = config != null &&
+                config.enabled &&
+                config.model == "drak-llm" &&
+                config.lastStatus == "OK" &&
+                config.lastOkAt != null &&
+                ModelRouter.matchesApprovedWeights(activeWeights, testedWeights)
+            return ModelRouter.rankCoreBrain(
+                candidates,
+                Ids.DRAK,
+                cloudFallback = db.getSetting("brain.cloudFallback") == "1",
+                drakApproved = drakApproved,
+                preferredId = preferred,
+                needs = TaskNeeds(tools = false),
+            ).map { it.id }
         }
 
         // A manually selected provider is an explicit per-request choice.
