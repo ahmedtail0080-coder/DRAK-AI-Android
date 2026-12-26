@@ -31,6 +31,17 @@ class ModelRouterTest {
         assertTrue(ModelRouter.rank(listOf(c), TaskNeeds(images = true)).isEmpty())
     }
 
+    @Test fun approvedWeightsRequireExactValidSha256Match() {
+        val digest = "a".repeat(64)
+        assertTrue(ModelRouter.matchesApprovedWeights(digest, digest))
+        assertTrue(ModelRouter.matchesApprovedWeights(digest.uppercase(), digest))
+        assertFalse(ModelRouter.matchesApprovedWeights(digest, "b".repeat(64)))
+        assertFalse(ModelRouter.matchesApprovedWeights(null, digest))
+        assertFalse(ModelRouter.matchesApprovedWeights(digest, null))
+        assertFalse(ModelRouter.matchesApprovedWeights("not-a-hash", digest))
+        assertFalse(ModelRouter.matchesApprovedWeights(digest, "a".repeat(63)))
+    }
+
     @Test fun coreBrainUsesPrivateDrakOnlyByDefaultAndNeverSilentlyFallsBack() {
         val drak = Candidate("drak-llm", true, true, supportsTools = false, supportsImages = false, costTier = 1, speedTier = 3)
         val commercial = Candidate("chatgpt", true, true, supportsTools = true, supportsImages = true, costTier = 1, speedTier = 1)
@@ -40,6 +51,16 @@ class ModelRouterTest {
         assertEquals(listOf("drak-llm"), ranked.map { it.id })
         assertTrue(ModelRouter.rankCoreBrain(listOf(commercial), "drak-llm", cloudFallback = false, drakApproved = true).isEmpty())
         assertEquals(listOf("chatgpt"), ModelRouter.rankCoreBrain(listOf(commercial, drak), "drak-llm", cloudFallback = true).map { it.id })
+    }
+
+    @Test fun explicitCloudFallbackFollowsApprovedDrakInsteadOfReplacingIt() {
+        val drak = Candidate("drak-llm", true, true, supportsTools = false, supportsImages = false, costTier = 1, speedTier = 3)
+        val commercial = Candidate("chatgpt", true, true, supportsTools = true, supportsImages = true, costTier = 1, speedTier = 1)
+        val other = Candidate("private-local", true, true, supportsTools = false, supportsImages = false, costTier = 1, speedTier = 2)
+        val ranked = ModelRouter.rankCoreBrain(
+            listOf(commercial, other, drak), "drak-llm", cloudFallback = true, drakApproved = true,
+        )
+        assertEquals(listOf("drak-llm", "private-local", "chatgpt"), ranked.map { it.id })
     }
 
     @Test fun disabledOrKeylessPrivateBrainIsNotUsed() {
