@@ -862,6 +862,7 @@ def train_sft_from_manifest(
         "license_evidence_sha256": hashlib.sha256(str(source.get("license_evidence", "")).encode("utf-8")).hexdigest(),
         "origin": source.get("origin", "unknown"),
         "kind": source.get("kind", "unspecified"),
+        "role_mapping": source.get("role_mapping"),
         "file_sha256": source_hashes[source["id"]],
     } for source in used_sources]
     stream_hashes = {}
@@ -1071,6 +1072,11 @@ def train_sft_from_manifest(
         },
         "data": data_report,
         "source_provenance": source_provenance,
+        "dialogue_role_mapping_note": (
+            "Each source's role_mapping metadata is retained. For AEConvs, original human Listener "
+            "turns are mapped to assistant targets only for role-conditioned continuation; they are "
+            "not labelled as originally AI-authored responses."
+        ),
         "token_counts": stream_counts,
         "validation": best_eval,
         "test": test_eval,
