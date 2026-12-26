@@ -1,6 +1,10 @@
 package com.drak.ai
 
 import com.drak.ai.data.*
+import com.drak.ai.brain.BrainRelease
+import com.drak.ai.brain.EvalReport
+import com.drak.ai.brain.REQUIRED_SUITES
+import com.drak.ai.brain.ReleaseStatus
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -23,6 +27,28 @@ class BackupCodecTest {
                 60L,
             ),
         ),
+        brainRegistry = BackupBrainRegistry(
+            releases = listOf(
+                BrainRelease(
+                    version = "0.1.0",
+                    baseModel = "drak-from-scratch",
+                    license = "CC-BY-4.0; https://researchdata.se/en/catalogue/dataset/2024-145/1",
+                    weightsSha256 = "a".repeat(64),
+                    quantization = "none",
+                    status = ReleaseStatus.ACTIVE,
+                    eval = EvalReport(
+                        scores = REQUIRED_SUITES.associateWith { 0.8 },
+                        safetyFailures = 0,
+                        weightsSha256 = "a".repeat(64),
+                        datasetSha256 = "b".repeat(64),
+                        evidenceSha256 = "c".repeat(64),
+                        evaluatorVersion = "drak-human-review-v1",
+                        evaluatedAt = 1798400000000L,
+                    ),
+                ),
+            ),
+            activationHistory = listOf("0.1.0"),
+        ),
     )
 
     @Test fun roundTripPreservesEverything() {
@@ -34,6 +60,7 @@ class BackupCodecTest {
         assertEquals(snap.meetings, back.meetings)
         assertEquals(snap.chat, back.chat)
         assertEquals(snap.lessons, back.lessons)
+        assertEquals(snap.brainRegistry, back.brainRegistry)
     }
 
     @Test fun tamperingIsDetected() {
@@ -52,7 +79,11 @@ class BackupCodecTest {
 
     @Test fun backupNeverContainsKeysEvenIfSettingsLookLikeKeys() {
         // The snapshot type has no key field and KeyStore lives outside the DB; the file must not mention api keys.
-        assertFalse(BackupCodec.encode(snap).contains("sk-"))
+        val encoded = BackupCodec.encode(snap)
+        assertFalse(encoded.contains("sk-"))
+        assertTrue(encoded.contains("weightsSha256"))
+        assertFalse(encoded.contains("modelState"))
+        assertFalse(encoded.contains("apiToken"))
     }
 }
 
