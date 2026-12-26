@@ -132,7 +132,13 @@ class ProviderManager(
         if (id == Ids.DRAK) testedDrakWeightsSha256 = null
         store.getProvider(id)?.let { store.upsertProvider(it.copy(model = model.trim())) }
     }
-    fun remove(id: String) { if (!isBuiltIn(id)) { store.deleteProvider(id); keys.setProviderKey(id, "") } }
+    fun remove(id: String) {
+        if (!isBuiltIn(id)) {
+            if (id == Ids.DRAK) testedDrakWeightsSha256 = null
+            store.deleteProvider(id)
+            keys.setProviderKey(id, "")
+        }
+    }
 
     /** HTTPS only, except plain HTTP to the device itself (local model server). Returns an Arabic error or null. */
     private fun checkBase(b: String): String? {
