@@ -27,8 +27,8 @@ class OASSTArabicPreparationTests(unittest.TestCase):
     def test_keeps_only_clean_arabic_and_selects_best_ranked_response_path(self):
         rows = [
             message("u1", None, "prompter", "سؤال عربي"),
-            message("a-bad", "u1", "assistant", "رد أقل جودة", rank=1),
-            message("a1", "u1", "assistant", "رد عربي جيد", rank=0),
+            message("a-bad", "u1", "assistant", "رد أقل جودة", rank=1.0),
+            message("a1", "u1", "assistant", "رد عربي جيد", rank=0.0),
             message("u2", "a1", "prompter", "سؤال متابعة"),
             message("a2", "u2", "assistant", "إجابة المتابعة", rank=0),
             message("en1", None, "prompter", "english", tree="t2", lang="en"),
