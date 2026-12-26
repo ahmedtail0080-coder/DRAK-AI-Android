@@ -38,20 +38,31 @@ When GGUF weights run locally through llama.cpp, text inference does not call Op
 
 | Item | State |
 |---|---|
-| ModelRegistry / EvalGate / rollback logic | Pure in-memory logic with JVM unit coverage; **NOT wired into persistent app brain activation or the chat route** |
-| Android connection to a private OpenAI-compatible endpoint | Implemented; prior verification used a mock server, not a real model |
+| ModelRegistry / EvalGate / rollback logic | **Implemented in candidate 0.4.0 branch** with SQLite persistence, evaluation provenance, activation history and rollback; CI must pass on exact release head before integration |
+| Android connection to a private OpenAI-compatible endpoint | Implemented; mock tests verify `/drak/status` and exact weights hash. No live owner-controlled DRAK server is connected |
 | Qwen3-0.6B Q4_K_M exact artifact downloaded into this repo | **NOT DONE** |
 | llama.cpp runtime built for this app/device | **NOT DONE** |
 | Qwen3 loaded on OPPO A3s | **NOT TESTED** |
 | Android API 27 native build verified | **NOT VERIFIED** |
 | Real Arabic/Egyptian evaluation on Qwen3 | **NOT RUN** |
 | DRAK persona/skill adapter or fine-tuned DRAK weights | **NOT CREATED** |
-| Model connected to DRAK AI production chat | **NOT CONNECTED** |
+| Model connected to DRAK AI production chat | **NOT CONNECTED** — routing is now gated by an ACTIVE SQLite release plus a fresh authenticated server hash match, but no qualifying DRAK checkpoint/server exists |
 | Actual OPPO A3s memory, latency, heat, and battery measurements | **NOT AVAILABLE** |
 
-## Confirmed integration gap from source inspection
+## Current integration status — candidate 0.4.0 branch
 
-The current `ModelRegistry` and `BrainStatusResolver` are pure logic helpers. The inspected runtime wiring (`DrakApp`), chat/UI path (`DrakAgent`, `BrainCard`), and provider manager configure/test a private OpenAI-compatible endpoint directly; these paths do not show a persistent registry + real-inference EvalGate activation check. Treat the registry gate as **not production-wired** until a call-site and persistence audit proves otherwise and the gate actually blocks unapproved model routing. Do not describe the app as enforcing the model release gate today.
+The candidate implementation now contains a durable SQLite brain registry:
+- Release identity, licence reference, quantization and exact weights SHA-256 are stored in `brain_releases`.
+- Six-suite evaluation scores and their weights/dataset/evidence hashes, evaluator version and timestamp are stored separately.
+- Activation history and a single-active-release constraint are persisted.
+- `BrainCard` can register a candidate and import a complete `drak-eval-v1` JSON report. Activation goes through EvalGate.
+- Automatic chat and meeting-planner provider selection require a persisted ACTIVE release, an enabled `drak-llm` endpoint, a successful current-process authenticated test, and exact case-insensitive SHA-256 equality between the active release and the server's `/drak/status` fingerprint.
+- Any endpoint/model/enabled-state change invalidates the current-process tested fingerprint. Cloud fallback remains explicit and is attempted only after DRAK when enabled.
+- Backup v5 stores brain release/evaluation metadata but not weight files or credentials. Restoring a backup demotes its previously ACTIVE release to CANDIDATE; earlier activation history is retained for rollback after a fresh review and reactivation.
+
+The app-side implementation has passed JVM and emulator tests on API 27/29/34 on the candidate branch, including schema upgrade from the real integration schema version and backup/restore tests. The 0.4.0 build/signing/verification workflow is still in progress on the exact versionCode 7 head. This does not prove a live server, actual DRAK inference or OPPO A3s operation.
+
+The gate threshold in the current Android implementation is **0.75 for every required suite**, zero safety failures, and no regression greater than 0.02 versus the currently active release. No model is approved merely by configuring a server or importing a file.
 
 ### Automatic core-chat routing rule
 
@@ -97,6 +108,18 @@ A real, random-initialized Arabic-text training experiment completed on 2026-12-
 - The model/checkpoint/corpus live in the external Actions artifact, not in the app and not in this repository's tracked files. They have not been run on OPPO A3s or connected to production chat.
 
 This demonstrates a functioning experimental training pipeline, not a production DRAK brain. Keep it isolated. The synthetic fixture remains only an engineering smoke test and is not natural language.
+
+## Larger Arabic dialogue source and assistant-only SFT
+
+A separate CC BY 4.0 AEConvs preparation completed on 2026-12-26:
+- 19,738 input CSV rows, 4,065 selected human-human conversations and 19,424 selected dialogue turns after language, length, email/phone, alternation and duplicate filters.
+- Source revision `5834c68`; source SHA-256 `72e60c13a4ddc0cadf982ee6e7f0beabed5e1c845a32b4d64afd49f3307cd7d2`.
+- Prepared JSONL SHA-256 `67f2d6fbf0b9b4b9a54847ade8258f10737e4e38c3308b059ae6ee08b6cecb58`.
+- Dataset is empathetic human-to-human Modern Standard Arabic dialogue, not Egyptian dialect. Speaker→user and Listener→assistant is an explicit role mapping for an experimental continuation task; Listener turns are not claimed to have been written by an AI assistant.
+
+A separate assistant-only supervised fine-tuning engine is implemented in the candidate training branch. Only assistant response text/newline/EOS tokens receive loss; system/user content and role markers remain context only. Its exact resume binds base weights, tokenizer, source, token/mask streams and settings.
+
+PyTorch CPU tests for this SFT mechanism: 36/36 passed in run `52021939300`, including assistant-only mask semantics, bit-identical split-run resume and mismatch refusal. This is engineering evidence only: **no production SFT run has been dispatched and no SFT checkpoint exists yet**. The manual SFT workflow requires a completed, verified random-init pretraining artifact and the AEConvs preparation artifact. The six capability suites remain NOT_RUN.
 
 ## Release and rollback policy
 
