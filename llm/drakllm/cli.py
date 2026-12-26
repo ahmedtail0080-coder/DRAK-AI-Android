@@ -138,7 +138,7 @@ def _load_resume_checkpoint(out, expected_cfg, expected_signature):
         candidates.append(latest)
     numbered = []
     for path in glob.glob(os.path.join(out, "ckpt_*.npz")):
-        match = re.search(r"ckpt_(\\d+)\\.npz$", os.path.basename(path))
+        match = re.search(r"ckpt_(\d+)\.npz$", os.path.basename(path))
         if match:
             numbered.append((int(match.group(1)), path))
     candidates.extend(path for _, path in sorted(numbered, reverse=True))
@@ -150,7 +150,7 @@ def _load_resume_checkpoint(out, expected_cfg, expected_signature):
             continue
         saved_step = meta.get("training_step")
         if saved_step is None:
-            match = re.search(r"ckpt_(\\d+)\\.npz$", os.path.basename(path))
+            match = re.search(r"ckpt_(\d+)\.npz$", os.path.basename(path))
             if match:
                 saved_step = int(match.group(1))
         if saved_step is None or int(saved_step) != state_step:
@@ -184,7 +184,7 @@ def run_text(manifest_path, out, vocab=4000, d=128, layers=3, heads=4, dff=384, 
 
     def read(s):
         with open(s["path"], encoding="utf-8") as f:
-            for para in f.read().split("\\n\\n"):
+            for para in f.read().split("\n\n"):
                 yield para
 
     splits, rep = data.prepare(man, read)
@@ -200,7 +200,7 @@ def run_text(manifest_path, out, vocab=4000, d=128, layers=3, heads=4, dff=384, 
         tok = BPE.train(splits["train"], vocab)
         tok.save(tp)
 
-    enc = lambda docs: np.array([i for d_ in docs for i in tok.encode(d_ + "\\n")], dtype=np.int64)
+    enc = lambda docs: np.array([i for d_ in docs for i in tok.encode(d_ + "\n")], dtype=np.int64)
     tr, va = enc(splits["train"]), enc(splits["val"])
     cfg = Config(vocab=tok.vocab_size, d=d, n_layers=layers, n_heads=heads, d_ff=dff, ctx=ctx)
     signature = _training_signature(tp, tr, va, cfg, steps, batch, lr)
