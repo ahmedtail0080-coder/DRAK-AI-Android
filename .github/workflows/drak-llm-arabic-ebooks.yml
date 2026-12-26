@@ -69,8 +69,13 @@ jobs:
         working-directory: llm
         run: |
           python -m py_compile drakllm/*.py tools/*.py
-          python -m unittest discover -s tests -v 2>&1 | tee ../llm-pytorch-tests.log
-          test ${PIPESTATUS[0]} -eq 0
+          if python -m unittest discover -s tests -v > ../llm-pytorch-tests.log 2>&1; then
+            test_status=0
+          else
+            test_status=$?
+          fi
+          cat ../llm-pytorch-tests.log
+          test "$test_status" -eq 0
           if grep -q "Optional PyTorch backend is not installed" ../llm-pytorch-tests.log; then
             echo "::error::PyTorch tests unexpectedly skipped."
             exit 1
