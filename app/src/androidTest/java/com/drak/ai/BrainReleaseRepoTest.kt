@@ -54,14 +54,16 @@ class BrainReleaseRepoTest {
         assertEquals("drak-eval-review-v1", eval.evaluatorVersion)
     }
 
-    @Test fun releaseTablesAreAddedWhenUpgradingFromSchemaThirteen() {
+    @Test fun releaseTablesAreAddedWhenUpgradingFromCurrentBaseSchema() {
         val file = context.getDatabasePath(name).also { it.parentFile?.mkdirs() }
+        val baseSchemaVersion = 10 // the integration branch had migrations v1..v10 before this feature
         android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
-            for (i in 0 until 13) Migrations.steps[i].forEach { old.execSQL(it) }
-            old.version = 13
+            for (i in 0 until baseSchemaVersion) Migrations.steps[i].forEach { old.execSQL(it) }
+            old.version = baseSchemaVersion
         }
         val upgraded = DrakDb(context, name)
-        assertEquals(15, upgraded.readableDatabase.version)
+        assertEquals(Migrations.LATEST, upgraded.readableDatabase.version)
+        assertEquals(12, Migrations.LATEST)
         assertNotNull(upgraded.brainReleases.loadRegistry())
         upgraded.close()
         db = DrakDb(context, name)
