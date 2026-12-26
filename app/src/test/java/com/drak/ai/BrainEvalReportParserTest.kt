@@ -37,7 +37,7 @@ class BrainEvalReportParserTest {
     }
 
     @Test fun rejectsIncompleteSuitesAndMissingEvidence() {
-        val missingSuite = valid().replace(",\n    \"code\":0.8", "")
+        val missingSuite = valid().replace("\"code\":0.8,", "")
         assertTrue(runCatching { BrainEvalReportParser.parse(missingSuite) }.isFailure)
         val missingEvidence = valid().replace("\"evidence_sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",", "")
         assertTrue(runCatching { BrainEvalReportParser.parse(missingEvidence) }.isFailure)
