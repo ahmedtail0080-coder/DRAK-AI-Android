@@ -1,0 +1,1 @@
+Deliberate trigger for the pinned AEConvs CC BY 4.0 Arabic dialogue preparation workflow. The source CSV is fetched from its immutable Hugging Face revision; it is not committed to Git.
