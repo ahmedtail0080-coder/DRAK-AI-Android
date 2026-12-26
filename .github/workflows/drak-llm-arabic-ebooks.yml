@@ -3,13 +3,9 @@ name: DRAK LLM Arabic e-book CPU training
 on:
   push:
     branches: [drak-ai-continue, 'work/**']
+    # Deliberate trigger only: prevent every code/doc commit from queueing another multi-hour train.
     paths:
-      - 'llm/drakllm/torch_engine.py'
-      - 'llm/drakllm/cli.py'
-      - 'llm/tools/prepare_arabic_ebooks.py'
-      - 'llm/tests/test_torch_resume.py'
-      - 'llm/tests/test_prepare_arabic_ebooks.py'
-      - '.github/workflows/drak-llm-arabic-ebooks.yml'
+      - 'llm/ARABIC_EBOOKS_TRAIN_TRIGGER'
   workflow_dispatch:
     inputs:
       max_mb:
