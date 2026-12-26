@@ -2,6 +2,9 @@ package com.drak.ai.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import com.drak.ai.brain.BrainRelease
+import com.drak.ai.brain.EvalReport
+import com.drak.ai.brain.ReleaseStatus
 import com.drak.ai.usage.CostBasis
 import com.drak.ai.usage.UsageRecord
 import com.drak.ai.learning.Lesson
@@ -19,6 +22,8 @@ data class BackupCheckpoint(val ts: Long, val label: String, val snapshot: Strin
 data class BackupProject(val project: Project, val tasks: List<ProjectTask>, val events: List<ProjectEvent>, val checkpoints: List<BackupCheckpoint>)
 /** A reviewed lesson plus its original database timestamp. */
 data class BackupLesson(val lesson: Lesson, val createdAt: Long)
+/** Brain metadata only; model weight files and credentials are never included in a backup. */
+data class BackupBrainRegistry(val releases: List<BrainRelease>, val activationHistory: List<String>)
 /** Conversations, projects and layered memory (v3). Ids are remapped on restore. Null in snapshots read from v1/v2 files. */
 data class BackupWork(val conversations: List<BackupConversation>, val projects: List<BackupProject>, val memories: List<MemoryEntry>, val blocks: List<String>)
 
@@ -34,6 +39,8 @@ data class BackupSnapshot(
     val work: BackupWork? = null,
     /** Null means an older v1-v3 backup did not contain lessons; restore must preserve current lessons. */
     val lessons: List<BackupLesson>? = null,
+    /** Null means a legacy backup has no brain registry; restore preserves the current registry. */
+    val brainRegistry: BackupBrainRegistry? = null,
 )
 
 class BackupException(message: String) : Exception(message)
@@ -45,7 +52,7 @@ class BackupException(message: String) : Exception(message)
  */
 object BackupCodec {
     const val FORMAT = "drak-backup"
-    const val VERSION = 4
+    const val VERSION = 5
 
     fun sha256(s: String): String =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
@@ -53,6 +60,34 @@ object BackupCodec {
     fun encode(s: BackupSnapshot, now: Long = System.currentTimeMillis()): String {
         val payload = JSONObject().apply {
             put("settings", JSONObject().also { o -> s.settings.forEach { (k, v) -> o.put(k, v) } })
+            s.brainRegistry?.let { registry ->
+                put("brainRegistry", JSONObject().apply {
+                    put("releases", JSONArray().also { releasesJson ->
+                        registry.releases.forEach { release ->
+                            releasesJson.put(JSONObject().apply {
+                                put("version", release.version)
+                                put("baseModel", release.baseModel)
+                                put("license", release.license)
+                                put("weightsSha256", release.weightsSha256)
+                                put("quantization", release.quantization)
+                                put("status", release.status.name)
+                                release.eval?.let { report ->
+                                    put("evaluation", JSONObject().apply {
+                                        put("scores", JSONObject().also { scores -> report.scores.forEach { (suite, score) -> scores.put(suite, score) } })
+                                        put("safetyFailures", report.safetyFailures)
+                                        put("weightsSha256", report.weightsSha256)
+                                        put("datasetSha256", report.datasetSha256)
+                                        put("evidenceSha256", report.evidenceSha256)
+                                        put("evaluatorVersion", report.evaluatorVersion)
+                                        put("evaluatedAt", report.evaluatedAt)
+                                    })
+                                }
+                            })
+                        }
+                    })
+                    put("activationHistory", JSONArray().also { history -> registry.activationHistory.forEach { history.put(it) } })
+                })
+            }
             put("memories", JSONArray().also { a -> s.memories.forEach { a.put(JSONObject().put("kind", it.kind).put("content", it.content).put("createdAt", it.createdAt)) } })
             put("notes", JSONArray().also { a -> s.notes.forEach { a.put(JSONObject().put("title", it.title).put("body", it.body).put("createdAt", it.createdAt)) } })
             put("tasks", JSONArray().also { a ->
@@ -174,8 +209,44 @@ object BackupCodec {
             return (0 until a.length()).map { f(a.getJSONObject(it)) }
         }
         val settings = buildMap { p.optJSONObject("settings")?.let { o -> o.keys().forEach { k -> put(k, o.getString(k)) } } }
+        val brainRegistry = p.optJSONObject("brainRegistry")?.let { registryJson ->
+            val releases = registryJson.list("releases") { releaseJson ->
+                val evaluation = releaseJson.optJSONObject("evaluation")?.let { evalJson ->
+                    val scoreJson = evalJson.getJSONObject("scores")
+                    val scores = buildMap {
+                        val keys = scoreJson.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            put(key, scoreJson.getDouble(key))
+                        }
+                    }
+                    EvalReport(
+                        scores = scores,
+                        safetyFailures = evalJson.getInt("safetyFailures"),
+                        weightsSha256 = evalJson.getString("weightsSha256"),
+                        datasetSha256 = evalJson.getString("datasetSha256"),
+                        evidenceSha256 = evalJson.getString("evidenceSha256"),
+                        evaluatorVersion = evalJson.getString("evaluatorVersion"),
+                        evaluatedAt = evalJson.getLong("evaluatedAt"),
+                    )
+                }
+                BrainRelease(
+                    version = releaseJson.getString("version"),
+                    baseModel = releaseJson.getString("baseModel"),
+                    license = releaseJson.getString("license"),
+                    weightsSha256 = releaseJson.getString("weightsSha256"),
+                    quantization = releaseJson.optString("quantization", "none"),
+                    status = ReleaseStatus.values().firstOrNull { it.name == releaseJson.optString("status") } ?: ReleaseStatus.REJECTED,
+                    eval = evaluation,
+                )
+            }
+            val historyJson = registryJson.optJSONArray("activationHistory")
+            val history = historyJson?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+            BackupBrainRegistry(releases, history)
+        }
         return BackupSnapshot(
             settings = settings,
+            brainRegistry = brainRegistry,
             memories = arr("memories") { MemoryItem(0, it.getString("kind"), it.getString("content"), it.getLong("createdAt")) },
             notes = arr("notes") { Note(0, it.getString("title"), it.getString("body"), it.getLong("createdAt")) },
             tasks = arr("tasks") { TaskItem(0, it.getString("title"), if (it.isNull("dueAt")) null else it.getLong("dueAt"), it.getBoolean("done"), it.getLong("createdAt")) },
