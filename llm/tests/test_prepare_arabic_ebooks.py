@@ -14,7 +14,7 @@ class ArabicEbooksPreparationTests(unittest.TestCase):
             paragraph = "هذا نص عربي طويل للاختبار يشرح اللغة والعلوم والتاريخ والمعرفة بطريقة مفهومة ومفيدة للقراء والباحثين. " * 3
             with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as output:
                 for book in range(6):
-                    output.writestr(f"books/book-{book}.txt", (paragraph + "\n\n") * 40)
+                    output.writestr(f"books/book-{book}.txt", "".join(paragraph + f" رقم الكتاب {book} ورقم الفقرة {index} ومعلومة فريدة للتأكد من إزالة التكرار.\n\n" for index in range(40)))
                 output.writestr("documentation/metadata.tsv", "name\tprivate metadata must not be ingested\n")
                 output.writestr("html/book.html", "<html><body>HTML must not be ingested</body></html>")
 
