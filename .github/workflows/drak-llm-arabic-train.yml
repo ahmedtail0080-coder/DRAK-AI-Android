@@ -1,0 +1,77 @@
+name: DRAK LLM Arabic training (CPU)
+
+# Real from-scratch training of the ~1M-parameter DRAK experiment on cleaned Arabic Wikipedia text
+# (CC BY-SA 4.0). CPU only, no paid service. Re-runs when llm/ARABIC_TRAIN_TRIGGER changes.
+on:
+  push:
+    branches: [drak-ai-continue]
+    paths: ['.github/workflows/drak-llm-arabic-train.yml', 'llm/ARABIC_TRAIN_TRIGGER']
+  workflow_dispatch:
+    inputs:
+      steps: { description: 'training steps', default: '8000' }
+      max_mb: { description: 'cleaned text size (MB)', default: '12' }
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      STEPS: ${{ inputs.steps || '8000' }}
+      MAX_MB: ${{ inputs.max_mb || '12' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install numpy
+        run: pip install numpy -q
+      - name: Engine tests
+        working-directory: llm
+        run: python3 -W ignore -m unittest discover -s tests 2>&1 | tee ../llm-tests.log; test ${PIPESTATUS[0]} -eq 0
+      - name: Prepare Arabic Wikipedia corpus (download + clean + provenance)
+        working-directory: llm
+        run: |
+          mkdir -p ../work
+          python3 tools/prepare_arwiki.py ../work/data --max-mb "$MAX_MB" | tee ../work/prepare.log
+      - name: Train stage 1 (stops halfway on purpose)
+        working-directory: llm
+        run: |
+          HALF=$((STEPS/2))
+          python3 -m drakllm.cli train-text ../work/data/manifest.json ../work/out --steps "$STEPS" --stop-at "$HALF" | tee ../work/stage1.log
+          cp ../work/out/manifest.json ../work/manifest_stage1.json
+      - name: Train stage 2 (exact resume)
+        working-directory: llm
+        run: |
+          python3 -m drakllm.cli train-text ../work/data/manifest.json ../work/out --steps "$STEPS" --resume | tee ../work/stage2.log
+      - name: Report
+        run: |
+          cd work
+          sha256sum out/latest.npz out/tokenizer.json data/corpus.txt > SHA256SUMS.txt
+          python3 - <<'PY'
+          import json
+          m = json.load(open('out/manifest.json', encoding='utf-8'))
+          s1 = json.load(open('manifest_stage1.json', encoding='utf-8'))
+          log = [json.loads(l) for l in open('out/train_log.jsonl', encoding='utf-8')] if __import__('os').path.exists('out/train_log.jsonl') else []
+          print('PARAMS', m['params'], 'VOCAB', m['vocab'])
+          print('DATA_COUNTS', m['data'], 'REJECTED', m['rejected'])
+          print('STAGE1', s1['result'])
+          print('FINAL', m['result'])
+          print('TRAINING_STEP', m['training_step'])
+          if log: print('FIRST_LOG', log[0], 'LAST_LOG', log[-1])
+          for x in m['samples']: print('SAMPLE', repr(x))
+          print('USABLE_AS_ASSISTANT', m['usable_as_assistant'])
+          PY
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drak-llm-arabic-run
+          path: |
+            work/out
+            work/data/manifest.json
+            work/data/PROVENANCE.json
+            work/data/corpus.txt
+            work/*.log
+            work/manifest_stage1.json
+            work/SHA256SUMS.txt
+            llm-tests.log

@@ -21,20 +21,24 @@ class BPE:
 
     @staticmethod
     def train(texts, vocab_size):
+        """Incremental BPE: pair counts are updated only for words touched by each merge.
+        Tie-breaking (highest count, then lowest ids) is identical to the original naive trainer."""
         n_merges = vocab_size - 256 - len(SPECIALS)
         if n_merges < 0:
             raise ValueError("vocab_size too small")
-        words = Counter()
+        counts = Counter()
         for t in texts:
             for w in _SPLIT.findall(t):
-                words[tuple(w.encode("utf-8"))] += 1
-        words = {k: v for k, v in words.items()}
+                counts[tuple(w.encode("utf-8"))] += 1
+        words = [list(w) for w in counts]
+        freq = list(counts.values())
+        pairs, where = {}, {}
+        for i, w in enumerate(words):
+            for pr in zip(w, w[1:]):
+                pairs[pr] = pairs.get(pr, 0) + freq[i]
+                where.setdefault(pr, set()).add(i)
         merges = []
-        for i in range(n_merges):
-            pairs = Counter()
-            for w, c in words.items():
-                for a, b in zip(w, w[1:]):
-                    pairs[(a, b)] += c
+        for _ in range(n_merges):
             if not pairs:
                 break
             best = max(pairs.items(), key=lambda kv: (kv[1], -kv[0][0], -kv[0][1]))[0]
@@ -42,16 +46,26 @@ class BPE:
                 break
             new = 256 + len(merges)
             merges.append(best)
-            nw = {}
-            for w, c in words.items():
+            for i in list(where.get(best, ())):
+                w, f = words[i], freq[i]
+                for pr in zip(w, w[1:]):
+                    c = pairs[pr] - f
+                    if c <= 0:
+                        del pairs[pr]
+                    else:
+                        pairs[pr] = c
                 out, j = [], 0
                 while j < len(w):
-                    if j + 1 < len(w) and (w[j], w[j + 1]) == best:
+                    if j + 1 < len(w) and w[j] == best[0] and w[j + 1] == best[1]:
                         out.append(new); j += 2
                     else:
                         out.append(w[j]); j += 1
-                nw[tuple(out)] = nw.get(tuple(out), 0) + c
-            words = nw
+                words[i] = out
+                for pr in zip(out, out[1:]):
+                    pairs[pr] = pairs.get(pr, 0) + f
+                    where.setdefault(pr, set()).add(i)
+            where.pop(best, None)
+            pairs.pop(best, None)
         return BPE(merges)
 
     def _word(self, w):
