@@ -1,5 +1,7 @@
 package com.drak.ai.ai
 
+import java.security.MessageDigest
+
 /** What the router knows about a provider. Tiers are coarse, static heuristics (1 = cheapest / fastest). */
 data class Candidate(
     val id: String, val enabled: Boolean, val hasKey: Boolean,
@@ -21,5 +23,43 @@ object ModelRouter {
                 .thenBy { it.speedTier }.thenBy { it.id },
         )
         return scored
+    }
+
+    /**
+     * A DRAK release is usable only when the persisted ACTIVE release fingerprint exactly matches
+     * the fingerprint returned by the authenticated server probe in this app process.
+     * An endpoint being configured, or having passed a probe for different weights, is insufficient.
+     */
+    fun matchesApprovedWeights(activeSha256: String?, testedSha256: String?): Boolean {
+        val digest = Regex("^[0-9a-fA-F]{64}$")
+        if (activeSha256 == null || testedSha256 == null ||
+            !digest.matches(activeSha256) || !digest.matches(testedSha256)
+        ) return false
+        return MessageDigest.isEqual(
+            activeSha256.lowercase().toByteArray(Charsets.US_ASCII),
+            testedSha256.lowercase().toByteArray(Charsets.US_ASCII),
+        )
+    }
+
+    /**
+     * Core reasoning uses the activated owner-controlled DRAK release first.
+     * Company/other provider fallback is included only when the owner explicitly enables cloudFallback.
+     * The caller iterates this ordered list, so the opted-in fallback is attempted only after DRAK fails.
+     */
+    fun rankCoreBrain(
+        all: List<Candidate>,
+        drakId: String,
+        cloudFallback: Boolean,
+        drakApproved: Boolean = false,
+        preferredId: String? = null,
+        needs: TaskNeeds = TaskNeeds(tools = false),
+    ): List<Candidate> {
+        // A configured endpoint is not proof of an evaluated/activated DRAK release.
+        val permitted = all.filter { it.id != drakId || drakApproved }
+        val drakOnly = rank(permitted.filter { it.id == drakId }, needs, preferredId)
+        val permittedFallback = if (cloudFallback) {
+            rank(permitted.filter { it.id != drakId }, needs, preferredId)
+        } else emptyList()
+        return drakOnly + permittedFallback
     }
 }
