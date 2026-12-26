@@ -124,8 +124,14 @@ class ProviderManager(
         }
     }
 
-    fun setEnabled(id: String, on: Boolean) { store.getProvider(id)?.let { store.upsertProvider(it.copy(enabled = on)) } }
-    fun setModel(id: String, model: String) { store.getProvider(id)?.let { store.upsertProvider(it.copy(model = model.trim())) } }
+    fun setEnabled(id: String, on: Boolean) {
+        if (id == Ids.DRAK) testedDrakWeightsSha256 = null
+        store.getProvider(id)?.let { store.upsertProvider(it.copy(enabled = on)) }
+    }
+    fun setModel(id: String, model: String) {
+        if (id == Ids.DRAK) testedDrakWeightsSha256 = null
+        store.getProvider(id)?.let { store.upsertProvider(it.copy(model = model.trim())) }
+    }
     fun remove(id: String) { if (!isBuiltIn(id)) { store.deleteProvider(id); keys.setProviderKey(id, "") } }
 
     /** HTTPS only, except plain HTTP to the device itself (local model server). Returns an Arabic error or null. */
