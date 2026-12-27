@@ -138,7 +138,7 @@ class ProviderManager(
      * Authenticated identity probe for the private DRAK checkpoint. A chat response alone is
      * never enough: the server must identify the exact random-init PyTorch format and its digest.
      */
-    private fun verifyDrakServer(config: ProviderConfig): String {
+    private suspend fun verifyDrakServer(config: ProviderConfig): String {
         require(config.id == Ids.DRAK) { "not the DRAK provider" }
         val token = keyOf(config)
         require(token.length >= MIN_DRAK_TOKEN_LENGTH) { "DRAK server token is missing or too short" }
