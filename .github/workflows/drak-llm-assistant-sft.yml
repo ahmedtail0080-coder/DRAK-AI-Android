@@ -162,10 +162,12 @@ jobs:
         working-directory: llm
         run: |
           python - <<'PY' | tee ../work/SFT_SAMPLES.txt
+          import glob
           from drakllm.torch_engine import load_model, generate
+          tokenizer_path = glob.glob("../work/base/**/tokenizer.json", recursive=True)[0]
           model, cfg, tokenizer = load_model(
               "../work/sft/drak-llm-sft.pt",
-              "../work/base/" + __import__("pathlib").Path(__import__("glob").glob("../work/base/**/tokenizer.json", recursive=True)[0]).name,
+              tokenizer_path,
               "cpu",
           )
           prompts = [
