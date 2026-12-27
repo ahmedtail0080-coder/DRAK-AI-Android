@@ -15,6 +15,7 @@ data class BrainRelease(
     val quantization: String = "none",
     val status: ReleaseStatus = ReleaseStatus.CANDIDATE,
     val eval: EvalReport? = null,
+    val tokenizerSha256: String = "",
 )
 
 /** Result of the fixed evaluation suites for one release. Scores are 0..1 and come from a real run only. */
@@ -26,6 +27,7 @@ data class EvalReport(
     val evidenceSha256: String = "",
     val evaluatorVersion: String = "",
     val evaluatedAt: Long = 0L,
+    val tokenizerSha256: String = "",
 )
 
 /** Decision on whether a candidate may replace the active release. */
@@ -52,6 +54,7 @@ object EvalGate {
         }
         val digest = Regex("[0-9a-fA-F]{64}")
         if (!digest.matches(candidate.weightsSha256)) why += "missing/invalid evaluated weights SHA-256"
+        if (!digest.matches(candidate.tokenizerSha256)) why += "missing/invalid evaluated tokenizer SHA-256"
         if (!digest.matches(candidate.datasetSha256)) why += "missing/invalid evaluation dataset SHA-256"
         if (!digest.matches(candidate.evidenceSha256)) why += "missing/invalid evaluation evidence SHA-256"
         if (candidate.evaluatorVersion.isBlank() || candidate.evaluatorVersion.length > 80) why += "missing/invalid evaluator version"
@@ -91,6 +94,7 @@ class ModelRegistry(
         if (r.baseModel.isBlank() || r.baseModel.length > 160) return Result.failure(IllegalArgumentException("baseModel is required and must be at most 160 characters"))
         if (r.license.isBlank() || r.license.length > 256) return Result.failure(IllegalArgumentException("license and its evidence reference are required"))
         if (!Regex("[0-9a-fA-F]{64}").matches(r.weightsSha256)) return Result.failure(IllegalArgumentException("weightsSha256 must be a 64-hex digest"))
+        if (!Regex("[0-9a-fA-F]{64}").matches(r.tokenizerSha256)) return Result.failure(IllegalArgumentException("tokenizerSha256 must be a 64-hex digest"))
         if (r.quantization.isBlank() || r.quantization.length > 32) return Result.failure(IllegalArgumentException("quantization is required and must be at most 32 characters"))
         releases[r.version] = r.copy(status = ReleaseStatus.CANDIDATE)
         return try {
@@ -107,6 +111,7 @@ class ModelRegistry(
         require(previous.status == ReleaseStatus.CANDIDATE || previous.status == ReleaseStatus.REJECTED) { "evaluation can only be attached to a candidate release" }
         val digest = Regex("[0-9a-fA-F]{64}")
         require(digest.matches(report.weightsSha256) && report.weightsSha256.equals(previous.weightsSha256, ignoreCase = true)) { "evaluation weights SHA-256 does not match registered release" }
+        require(digest.matches(report.tokenizerSha256) && report.tokenizerSha256.equals(previous.tokenizerSha256, ignoreCase = true)) { "evaluation tokenizer SHA-256 does not match registered release" }
         require(digest.matches(report.datasetSha256) && digest.matches(report.evidenceSha256)) { "evaluation dataset/evidence SHA-256 is invalid" }
         require(report.evaluatorVersion.isNotBlank() && report.evaluatorVersion.length <= 80 && report.evaluatedAt > 0L) { "evaluation provenance is incomplete" }
         releases[version] = previous.copy(eval = report)
