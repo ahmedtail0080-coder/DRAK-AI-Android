@@ -44,6 +44,7 @@ class AppContainer(val app: Application) {
             accountant = accountant,
             audit = db,
             activeDrakWeightsSha256 = { brainRegistry.active()?.weightsSha256 },
+            activeDrakTokenizerSha256 = { brainRegistry.active()?.tokenizerSha256 },
         ).also { it.ensureSeeded() }
     }
     val meetingRunner by lazy {
