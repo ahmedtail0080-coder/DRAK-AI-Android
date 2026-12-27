@@ -132,7 +132,7 @@ def prepare_corpus(
             # Deterministic hash order samples across the full catalogue rather than
             # systematically taking the first alphabetical books/genres only.
             key=lambda info: (
-                hashlib.sha256((SELECTION_SEED + "\\0" + info.filename).encode("utf-8")).hexdigest(),
+                hashlib.sha256((SELECTION_SEED + "|" + info.filename).encode("utf-8")).hexdigest(),
                 info.filename.casefold(),
             ),
         )
@@ -144,7 +144,7 @@ def prepare_corpus(
             with archive.open(info, "r") as binary, io.TextIOWrapper(binary, encoding="utf-8", errors="replace") as text:
                 for paragraph in _paragraphs(text):
                     letters = [char for char in paragraph if char.isalpha()]
-                    arabic_letters = sum(1 for char in letters if "\\u0600" <= char <= "\\u06ff")
+                    arabic_letters = sum(1 for char in letters if 0x0600 <= ord(char) <= 0x06FF)
                     arabic_ratio = arabic_letters / max(1, len(letters))
                     if arabic_ratio < MIN_ARABIC_LETTER_RATIO:
                         low_arabic_count += 1
