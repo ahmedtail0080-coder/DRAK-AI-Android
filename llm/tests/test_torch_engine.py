@@ -160,16 +160,9 @@ class TorchModelTests(unittest.TestCase):
         self.assertEqual(a, b)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-
 @unittest.skipIf(torch is None, "Optional PyTorch backend is not installed in this CI job")
 class TorchCheckpointProvenanceTests(unittest.TestCase):
     def _write_checkpoint(self, directory, *, third_party_outputs=False, include_flag=True):
-        cfg = torch_engine.TorchConfig(vocab_size=300, d_model=16, n_layers=1, n_heads=2, d_ff=32, context=8)
-        model = torch_engine.build_model(cfg, seed=14)
         tokenizer = BPE.train(["مرحبا باللغة العربية " * 40], 300)
         # Keep the test model vocabulary exactly aligned with its tokenizer.
         cfg = torch_engine.TorchConfig(
@@ -211,3 +204,7 @@ class TorchCheckpointProvenanceTests(unittest.TestCase):
             checkpoint, tokenizer_path = self._write_checkpoint(directory, include_flag=False)
             with self.assertRaisesRegex(ValueError, "no-third-party-outputs"):
                 torch_engine.load_model(str(checkpoint), str(tokenizer_path), "cpu")
+
+
+if __name__ == "__main__":
+    unittest.main()
