@@ -15,11 +15,11 @@ on:
       steps:
         description: "Total PyTorch training steps"
         required: true
-        default: "8000"
+        default: "30000"
       stop_at:
         description: "First-stage stop step (resume stage continues to total steps)"
         required: true
-        default: "4000"
+        default: "15000"
 
 permissions:
   contents: read
@@ -38,8 +38,8 @@ jobs:
       OPENBLAS_NUM_THREADS: "1"
       TOKENIZERS_PARALLELISM: "false"
       MAX_MB: ${{ inputs.max_mb || '20' }}
-      STEPS: ${{ inputs.steps || '8000' }}
-      STOP_AT: ${{ inputs.stop_at || '4000' }}
+      STEPS: ${{ inputs.steps || '30000' }}
+      STOP_AT: ${{ inputs.stop_at || '15000' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -103,16 +103,16 @@ jobs:
           python -m drakllm.cli train-torch \
             --manifest ../work/data/prepared/manifest.json \
             --out ../work/out \
-            --vocab-size 4096 \
-            --d-model 160 \
-            --layers 4 \
-            --heads 5 \
-            --d-ff 480 \
-            --context 128 \
+            --vocab-size 8192 \
+            --d-model 256 \
+            --layers 8 \
+            --heads 8 \
+            --d-ff 768 \
+            --context 256 \
             --steps "$STEPS" \
             --batch-size 4 \
             --learning-rate 0.0003 \
-            --warmup-steps 200 \
+            --warmup-steps 500 \
             --eval-every 500 \
             --checkpoint-every 500 \
             --eval-batches 10 \
@@ -128,16 +128,16 @@ jobs:
           python -m drakllm.cli train-torch \
             --manifest ../work/data/prepared/manifest.json \
             --out ../work/out \
-            --vocab-size 4096 \
-            --d-model 160 \
-            --layers 4 \
-            --heads 5 \
-            --d-ff 480 \
-            --context 128 \
+            --vocab-size 8192 \
+            --d-model 256 \
+            --layers 8 \
+            --heads 8 \
+            --d-ff 768 \
+            --context 256 \
             --steps "$STEPS" \
             --batch-size 4 \
             --learning-rate 0.0003 \
-            --warmup-steps 200 \
+            --warmup-steps 500 \
             --eval-every 500 \
             --checkpoint-every 500 \
             --eval-batches 10 \
@@ -162,10 +162,16 @@ jobs:
               "<|user|>السلام عليكم، عرّف نفسك بالعربية.<|assistant|>",
               "<|user|>اشرح معنى الصدق في جملة واحدة.<|assistant|>",
               "<|user|>ما الفرق بين السؤال والجواب؟<|assistant|>",
+              "<|user|>كلمني بالمصري: إزيك؟<|assistant|>",
           ]
           for index, prompt in enumerate(prompts, 1):
               print(f"SAMPLE_{index}")
-              print(generate(model, cfg, tokenizer, prompt, max_new_tokens=48, temperature=0.0, device_name="cpu"))
+              print("PROMPT:", prompt)
+              print("RESPONSE:", generate(
+                  model, cfg, tokenizer, prompt,
+                  max_new_tokens=64, temperature=0.8, top_k=40,
+                  device_name="cpu", seed=20261227 + index,
+              ))
               print()
           PY
 
@@ -181,6 +187,8 @@ jobs:
           assert card["third_party_model_outputs_used"] is False
           assert card["usable_as_assistant"] is False
           assert resume["completed_step"] == card["training"]["steps"] == int(os.environ["STEPS"])
+          assert card["training"]["sampled_token_positions_estimate"] == int(os.environ["STEPS"]) * 4 * 256
+          assert card["training"]["approx_train_corpus_passes"] > 1.0
           for path in ("drak-llm-from-scratch.pt", "tokenizer.json", "model-card.json", "training.jsonl", "resume.pt"):
               h = hashlib.sha256(open(root + "/" + path, "rb").read()).hexdigest()
               print(path, h)

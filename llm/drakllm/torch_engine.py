@@ -591,6 +591,8 @@ def train_from_manifest(
             **{k: training_contract[k] for k in ("steps", "batch_size", "learning_rate", "warmup_steps", "weight_decay", "grad_clip", "seed", "device")},
             "resumed_from_step": start_step,
             "finished_step": steps,
+            "sampled_token_positions_estimate": int(steps * batch_size * context),
+            "approx_train_corpus_passes": round((steps * batch_size * context) / max(train_count, 1), 3),
         },
         "data": data_report,
         "source_provenance": source_provenance,

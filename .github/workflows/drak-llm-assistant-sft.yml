@@ -1,5 +1,9 @@
 name: DRAK LLM Arabic assistant-only SFT (CPU)
 on:
+  push:
+    branches: ['work/**']
+    paths:
+      - 'llm/ASSISTANT_SFT_TRAIN_TRIGGER'
   workflow_dispatch:
     inputs:
       base_run_id:
@@ -13,12 +17,12 @@ on:
       steps:
         description: "Total assistant-only SFT steps"
         required: true
-        default: "2000"
+        default: "4000"
         type: string
       stop_at:
         description: "First-stage stop step for exact resume"
         required: true
-        default: "1000"
+        default: "2000"
         type: string
 permissions:
   contents: read
@@ -34,10 +38,10 @@ jobs:
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
       OPENBLAS_NUM_THREADS: "1"
-      BASE_RUN_ID: ${{ inputs.base_run_id }}
-      DIALOGUE_RUN_ID: ${{ inputs.dialogue_run_id }}
-      STEPS: ${{ inputs.steps || '2000' }}
-      STOP_AT: ${{ inputs.stop_at || '1000' }}
+      BASE_RUN_ID: ${{ inputs.base_run_id || '0' }}
+      DIALOGUE_RUN_ID: ${{ inputs.dialogue_run_id || '52021168504' }}
+      STEPS: ${{ inputs.steps || '4000' }}
+      STOP_AT: ${{ inputs.stop_at || '2000' }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -154,6 +158,34 @@ jobs:
             | tee ../work/sft-stage2.log
           test -s ../work/sft/drak-llm-sft.pt
           test -s ../work/sft/sft-model-card.json
+      - name: Generate repeatable Arabic and Egyptian dialogue samples
+        working-directory: llm
+        run: |
+          python - <<'PY' | tee ../work/SFT_SAMPLES.txt
+          import glob
+          from drakllm.torch_engine import load_model, generate
+          tokenizer_path = glob.glob("../work/base/**/tokenizer.json", recursive=True)[0]
+          model, cfg, tokenizer = load_model(
+              "../work/sft/drak-llm-sft.pt",
+              tokenizer_path,
+              "cpu",
+          )
+          prompts = [
+              "<|user|>السلام عليكم، عرّف نفسك بالعربية.<|assistant|>",
+              "<|user|>اشرح معنى الصدق في جملة واحدة.<|assistant|>",
+              "<|user|>ما الفرق بين السؤال والجواب؟<|assistant|>",
+              "<|user|>كلمني بالمصري: إزيك؟<|assistant|>",
+          ]
+          for index, prompt in enumerate(prompts, 1):
+              print(f"SFT_SAMPLE_{index}")
+              print("PROMPT:", prompt)
+              print("RESPONSE:", generate(
+                  model, cfg, tokenizer, prompt,
+                  max_new_tokens=64, temperature=0.8, top_k=40,
+                  device_name="cpu", seed=20261227 + index,
+              ))
+              print()
+          PY
       - name: Verify SFT report and checkpoint
         run: |
           python - <<'PY'
@@ -200,6 +232,7 @@ jobs:
             work/sft/test_tokens.bin
             work/sft/test_assistant_mask.bin
             work/SFT_SHA256SUMS.txt
+            work/SFT_SAMPLES.txt
             work/sft-stage1.log
             work/sft-stage2.log
             llm-sft-tests.log

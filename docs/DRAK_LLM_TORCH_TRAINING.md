@@ -49,70 +49,57 @@ The repository workflow `.github/workflows/drak-llm-arabic-ebooks.yml` is config
 5. Resume using that checkpoint and continue to the requested total steps.
 6. Evaluate on the held-out test split, generate fixed Arabic samples, hash all outputs and upload a model artifact.
 
-The current default is a small engineering experiment (vocabulary 4,096; 4 Transformer layers; width 160; context 128; batch 4; 8,000 steps split at 4,000). The exact parameter count is recorded in the model card and must be read from the completed run, not estimated here.
+The verified 8,000-step baseline used vocabulary 4,096; four Transformer layers; width 160; context 128; batch 4. It completed but produced incoherent samples. The current expanded workflow is configured separately for vocabulary 8,192; 8 layers; width 256; context 256; batch 4; 30,000 steps split at 15,000. The current run ID and exact metrics are recorded below; do not confuse the baseline with the expanded candidate.
 
 ## Status at this documentation update
 
-### From-scratch language-model pretraining
+### Completed research runs
 
-- The CPU workflow `52017244544` is the current real-corpus training attempt using the Arabic E-Book Corpus, random initialization, vocabulary 4,096, width 160, four layers, context 128, batch 4, and 8,000 total steps split at 4,000 for exact resume.
-- The job was last observed in stage 1 on 2026-12-26 at 23:02 UTC. **No final checkpoint/model card, completed 8,000-step report, validation/test loss, perplexity, or final generation samples are verified yet.**
-- Do not use a SFT workflow until this base training job completes successfully and its checkpoint/tokenizer artifacts are inspected.
-- The earlier NumPy experiment (run `51986719695`) completed 8,000 steps, but its validation perplexity was 104.7295 and samples were incoherent. It remains a research result, not the production brain.
+#### Arabic Wikipedia / NumPy reference run
 
-### Human-authored Arabic dialogue source: AEConvs
+- Workflow: [51986719695](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/51986719695).
+- Random-init model: 1,004,416 parameters; vocabulary 4,000; 8,000 steps with exact resume at step 4,000.
+- Final train loss 4.44046; validation loss 4.65138; validation perplexity 104.7295.
+- Source licence was CC BY-SA 4.0 and GFDL; implications for model weights remain unresolved. Preserve it as research evidence only.
+- Samples were incoherent; `usable_as_assistant=false`.
 
-A separately prepared dialogue artifact was produced from the pinned AEConvs dataset revision `5834c68`.
+#### Arabic E-Book Corpus / PyTorch baseline
 
-- Dataset catalogue: https://huggingface.co/datasets/afnankhth/AEConvs
-- Source: https://huggingface.co/datasets/afnankhth/AEConvs/resolve/5834c68/AEConvs.csv
-- Declared licence: CC BY 4.0.
-- Preparation workflow: run `52021168504`, job `160845644290`, success.
-- Input rows: 19,738; selected conversations: **4,065**; selected messages: **19,424**; rejected rows: 53; rejected / duplicate / incomplete conversations: 55.
-- Source SHA-256: `72e60c13a4ddc0cadf982ee6e7f0beabed5e1c845a32b4d64afd49f3307cd7d2`.
-- Prepared JSONL SHA-256: `67f2d6fbf0b9b4b9a54847ade8258f10737e4e38c3308b059ae6ee08b6cecb58`.
-- Artifact: `drak-aeconvs-arabic-human-dialogue`, ID `17940367380`, 30-day retention.
+- Workflow: [52017244544](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/52017244544), job `160833048432`.
+- Artifact: `drak-llm-arabic-ebooks-cpu`, ID `17940819835`.
+- Random-init model: 1,680,800 parameters; vocabulary 4,096; width 160; four layers; five heads; context 128.
+- Training: 8,000 CPU steps, 4,000 + exact resume. Train-token stream 3,671,229 tokens.
+- Validation loss 5.60049 / perplexity 270.56; test loss 5.61398 / perplexity 274.23.
+- Generated samples were incoherent Latin fragments instead of useful Arabic. `usable_as_assistant=false`. This completed the pipeline but did not produce a usable assistant.
 
-The original source is human-to-human empathetic dialogue in Modern Standard Arabic. For the separate role-conditioned dialogue experiment, Speaker is mapped to user and Listener to assistant. Listener turns are **not** claimed to have been written by an AI assistant. AEConvs is not an Egyptian dialect corpus, not a tool-use dataset, and not enough by itself for general assistant capability. Preserve this role-mapping note, licence attribution, source revision and exact hashes with all derived weights.
+### Human-authored Arabic dialogue source
 
-### Assistant-only masked SFT implementation
+AEConvs preparation run [52021168504](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/52021168504) completed successfully (job `160845644290`).
 
-An assistant-only supervised fine-tuning path is implemented in `llm/drakllm/torch_engine.py` and exposed as:
+- Source revision `afnankhth/AEConvs@5834c68`; licence declared CC BY 4.0.
+- 19,738 rows; 4,065 selected complete human-to-human conversations; 19,424 selected turns.
+- Artifact `drak-aeconvs-arabic-human-dialogue`, ID `17940367380`.
+- This is empathetic Modern Standard Arabic, not Egyptian dialect or tool-use data. Speaker→user / Listener→assistant is only a role mapping for a dialogue-continuation experiment; Listener utterances are not represented as originally AI-authored.
+- Preserve the original licence, attribution, revision, source/output hashes and role-mapping note.
 
-```bash
-python -m drakllm.cli sft-torch \
-  --base-checkpoint PATH_TO_RANDOM_INIT_DRAK_CHECKPOINT \
-  --tokenizer PATH_TO_EXACT_BASE_TOKENIZER \
-  --manifest PATH_TO_VERIFIED_CHAT_JSONL_MANIFEST \
-  --out NEW_SFT_OUTPUT_DIRECTORY \
-  --steps 2000 --stop-at 1000 --device cpu
-```
+### Current expanded from-scratch pretraining
 
-The loss mask is explicit:
-- System/user role markers and system/user text are context only (mask 0).
-- Assistant role markers are context only (mask 0).
-- Assistant response text, its terminating newline and EOS are targets (mask 1).
-- Only assistant-target tokens contribute to cross-entropy and validation/test metrics.
+- Active run: [52080825944](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/52080825944) on branch `work/chatgpt/arabic-pretrain-extended-60k`.
+- PyTorch CPU suite: [52080825886](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/52080825886), success.
+- Source: the CC BY 4.0 Arabic E-Book Corpus above. Preparation uses a deterministic SHA-256 pseudo-random ordering across text files and rejects paragraphs with fewer than 60% Arabic letters. The selection seed and provenance hashes are recorded in the run artifact.
+- Architecture: 7,344,384 parameters; vocabulary 8,192; width 256; eight layers; eight heads; feed-forward width 768; context 256.
+- Schedule: 30,000 steps, batch 4, learning rate 0.0003, warmup 500, CPU only; midpoint at step 15,000 and exact resume to 30,000.
+- Estimated sampled token positions: 30,720,000 (30,000 × 4 × 256). This is an exposure estimate, not 30.72M unique corpus tokens.
+- The last verified run check showed stage one running. There is no final loss/perplexity/sample result yet. Do not describe this run as completed until the model card, checkpoint hashes, resume step, test metrics and generated samples have been inspected.
 
-SFT refuses a base checkpoint unless it is DRAK PyTorch format, random-init, not pretrained, and not sourced from third-party model outputs. The SFT resume signature binds the exact base checkpoint SHA, tokenizer SHA, source hashes, redacted/split token and mask streams, model configuration, schedule, seed and device. It saves model state, AdamW state and both NumPy/PyTorch RNG states. A changed base, dataset, token mask or setting causes resume refusal.
+### Assistant-only masked SFT
 
-### Verified SFT engineering tests (not a production SFT run)
+The SFT code is implemented and its CPU tests have passed. It trains only assistant response body + newline + EOS; user/system content and role markers are context only. It requires the exact random-init base checkpoint and tokenizer; its resume signature binds the base checkpoint SHA, tokenizer SHA, dialogue source, token/mask streams, configuration, optimizer and RNG state.
 
-- PyTorch CPU test workflow on head `82863a9f0afac75ae645c620cd405d0e4d3c5110`: **36/36 tests passed** in run `52021939300`.
-- `test_mask_marks_only_assistant_body_and_eos`: passed.
-- `test_sft_split_resume_is_bit_identical_and_uses_assistant_only_targets`: passed; stage-split best weights match uninterrupted weights tensor-for-tensor.
-- `test_sft_resume_refuses_changed_learning_rate`: passed.
-- This proves the SFT training mechanism and resume logic on a small test fixture. **No production SFT run has been executed and no SFT model weights have been produced yet.**
-- A manual CPU workflow `.github/workflows/drak-llm-assistant-sft.yml` accepts the IDs of a completed base-pretraining run and completed AEConvs data-preparation run. It verifies both artifact provenances, downloads the exact artifacts, runs SFT tests, performs a midpoint stop + exact resume, evaluates assistant-only validation/test loss, generates a model card and uploads the candidate artifact.
-- The workflow has not been run. Wait for verified base-pretraining output and use the actual successful run IDs; do not invent them or connect an SFT checkpoint to the app.
-
-### Sources deliberately not used
-
-- OASST1's pinned Arabic ready-for-export subset produced only 14 complete conversations / 28 messages after review, PII, deletion, language and quality filtering from 88,838 input records. It failed the minimum dataset threshold and was explicitly not adopted (closed PR #12). Do not loosen those safety filters to inflate the dataset.
-- Egyptian subtitle-dialogue repositories are not used until the chain of rights for underlying TV scripts/subtitles is established.
-- ArSyra instruction/chat data is CC BY-NC-SA and not used for the current commercial-use-neutral project path.
-- ShawarmaChats includes third-party model-generated outputs and ShareAlike provenance; it is excluded from DRAK weights.
-- No private owner chats, meetings, phone files or generated model outputs are included.
+- Tests verified mask alignment, bit-identical interrupted-vs-uninterrupted SFT, and refusal when the learning rate changes.
+- The SFT workflow is prepared to use the expanded pretraining artifact and AEConvs artifact ID `17940367380`. It is not yet a production SFT run.
+- Do not run SFT on the old 8,000-step baseline. Set the exact successful expanded pretraining workflow run ID after it completes and confirm both artifacts are available.
+- SFT model cards deliberately remain `usable_as_assistant=false` and all six capability suites `NOT_RUN`.
 
 ## Evaluation and activation
 

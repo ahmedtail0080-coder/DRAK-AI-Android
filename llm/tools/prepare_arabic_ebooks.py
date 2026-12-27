@@ -27,6 +27,8 @@ LICENSE_EVIDENCE = (
     "Creative Commons Attribution 4.0 International (CC BY 4.0): " + CATALOG_URL
 )
 MIN_PARAGRAPH_CHARS = 80
+MIN_ARABIC_LETTER_RATIO = 0.60
+SELECTION_SEED = "drak-arabic-ebooks-v2-20261227"
 _ALLOWED_SUFFIXES = {".txt", ".text", ".utf8"}
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 _MULTI_SPACE = re.compile(r"[ \t]+")
@@ -116,6 +118,7 @@ def prepare_corpus(
     written_bytes = 0
     seen: set[str] = set()
     duplicate_count = 0
+    low_arabic_count = 0
     books_seen = 0
     archive_members: list[str] = []
     limit_reached = False
@@ -126,7 +129,12 @@ def prepare_corpus(
                 info for info in archive.infolist()
                 if not info.is_dir() and Path(info.filename).suffix.lower() in _ALLOWED_SUFFIXES
             ),
-            key=lambda info: info.filename.casefold(),
+            # Deterministic hash order samples across the full catalogue rather than
+            # systematically taking the first alphabetical books/genres only.
+            key=lambda info: (
+                hashlib.sha256((SELECTION_SEED + "|" + info.filename).encode("utf-8")).hexdigest(),
+                info.filename.casefold(),
+            ),
         )
         if not members:
             raise ValueError("text archive contains no .txt/.text/.utf8 files")
@@ -135,6 +143,12 @@ def prepare_corpus(
             archive_members.append(info.filename)
             with archive.open(info, "r") as binary, io.TextIOWrapper(binary, encoding="utf-8", errors="replace") as text:
                 for paragraph in _paragraphs(text):
+                    letters = [char for char in paragraph if char.isalpha()]
+                    arabic_letters = sum(1 for char in letters if 0x0600 <= ord(char) <= 0x06FF)
+                    arabic_ratio = arabic_letters / max(1, len(letters))
+                    if arabic_ratio < MIN_ARABIC_LETTER_RATIO:
+                        low_arabic_count += 1
+                        continue
                     key = hashlib.sha256(paragraph.encode("utf-8")).hexdigest()
                     if key in seen:
                         duplicate_count += 1
@@ -180,9 +194,12 @@ def prepare_corpus(
         "books_read": books_seen,
         "unique_paragraphs": paragraphs,
         "duplicate_paragraphs_removed": duplicate_count,
+        "paragraphs_rejected_below_arabic_ratio": low_arabic_count,
+        "minimum_arabic_letter_ratio": MIN_ARABIC_LETTER_RATIO,
         "cleaned_text_bytes": written_bytes,
         "cleaned_text_sha256": corpus_digest.hexdigest(),
-        "selection": f"first sorted {max_books} text members, up to {max_text_bytes} UTF-8 bytes; blank-line paragraphs >= {MIN_PARAGRAPH_CHARS} chars; metadata.tsv, HTML, and non-text members excluded",
+        "selection": f"deterministic SHA-256 pseudo-random order (seed={SELECTION_SEED}) across up to {max_books} plain-text members, up to {max_text_bytes} UTF-8 bytes; paragraphs >= {MIN_PARAGRAPH_CHARS} chars and >= {MIN_ARABIC_LETTER_RATIO:.0%} Arabic letters; metadata.tsv, HTML, and non-text members excluded",
+        "selection_seed": SELECTION_SEED,
         "data_sensitivity_note": (
             "The catalogue indicates the full dataset metadata contains names of copyright holders "
             "such as authors/translators and public figures. This preparation excludes metadata files "
