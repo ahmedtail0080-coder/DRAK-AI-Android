@@ -2,7 +2,9 @@
 
 ## Owner decision — 2026-12-25
 
-The owner permits an openly licensed pretrained model as the first language base instead of requiring all weights to begin randomly initialized. The current first candidate is **Qwen3-0.6B, GGUF Q4_K_M**. This is a candidate for controlled evaluation, not yet an approved production release and not yet connected to Android.
+The owner permits an openly licensed pretrained model as a candidate first language base. The current first candidate is **Qwen3-0.6B, GGUF Q4_K_M**. This is a candidate for controlled evaluation, not an approved production release and not yet connected to Android.
+
+The long-term project identity remains distinct: third-party pretrained weights are not DRAK-trained weights. The from-scratch DRAK training track is maintained separately and must keep its own provenance, checkpoints, and evaluation results.
 
 ### Primary candidate: Qwen3-0.6B GGUF Q4_K_M
 
@@ -51,14 +53,13 @@ When GGUF weights run locally through llama.cpp, text inference does not call Op
 
 The current `ModelRegistry` and `BrainStatusResolver` are pure logic helpers. The inspected runtime wiring (`DrakApp`), chat/UI path (`DrakAgent`, `BrainCard`), and provider manager configure/test a private OpenAI-compatible endpoint directly; these paths do not show a persistent registry + real-inference EvalGate activation check. Treat the registry gate as **not production-wired** until a call-site and persistence audit proves otherwise and the gate actually blocks unapproved model routing. Do not describe the app as enforcing the model release gate today.
 
-
 ### Automatic core-chat routing rule
 
 The app's automatic chat route must not silently select a company API. It first uses the configured private DRAK endpoint only. If DRAK is missing/unavailable, automatic chat reports that no private brain is ready unless the owner has explicitly enabled `brain.cloudFallback`. A manually selected provider is an explicit per-request choice. The separately enabled Arabic bridge remains an explicit single-provider opt-in. Meeting participants/advisers remain independently selectable.
 
 ## Device and integration constraints
 
-Target device: OPPO A3s / CPH1803, Android 8.1 / API 27, 2 GB RAM, Snapdragon 450. The selected file is 397 MB on disk at the pinned revision. File size is not peak runtime RAM: model tensors, context/KV cache, compute buffers, native runtime, Android, and the rest of the app all require memory. Do not claim this fits just because the file is smaller than available storage.
+Target device: OPPO A3s / CPH1803, Android 8.1 / API 27, 2 GB RAM, Snapdragon 450. The selected Qwen3 file is 397 MB on disk at the pinned revision. File size is not peak runtime RAM: model tensors, context/KV cache, compute buffers, native runtime, Android, and the rest of the app all require memory. Do not claim this fits just because the file is smaller than available storage.
 
 The current llama.cpp Android build documentation demonstrates an arm64-v8a NDK build with `ANDROID_PLATFORM=android-28`. This is not proof that API 27 is impossible, but API 27 must be established with an explicit API-27 build and an actual Android 8.1 device test. Do not raise minSdk or drop Android 8.1 support to make the model load.
 
@@ -86,7 +87,16 @@ The Qwen base model is pretrained third-party open-weight material. It is not a 
 
 ## Existing from-scratch experiment — research only
 
-The `llm/` NumPy decoder-only Transformer, byte-level BPE tokenizer, training pipeline, and synthetic-fixture checkpoint remain isolated engineering research. The fixture trained on symbol patterns is not an Arabic language model and must never be registered or activated as the assistant. The earlier tiny Arabic toy experiment is not the production brain. No Kaggle package, million-parameter production training artifact, or production DRAK weights are present in this repository at the audited HEAD.
+A real, random-initialized Arabic-text training experiment completed on 2026-12-26 using the NumPy decoder-only Transformer and CPU-only GitHub Actions workflow. Verified run: [51986719695](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/51986719695), job `160735355537`; artifact `drak-llm-arabic-run` ID `17932110927`.
+
+- 1,004,416 parameters; vocabulary 4,000; 8,000 total steps with an exact resume after step 4,000.
+- Real Arabic Wikipedia text, with provenance recorded as CC BY-SA 4.0 and GFDL; ShareAlike implications for weights remain unresolved and must be reviewed before distribution.
+- Final training loss 4.44046; validation loss 4.65138; validation perplexity 104.7295.
+- Engine tests in that run: 37/37 passed.
+- The report explicitly marks `usable_as_assistant=false`; generated samples were incoherent and included unsupported facts. The six capability suites remain NOT_RUN.
+- The model/checkpoint/corpus live in the external Actions artifact, not in the app and not in this repository's tracked files. They have not been run on OPPO A3s or connected to production chat.
+
+This demonstrates a functioning experimental training pipeline, not a production DRAK brain. Keep it isolated. The synthetic fixture remains only an engineering smoke test and is not natural language.
 
 ## Release and rollback policy
 
