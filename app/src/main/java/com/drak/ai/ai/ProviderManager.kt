@@ -231,12 +231,14 @@ class ProviderManager(
             return "رمز خادم DRAK مطلوب ويجب ألا يقل عن 24 حرفًا/رقمًا. اتركه فارغًا فقط إذا كان هناك رمز صالح محفوظ."
         }
         testedDrakWeightsSha256 = null
+        testedDrakTokenizerSha256 = null
         store.upsertProvider(ProviderConfig(Ids.DRAK, ProviderKind.OPENAI_COMPATIBLE.name, "DRAK LLM (خادم خاص)", b, model.trim(), old?.enabled ?: true, null, null, null))
         if (token.isNotBlank()) keys.setProviderKey(Ids.DRAK, token.trim())
         return null
     }
     fun clearBrain() {
         testedDrakWeightsSha256 = null
+        testedDrakTokenizerSha256 = null
         store.deleteProvider(Ids.DRAK)
         keys.setProviderKey(Ids.DRAK, "")
     }
