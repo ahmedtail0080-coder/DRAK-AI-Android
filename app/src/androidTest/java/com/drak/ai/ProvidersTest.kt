@@ -25,6 +25,7 @@ class ProvidersTest {
     private lateinit var pm: ProviderManager
     private lateinit var server: MockWebServer
     private var activeDrakHash: String? = null
+    private var activeDrakTokenizerHash: String? = null
 
     @Before fun setUp() {
         db = DrakDb(ctx, name); keys = KeyStore(ctx, KeystoreCrypto("drak_test_prov"))
@@ -34,6 +35,7 @@ class ProvidersTest {
             keys, db, db,
             baseUrls = mapOf(ProviderKind.OPENAI to "http://127.0.0.1:${server.port}"),
             activeDrakWeightsSha256 = { activeDrakHash },
+            activeDrakTokenizerSha256 = { activeDrakTokenizerHash },
         )
     }
     @After fun tearDown() { server.shutdown(); keys.deleteAllKeys(); db.close(); ctx.deleteDatabase(name) }
@@ -105,6 +107,7 @@ class ProvidersTest {
     @Test fun activeBrainReleaseAndEvaluationPersistAcrossRegistryReload() {
         val registry = db.brainReleases.loadRegistry()
         val weights = "1".repeat(64)
+        val tokenizer = "4".repeat(64)
         val dataset = "2".repeat(64)
         val evidence = "3".repeat(64)
         val score = com.drak.ai.brain.REQUIRED_SUITES.associateWith { 0.90 }
@@ -112,6 +115,7 @@ class ProvidersTest {
             scores = score,
             safetyFailures = 0,
             weightsSha256 = weights,
+            tokenizerSha256 = tokenizer,
             datasetSha256 = dataset,
             evidenceSha256 = evidence,
             evaluatorVersion = "test-human-review-v1",
@@ -120,7 +124,7 @@ class ProvidersTest {
 
         assertTrue(registry.register(com.drak.ai.brain.BrainRelease(
             version = "0.1.0", baseModel = "drak-transformer", license = "CC-BY-4.0",
-            weightsSha256 = weights, quantization = "none",
+            weightsSha256 = weights, tokenizerSha256 = tokenizer, quantization = "none",
         )).isSuccess)
         registry.attachEval("0.1.0", report)
         assertEquals(com.drak.ai.brain.GateResult.Pass, registry.activate("0.1.0"))
@@ -128,6 +132,8 @@ class ProvidersTest {
         val loaded = db.brainReleases.loadRegistry()
         assertEquals("0.1.0", loaded.active()?.version)
         assertEquals(weights, loaded.active()?.weightsSha256)
+        assertEquals(tokenizer, loaded.active()?.tokenizerSha256)
+        assertEquals(tokenizer, loaded.active()?.eval?.tokenizerSha256)
         assertEquals(dataset, loaded.active()?.eval?.datasetSha256)
         assertEquals(evidence, loaded.active()?.eval?.evidenceSha256)
         assertEquals(score, loaded.active()?.eval?.scores)
@@ -155,6 +161,7 @@ class ProvidersTest {
         val tested = pm.test("drak-llm")
         assertTrue(tested, tested.contains("بصمة"))
         assertEquals(weightsSha, pm.verifiedDRAKWeightsSha256())
+        assertEquals(tokenizerSha, pm.verifiedDRAKTokenizerSha256())
         assertEquals("OK", pm.brain()!!.lastStatus)
 
         val ping = server.takeRequest()
@@ -173,7 +180,8 @@ class ProvidersTest {
         assertEquals(2, server.requestCount)
 
         // A live server fingerprint mismatch blocks the request before a chat completion is sent.
-        activeDrakHash = "c".repeat(64)
+        activeDrakHash = weightsSha
+        activeDrakTokenizerHash = "d".repeat(64)
         server.enqueue(MockResponse().setBody(
             """{"model_id":"drak-llm","format":"drak-llm-pytorch","weights_origin":"random-init","pretrained_weights_used":false,"third_party_model_outputs_used":false,"weights_sha256":"$weightsSha","tokenizer_sha256":"$tokenizerSha"}""",
         ))
@@ -186,6 +194,7 @@ class ProvidersTest {
 
         // Only the exact active digest allows inference; the live hash is re-probed for every call.
         activeDrakHash = weightsSha
+        activeDrakTokenizerHash = tokenizerSha
         server.enqueue(MockResponse().setBody(
             """{"model_id":"drak-llm","format":"drak-llm-pytorch","weights_origin":"random-init","pretrained_weights_used":false,"third_party_model_outputs_used":false,"weights_sha256":"$weightsSha","tokenizer_sha256":"$tokenizerSha"}""",
         ))
@@ -199,5 +208,6 @@ class ProvidersTest {
         pm.clearBrain()
         assertNull(pm.brain())
         assertNull(pm.verifiedDRAKWeightsSha256())
+        assertNull(pm.verifiedDRAKTokenizerSha256())
     }
 }
