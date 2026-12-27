@@ -274,7 +274,7 @@ class ProviderManager(
             }
             store.updateProviderStatus(id, "OK", null, System.currentTimeMillis())
             events?.log("INFO", "provider:$id", "connection and identity test OK")
-            if (id == Ids.DRAK) "اتصال الخادم وبصمة أوزان DRAK تم التحقق منهما ✓ (${testedDrakWeightsSha256?.take(12)}…)"
+            if (id == Ids.DRAK) "تم التحقق من بصمتي أوزان DRAK وtokenizer ✓ (${testedDrakWeightsSha256?.take(12)}… / ${testedDrakTokenizerSha256?.take(12)}…)"
             else "متصل ✓ (الرد: ${out.take(40)})"
         } catch (e: CancellationException) {
             if (e is kotlinx.coroutines.TimeoutCancellationException) fail(id, "انتهت المهلة")
