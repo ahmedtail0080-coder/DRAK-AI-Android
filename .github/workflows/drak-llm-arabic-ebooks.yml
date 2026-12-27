@@ -128,16 +128,16 @@ jobs:
           python -m drakllm.cli train-torch \
             --manifest ../work/data/prepared/manifest.json \
             --out ../work/out \
-            --vocab-size 4096 \
-            --d-model 160 \
-            --layers 4 \
-            --heads 5 \
-            --d-ff 480 \
-            --context 128 \
+            --vocab-size 8192 \
+            --d-model 256 \
+            --layers 8 \
+            --heads 8 \
+            --d-ff 768 \
+            --context 256 \
             --steps "$STEPS" \
             --batch-size 4 \
             --learning-rate 0.0003 \
-            --warmup-steps 200 \
+            --warmup-steps 500 \
             --eval-every 500 \
             --checkpoint-every 500 \
             --eval-batches 10 \
