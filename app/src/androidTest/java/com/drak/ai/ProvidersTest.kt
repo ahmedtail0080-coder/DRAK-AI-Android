@@ -102,6 +102,38 @@ class ProvidersTest {
         assertEquals(0, server.requestCount)
     }
 
+    @Test fun activeBrainReleaseAndEvaluationPersistAcrossRegistryReload() {
+        val registry = db.brainReleases.loadRegistry()
+        val weights = "1".repeat(64)
+        val dataset = "2".repeat(64)
+        val evidence = "3".repeat(64)
+        val score = com.drak.ai.brain.REQUIRED_SUITES.associateWith { 0.90 }
+        val report = com.drak.ai.brain.EvalReport(
+            scores = score,
+            safetyFailures = 0,
+            weightsSha256 = weights,
+            datasetSha256 = dataset,
+            evidenceSha256 = evidence,
+            evaluatorVersion = "test-human-review-v1",
+            evaluatedAt = System.currentTimeMillis(),
+        )
+
+        assertTrue(registry.register(com.drak.ai.brain.BrainRelease(
+            version = "0.1.0", baseModel = "drak-transformer", license = "CC-BY-4.0",
+            weightsSha256 = weights, quantization = "none",
+        )).isSuccess)
+        registry.attachEval("0.1.0", report)
+        assertEquals(com.drak.ai.brain.GateResult.Pass, registry.activate("0.1.0"))
+
+        val loaded = db.brainReleases.loadRegistry()
+        assertEquals("0.1.0", loaded.active()?.version)
+        assertEquals(weights, loaded.active()?.weightsSha256)
+        assertEquals(dataset, loaded.active()?.eval?.datasetSha256)
+        assertEquals(evidence, loaded.active()?.eval?.evidenceSha256)
+        assertEquals(score, loaded.active()?.eval?.scores)
+        assertEquals(listOf("0.1.0"), loaded.activationHistory())
+    }
+
     @Test fun drakBrainConfigureTestAndClear() = runBlocking {
         val weightsSha = "a".repeat(64)
         val tokenizerSha = "b".repeat(64)
