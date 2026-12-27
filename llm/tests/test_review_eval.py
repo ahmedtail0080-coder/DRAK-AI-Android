@@ -40,6 +40,7 @@ class ReviewEvalTests(unittest.TestCase):
             "license": "CC-BY-4.0",
             "license_verified": True,
             "rights_evaluation": True,
+            "human_authored": True,
             "license_evidence": "Human-authored held-out evaluation pack; licence terms reviewed and recorded.",
             "private_data_included": False,
             "third_party_model_outputs_included": False,
@@ -179,8 +180,10 @@ class ReviewEvalTests(unittest.TestCase):
             "license": "unknown",
             "license_verified": False,
             "rights_evaluation": False,
+            "human_authored": True,
             "license_evidence": "",
             "private_data_included": False,
+            "third_party_model_outputs_included": False,
         }), encoding="utf-8")
         with patch("drakllm.torch_engine.load_model", return_value=(object(), SimpleNamespace(d_model=16), object())):
             with self.assertRaisesRegex(ValueError, "verify the exact evaluation-data licence"):
