@@ -33,6 +33,7 @@ fun BrainCard(vm: MeetingViewModel) {
     val releases = remember(tick) { vm.brainRegistry.all() }
     val activeRelease = remember(tick) { vm.brainRegistry.active() }
     val testedWeights = vm.providers.verifiedDRAKWeightsSha256()
+    val testedTokenizer = vm.providers.verifiedDRAKTokenizerSha256()
     var url by remember(cfg) { mutableStateOf(cfg?.baseUrl ?: "") }
     var model by remember(cfg) { mutableStateOf(cfg?.model ?: "") }
     var token by remember { mutableStateOf("") }
@@ -43,6 +44,7 @@ fun BrainCard(vm: MeetingViewModel) {
     var releaseBase by remember { mutableStateOf("drak-transformer-from-scratch") }
     var releaseLicense by remember { mutableStateOf("") }
     var releaseSha by remember { mutableStateOf("") }
+    var releaseTokenizerSha by remember { mutableStateOf("") }
     var releaseQuantization by remember { mutableStateOf("none") }
     var cloud by remember { mutableStateOf(vm.db.getSetting("brain.cloudFallback") == "1") }
     var evaluationVersion by remember { mutableStateOf("") }
@@ -95,7 +97,8 @@ fun BrainCard(vm: MeetingViewModel) {
         activeRelease == null -> "الخادم متصل، لكن لا يوجد إصدار أوزان DRAK معتمد؛ لن يُستخدم للعقل الأساسي"
         testedWeights == null -> "الإصدار معتمد محليًا، لكن يجب إعادة اختبار بصمة الخادم بعد فتح التطبيق"
         !activeRelease.weightsSha256.equals(testedWeights, ignoreCase = true) -> "بصمة أوزان الخادم لا تطابق الإصدار المعتمد؛ تم تعطيل العقل الأساسي"
-        else -> "الخادم متصل وإصدار DRAK ${activeRelease.version} وبصمته مطابقة ✓"
+        !activeRelease.tokenizerSha256.equals(testedTokenizer, ignoreCase = true) -> "بصمة tokenizer لا تطابق الإصدار المعتمد؛ تم تعطيل العقل الأساسي"
+        else -> "الخادم متصل وإصدار DRAK ${activeRelease.version} وبصمتا الأوزان وtokenizer مطابقتان ✓"
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -125,6 +128,7 @@ fun BrainCard(vm: MeetingViewModel) {
                 OutlinedTextField(releaseBase, { releaseBase = it }, label = { Text("معمارية/أصل النموذج من بطاقة النموذج") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(releaseLicense, { releaseLicense = it }, label = { Text("الترخيص ومرجع إثباته") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(releaseSha, { releaseSha = it }, label = { Text("SHA-256 للأوزان (64 خانة hex)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(releaseTokenizerSha, { releaseTokenizerSha = it }, label = { Text("SHA-256 للـtokenizer.json (64 خانة hex)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(releaseQuantization, { releaseQuantization = it }, label = { Text("التكميم (none / int8 / …)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Button(onClick = {
                     val result = vm.brainRegistry.register(BrainRelease(
@@ -132,17 +136,18 @@ fun BrainCard(vm: MeetingViewModel) {
                         baseModel = releaseBase.trim(),
                         license = releaseLicense.trim(),
                         weightsSha256 = releaseSha.trim(),
+                        tokenizerSha256 = releaseTokenizerSha.trim(),
                         quantization = releaseQuantization.trim().ifBlank { "none" },
                     ))
                     msg = result.fold({ "تم تسجيل الإصدار كمرشح فقط. يلزمه تقرير تقييم موثّق قبل التفعيل." }, { "تعذّر التسجيل: ${it.message?.take(120) ?: "بيانات غير صالحة"}" })
                     tick++
-                }, enabled = releaseVersion.isNotBlank() && releaseBase.isNotBlank() && releaseLicense.isNotBlank() && releaseSha.isNotBlank()) {
+                }, enabled = releaseVersion.isNotBlank() && releaseBase.isNotBlank() && releaseLicense.isNotBlank() && releaseSha.isNotBlank() && releaseTokenizerSha.isNotBlank()) {
                     Text("تسجيل كمرشح غير نشط")
                 }
             }
             Divider()
             Text("اعتماد إصدار DRAK", style = MaterialTheme.typography.titleSmall)
-            Text("استورد تقرير drak-eval-v1 الصادر عن أداة التقييم. يجب أن تطابق بصمة الأوزان المرشح، ويجب أن تتوفر بصمات مجموعة البيانات والأدلة وإصدار أداة التقييم والتاريخ.", fontSize = 11.sp)
+            Text("استورد تقرير drak-eval-v1 الصادر عن أداة التقييم. يجب أن تطابق بصمتا الأوزان والـtokenizer المرشح، مع بصمات مجموعة البيانات والأدلة وإثبات مراجعتين بشريتين مستقلتين.", fontSize = 11.sp)
             OutlinedTextField(evaluationVersion, { evaluationVersion = it }, label = { Text("إصدار المرشح المراد تقييمه") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(enabled = !importingEvaluation && evaluationVersion.isNotBlank(), onClick = { evaluationPicker.launch(arrayOf("application/json", "text/json")) }) {
@@ -160,7 +165,7 @@ fun BrainCard(vm: MeetingViewModel) {
             }
             val selectedRelease = releases.firstOrNull { it.version == evaluationVersion.trim() }
             if (selectedRelease?.eval != null) {
-                Text("تقرير موجود • الأوزان: ${selectedRelease.eval.weightsSha256.take(12)}… • ${selectedRelease.eval.evaluatorVersion}", fontSize = 10.sp)
+                Text("تقرير موجود • الأوزان: ${selectedRelease.eval.weightsSha256.take(12)}… • tokenizer: ${selectedRelease.eval.tokenizerSha256.take(12)}… • ${selectedRelease.eval.evaluatorVersion}", fontSize = 10.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("السماح بمزودات الشركات كبديل للمحادثة الأساسية (يتطلب موافقتك)", Modifier.weight(1f), fontSize = 12.sp)
