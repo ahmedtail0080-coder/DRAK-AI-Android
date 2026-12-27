@@ -1,10 +1,5 @@
 package com.drak.ai.ai
 
-private data class DrakServerIdentity(
-    val weightsSha256: String,
-    val tokenizerSha256: String,
-)
-
 import com.drak.ai.data.KeyStore
 import com.drak.ai.data.EventLog
 import com.drak.ai.data.ProviderConfig
@@ -17,6 +12,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.net.URI
+
+private data class DrakServerIdentity(
+    val weightsSha256: String,
+    val tokenizerSha256: String,
+)
 
 enum class ProviderKind(val label: String) {
     OPENAI("OpenAI"), ANTHROPIC("Anthropic"), GEMINI("Google Gemini"), OPENAI_COMPATIBLE("متوافق مع OpenAI")
