@@ -1,0 +1,205 @@
+name: DRAK LLM Arabic assistant-only SFT (CPU)
+on:
+  workflow_dispatch:
+    inputs:
+      base_run_id:
+        description: "Completed Arabic e-book pretraining workflow run ID"
+        required: true
+        type: string
+      dialogue_run_id:
+        description: "Completed AEConvs data preparation workflow run ID"
+        required: true
+        type: string
+      steps:
+        description: "Total assistant-only SFT steps"
+        required: true
+        default: "2000"
+        type: string
+      stop_at:
+        description: "First-stage stop step for exact resume"
+        required: true
+        default: "1000"
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: drak-arabic-assistant-sft-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  sft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
+      BASE_RUN_ID: ${{ inputs.base_run_id }}
+      DIALOGUE_RUN_ID: ${{ inputs.dialogue_run_id }}
+      STEPS: ${{ inputs.steps || '2000' }}
+      STOP_AT: ${{ inputs.stop_at || '1000' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: llm/requirements-torch.txt
+      - name: Validate IDs and schedule
+        run: |
+          [[ "$BASE_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$DIALOGUE_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$STEPS" =~ ^[0-9]+$ ]]
+          [[ "$STOP_AT" =~ ^[0-9]+$ ]]
+          test "$STEPS" -ge 100
+          test "$STOP_AT" -ge 50
+          test "$STOP_AT" -lt "$STEPS"
+      - name: Install NumPy and official PyTorch CPU wheel
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python - <<'PY'
+          import torch
+          assert not torch.cuda.is_available()
+          torch.set_num_threads(2)
+          print("PyTorch", torch.__version__, "CPU-only")
+          PY
+      - name: Download exact base model and dialogue artifacts
+        run: |
+          mkdir -p work/base work/dialogue
+          gh run download "$BASE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name drak-llm-arabic-ebooks-cpu --dir work/base
+          gh run download "$DIALOGUE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name drak-aeconvs-arabic-human-dialogue --dir work/dialogue
+          find work/base -maxdepth 5 -type f -printf '%p %s bytes\n' | sort
+          find work/dialogue -maxdepth 5 -type f -printf '%p %s bytes\n' | sort
+      - name: Verify artifact provenance and rewrite manifest path
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          base_files = list(Path("work/base").rglob("drak-llm-from-scratch.pt"))
+          tokenizer_files = list(Path("work/base").rglob("tokenizer.json"))
+          card_files = list(Path("work/base").rglob("model-card.json"))
+          dialogue_files = list(Path("work/dialogue").rglob("aeconvs-arabic-chat.jsonl"))
+          manifest_files = list(Path("work/dialogue").rglob("manifest.json"))
+          provenance_files = list(Path("work/dialogue").rglob("PROVENANCE.json"))
+          assert len(base_files) == len(tokenizer_files) == len(card_files) == 1
+          assert len(dialogue_files) == len(manifest_files) == len(provenance_files) == 1
+          base_card = json.loads(card_files[0].read_text(encoding="utf-8"))
+          provenance = json.loads(provenance_files[0].read_text(encoding="utf-8"))
+          base_sha = hashlib.sha256(base_files[0].read_bytes()).hexdigest()
+          tokenizer_sha = hashlib.sha256(tokenizer_files[0].read_bytes()).hexdigest()
+          assert base_card["checkpoint_sha256"] == base_sha
+          assert base_card["tokenizer_sha256"] == tokenizer_sha
+          assert base_card["weights_origin"] == "random-init"
+          assert base_card["pretrained_weights_used"] is False
+          assert base_card["third_party_model_outputs_used"] is False
+          assert base_card["usable_as_assistant"] is False
+          assert provenance["license"] == "CC-BY-4.0"
+          actual_sha = hashlib.sha256(dialogue_files[0].read_bytes()).hexdigest()
+          assert actual_sha == provenance["output_sha256"]
+          manifest = json.loads(manifest_files[0].read_text(encoding="utf-8"))
+          assert len(manifest["sources"]) == 1
+          assert manifest["sources"][0]["kind"] == "chat_jsonl"
+          manifest["sources"][0]["path"] = str(dialogue_files[0].resolve())
+          Path("work/dialogue/manifest-rebased.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+          )
+          print("BASE_SHA256", hashlib.sha256(base_files[0].read_bytes()).hexdigest())
+          print("TOKENIZER_SHA256", hashlib.sha256(tokenizer_files[0].read_bytes()).hexdigest())
+          print("AEConvs_SHA256", actual_sha)
+          print("AEConvs_STATS", json.dumps(provenance["stats"], ensure_ascii=False))
+          PY
+      - name: Compile and run PyTorch and SFT tests
+        working-directory: llm
+        run: |
+          python -m py_compile drakllm/*.py tools/*.py
+          if python -m unittest discover -s tests -v > ../llm-sft-tests.log 2>&1; then
+            test_status=0
+          else
+            test_status=$?
+          fi
+          cat ../llm-sft-tests.log
+          test "$test_status" -eq 0
+          if grep -q "Optional PyTorch backend is not installed" ../llm-sft-tests.log; then
+            echo "::error::PyTorch tests unexpectedly skipped."
+            exit 1
+          fi
+      - name: Stage 1 — assistant-only masked SFT
+        working-directory: llm
+        run: |
+          python -m drakllm.cli sft-torch \
+            --base-checkpoint "$(find ../work/base -name drak-llm-from-scratch.pt -print -quit)" \
+            --tokenizer "$(find ../work/base -name tokenizer.json -print -quit)" \
+            --manifest ../work/dialogue/manifest-rebased.json \
+            --out ../work/sft \
+            --steps "$STEPS" --batch-size 4 --learning-rate 0.00005 \
+            --warmup-steps 50 --eval-every 100 --checkpoint-every 100 \
+            --eval-batches 10 --device cpu --seed 20261227 --stop-at "$STOP_AT" \
+            | tee ../work/sft-stage1.log
+          test -s ../work/sft/sft-resume.pt
+          test -s ../work/sft/drak-llm-sft.pt
+      - name: Stage 2 — exact assistant-only SFT resume
+        working-directory: llm
+        run: |
+          python -m drakllm.cli sft-torch \
+            --base-checkpoint "$(find ../work/base -name drak-llm-from-scratch.pt -print -quit)" \
+            --tokenizer "$(find ../work/base -name tokenizer.json -print -quit)" \
+            --manifest ../work/dialogue/manifest-rebased.json \
+            --out ../work/sft \
+            --steps "$STEPS" --batch-size 4 --learning-rate 0.00005 \
+            --warmup-steps 50 --eval-every 100 --checkpoint-every 100 \
+            --eval-batches 10 --device cpu --seed 20261227 --resume \
+            | tee ../work/sft-stage2.log
+          test -s ../work/sft/drak-llm-sft.pt
+          test -s ../work/sft/sft-model-card.json
+      - name: Verify SFT report and checkpoint
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, torch
+          root = "work/sft"
+          card = json.load(open(root + "/sft-model-card.json", encoding="utf-8"))
+          resume = torch.load(root + "/sft-resume.pt", map_location="cpu", weights_only=True)
+          assert card["training_phase"] == "assistant-only-supervised-dialogue"
+          assert card["loss_mask"] == "assistant-content-newline-eos-only-v1"
+          assert card["weights_origin"] == "random-init"
+          assert card["pretrained_weights_used"] is False
+          assert card["third_party_model_outputs_used"] is False
+          assert card["usable_as_assistant"] is False
+          assert resume["completed_step"] == card["training"]["finished_step"] == int(os.environ["STEPS"])
+          assert card["source_provenance"][0]["license"] == "CC-BY-4.0"
+          assert card["token_counts"]["train"]["assistant_targets"] > 0
+          assert card["validation"]["assistant_targets"] > 0
+          assert card["test"]["assistant_targets"] > 0
+          print("BASE_SHA256", card["base_checkpoint_sha256"])
+          print("SFT_SHA256", card["checkpoint_sha256"])
+          print("TOKENIZER_SHA256", card["tokenizer_sha256"])
+          print("VALIDATION", card["validation"])
+          print("TEST", card["test"])
+          print("USABLE_AS_ASSISTANT", card["usable_as_assistant"])
+          for name in ("drak-llm-sft.pt", "sft-model-card.json", "sft-resume.pt", "sft-training.jsonl"):
+              print(name, hashlib.sha256(open(root + "/" + name, "rb").read()).hexdigest())
+          PY
+          sha256sum work/sft/drak-llm-sft.pt work/sft/sft-model-card.json work/sft/sft-training.jsonl > work/SFT_SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drak-llm-aeconvs-assistant-sft
+          if-no-files-found: warn
+          retention-days: 30
+          path: |
+            work/sft/drak-llm-sft.pt
+            work/sft/sft-model-card.json
+            work/sft/sft-resume.pt
+            work/sft/sft-training.jsonl
+            work/sft/train_tokens.bin
+            work/sft/train_assistant_mask.bin
+            work/sft/val_tokens.bin
+            work/sft/val_assistant_mask.bin
+            work/sft/test_tokens.bin
+            work/sft/test_assistant_mask.bin
+            work/SFT_SHA256SUMS.txt
+            work/sft-stage1.log
+            work/sft-stage2.log
+            llm-sft-tests.log
