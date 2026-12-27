@@ -17,7 +17,7 @@ class BrainReleaseRepo(private val helper: SQLiteOpenHelper) {
     fun loadRegistry(): ModelRegistry {
         val db = helper.readableDatabase
         val releases = db.rawQuery(
-            "SELECT version,base_model,license,weights_sha256,quantization,status,eval_present,safety_failures FROM brain_releases ORDER BY rowid",
+            "SELECT version,base_model,license,weights_sha256,quantization,status,eval_present,safety_failures,tokenizer_sha256 FROM brain_releases ORDER BY rowid",
             null,
         ).use { c ->
             buildList {
@@ -33,7 +33,7 @@ class BrainReleaseRepo(private val helper: SQLiteOpenHelper) {
                     }
                     val eval = if (c.getInt(6) == 1) {
                         val metadata = db.rawQuery(
-                            "SELECT weights_sha256,dataset_sha256,evidence_sha256,evaluator_version,evaluated_at FROM brain_eval_metadata WHERE version=?",
+                            "SELECT weights_sha256,dataset_sha256,evidence_sha256,evaluator_version,evaluated_at,tokenizer_sha256 FROM brain_eval_metadata WHERE version=?",
                             arrayOf(version),
                         ).use { m ->
                             if (m.moveToFirst()) {
@@ -43,6 +43,7 @@ class BrainReleaseRepo(private val helper: SQLiteOpenHelper) {
                                     m.getString(2),
                                     m.getString(3),
                                     m.getLong(4).toString(),
+                                    m.getString(5),
                                 )
                             } else emptyList()
                         }
@@ -54,6 +55,7 @@ class BrainReleaseRepo(private val helper: SQLiteOpenHelper) {
                             evidenceSha256 = metadata.getOrNull(2).orEmpty(),
                             evaluatorVersion = metadata.getOrNull(3).orEmpty(),
                             evaluatedAt = metadata.getOrNull(4)?.toLongOrNull() ?: 0L,
+                            tokenizerSha256 = metadata.getOrNull(5).orEmpty(),
                         )
                     } else null
                     add(
@@ -66,6 +68,7 @@ class BrainReleaseRepo(private val helper: SQLiteOpenHelper) {
                             status = runCatching { ReleaseStatus.valueOf(c.getString(5)) }
                                 .getOrDefault(ReleaseStatus.REJECTED),
                             eval = eval,
+                            tokenizerSha256 = c.getString(8),
                         ),
                     )
                 }
@@ -100,6 +103,7 @@ class BrainReleaseRepo(private val helper: SQLiteOpenHelper) {
                         put("base_model", release.baseModel)
                         put("license", release.license)
                         put("weights_sha256", release.weightsSha256)
+                        put("tokenizer_sha256", release.tokenizerSha256)
                         put("quantization", release.quantization)
                         put("status", release.status.name)
                         put("eval_present", if (release.eval == null) 0 else 1)
@@ -113,6 +117,7 @@ class BrainReleaseRepo(private val helper: SQLiteOpenHelper) {
                         ContentValues().apply {
                             put("version", release.version)
                             put("weights_sha256", report.weightsSha256)
+                            put("tokenizer_sha256", report.tokenizerSha256)
                             put("dataset_sha256", report.datasetSha256)
                             put("evidence_sha256", report.evidenceSha256)
                             put("evaluator_version", report.evaluatorVersion)
