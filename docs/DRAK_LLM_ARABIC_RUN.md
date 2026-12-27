@@ -1,4 +1,6 @@
-# DRAK LLM: first real Arabic training run (experimental)
+# DRAK LLM: real Arabic training runs (experimental)
+
+Run 1 (first part of the dump only) is described first; **run 2 (diversified data, section at the end) is the current result.**
 
 Workflow run: https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/51986719695 (artifact `drak-llm-arabic-run`).
 CPU only (GitHub-hosted runner), no paid service. Random initialisation, no pretrained or company weights.
@@ -35,3 +37,44 @@ For on-device chat the practical path remains an open-weights model served local
 `python3 llm/tools/prepare_arwiki.py work/data --max-mb 12`, then
 `python3 -m drakllm.cli train-text work/data/manifest.json work/out --steps 8000 [--stop-at 4000]`, rerun with `--resume`.
 Or edit `llm/ARABIC_TRAIN_TRIGGER` to rerun the workflow.
+
+
+---
+
+# Run 2 (current): diversified data, evaluation module
+
+Why: run 1's text came only from the first page ids of one dump part (narrow topics). Run 2 samples prefixes of 6 evenly spaced dump parts.
+Workflow run: https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/52106353951 (artifact `drak-llm-arabic-run`, 181,858,238 bytes incl. checkpoints and corpus). Commit `06e1e89`.
+
+## Data
+- Parts (prefixes only): articles1 (p1p340838), articles3 (p1205739p2482315), articles4 (p2482316p3982315), articles6 (p7560733p9060732, p9060733p10560732, p10560733p10584132); retrieved 2026-12-27T12:10:11Z; licence CC BY-SA 4.0 (same ShareAlike caveat as run 1).
+- 13,762,560 compressed bytes read; 26,825 pages seen, 4,685 kept; cleaned text 18,044,697 bytes, SHA-256 `3c4fac933f51e7f0b55016febaf8a41387831dcae599c05911f6a57da6e98695`; 32,850 unique paragraphs, 319 duplicates removed.
+- Split: train 31,492 / val 703 / test 655 paragraphs. Per-part hashes in `PROVENANCE.json`.
+- Still no Egyptian dialect, no dialogue, no instruction data: encyclopedic Modern Standard Arabic only.
+
+## Training
+- Same model: 1,004,416 parameters, vocab 4000 (retrained BPE on this corpus), 12,000 steps, batch 16.
+- Two stages: stopped at step 6000 (4596 s), resumed to 12000 (4772 s logged). Loss 8.316 -> 4.384.
+- Stage-1 validation ppl 128.2 -> final validation ppl 104.1.
+
+## Evaluation (`drakllm/evaluate.py`, held-out)
+| split | loss | perplexity | next-token top-1 | top-5 |
+|---|---|---|---|---|
+| validation | 4.645 | 104.1 | 20.0% | 37.4% |
+| test | 4.620 | 101.5 | 20.2% | 37.4% |
+- All weight tensors finite (no NaN/Inf); generation with a fixed seed is reproducible.
+- SHA-256: `latest.npz` `ee0bd85535ec8590894110591003efdf8544b7e1ae78361f0a309c880a690992`; `tokenizer.json` `5c5a13b9555de07e23e79ac301de531dae7b495ae521a80ead42cd5a52286522`.
+
+## Before vs after (same prompts, same seed)
+- Before (random weights): byte/token noise, e.g. "السلام عليكماء، كوك مد مفهوماجراجر بينها مقر مقراضي…" with control characters and digits.
+- After: grammatical-looking Arabic phrases, e.g. "القاهرة في منطقة تابعة ليلة القديسين. جاءت النزعة في عام 2003 إلى عام 2007. وقد اندلعت في البداية في عام 2002…", "اللغة العربية للبلاد. وفي عام 2009، تمارست المدينة على قطران من سوريا…".
+- Verdict: the model learned Arabic morphology, function words and the date/sentence patterns of encyclopedia text. Sentences are still incoherent and unreliable ("تمارست", "قطران" next to "الهرسك"-style mixing seen in run 1); there is no knowledge, reasoning, or instruction following. Not an assistant (`usable_as_assistant=false`).
+
+## Comparison with run 1
+Validation perplexity is about the same (104.7 vs 104.1) although the data is now far more diverse and 1.5x larger, so the model generalises somewhat better per topic; but a 1M-parameter model is capacity-limited. Top-1 20% means 4 of 5 next tokens are wrong.
+
+## Weaknesses and plan
+1. Capacity: 1M parameters is a foundation proof, not a usable size. Next step is ~5-10M parameters (needs a faster trainer: NumPy CPU is ~0.4 s/step at 1M).
+2. Data: add more licensed Arabic (other open corpora, licensed dialect text) and a pretraining/SFT/eval separation with rights records; model-generated answers stay review-only candidates.
+3. SFT: a rights-cleared instruction set must exist before any "answer questions / summarise" claim; EvalGate suites must pass before activation.
+4. Integration: weights are not in the APK; they are served through the OpenAI-compatible server path only after the evaluation gates pass.

@@ -112,3 +112,7 @@ Code check: a learning session requires a positive spend cap + currency before a
 - Real Arabic training run on Arabic Wikipedia (CC BY-SA 4.0): see docs/DRAK_LLM_ARABIC_RUN.md. Result is a weak 1M-parameter language model, NOT an assistant.
 - BrainDiagnoser hardened (HTTP-status anchored, 404 model, think-only/non-Arabic answers); version 0.3.3 / versionCode 6.
 - Not done: local model on the phone, any test on the real OPPO A3s, Arabic TTS data on the phone, public GitHub Release (needs owner approval).
+
+## 2026-12-27 (later)
+- `llm/drakllm/evaluate.py`; run 2 training on 6 dump parts / 18 MB / 12000 steps: val ppl 104.1, test ppl 101.5, top-1 20%; still not an assistant. Details: docs/DRAK_LLM_ARABIC_RUN.md.
+- CI on `06e1e89`: unit 412/412, engine 41 tests OK, OSV 0/105, Lint 0 errors, emulators 8.1: 123/123, 14: 122+1 skipped, 10: 122+1 skipped, API 27 install/upgrade PASS.
