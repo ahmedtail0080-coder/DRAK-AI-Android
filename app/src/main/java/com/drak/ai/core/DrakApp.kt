@@ -36,7 +36,16 @@ class AppContainer(val app: Application) {
             runCatching { UnknownCostPolicy.valueOf(db.getSetting("budget.unknown_policy") ?: "BLOCK") }.getOrDefault(UnknownCostPolicy.BLOCK)
         })
     }
-    val providers by lazy { ProviderManager(keys, db, db, accountant = accountant, audit = db).also { it.ensureSeeded() } }
+    /** Persistent, hash-bound release registry. Empty until a candidate passes the full evaluation gate. */
+    val brainRegistry by lazy { db.brainReleases.loadRegistry() }
+    val providers by lazy {
+        ProviderManager(
+            keys, db, db,
+            accountant = accountant,
+            audit = db,
+            activeDrakWeightsSha256 = { brainRegistry.active()?.weightsSha256 },
+        ).also { it.ensureSeeded() }
+    }
     val meetingRunner by lazy {
         com.drak.ai.meeting.MeetingRunner(
             scope = appScope, repo = db, providerFor = { providers.live(it) }, providerViews = { meetingProviderViews() },
