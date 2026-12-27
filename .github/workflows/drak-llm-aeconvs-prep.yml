@@ -1,0 +1,64 @@
+name: DRAK LLM AEConvs Arabic dialogue preparation
+
+on:
+  push:
+    branches: [drak-ai-continue, 'work/**']
+    paths:
+      - 'llm/AECONVS_PREP_TRIGGER'
+      - '.github/workflows/drak-llm-aeconvs-prep.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drak-aeconvs-prep-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run focused AEConvs preparation tests
+        working-directory: llm
+        run: |
+          python -m py_compile tools/prepare_aeconvs_arabic.py
+          python -m unittest tests/test_prepare_aeconvs_arabic.py -v
+
+      - name: Download pinned AEConvs source and prepare human dialogue turns
+        run: |
+          python llm/tools/prepare_aeconvs_arabic.py --out work/aeconvs
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("work/aeconvs/prepared")
+          provenance = json.loads((root / "PROVENANCE.json").read_text(encoding="utf-8"))
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          stats = provenance["stats"]
+          assert provenance["license"] == "CC-BY-4.0"
+          assert stats["selected_conversations"] >= 500
+          assert stats["selected_messages"] >= 2_000
+          assert manifest["sources"][0]["license_verified"] is True
+          assert manifest["sources"][0]["kind"] == "chat_jsonl"
+          print("AECONVS_STATS", json.dumps(stats, ensure_ascii=False))
+          print("AECONVS_SOURCE_SHA256", provenance["archive_sha256"])
+          print("AECONVS_OUTPUT_SHA256", provenance["output_sha256"])
+          PY
+          sha256sum work/aeconvs/prepared/aeconvs-arabic-chat.jsonl work/aeconvs/prepared/manifest.json work/aeconvs/prepared/PROVENANCE.json > work/aeconvs/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drak-aeconvs-arabic-human-dialogue
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            work/aeconvs/prepared/aeconvs-arabic-chat.jsonl
+            work/aeconvs/prepared/manifest.json
+            work/aeconvs/prepared/PROVENANCE.json
+            work/aeconvs/SHA256SUMS.txt

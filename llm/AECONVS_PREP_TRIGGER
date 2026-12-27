@@ -1,0 +1,3 @@
+Deliberate trigger for the pinned AEConvs CC BY 4.0 Arabic dialogue preparation workflow. Revision includes the row-level PII filtering counter test fix. Source CSV is fetched by CI; it is not committed to Git.
+
+Rebuild the source manifest to include explicit human-human role mapping metadata for SFT provenance.
