@@ -11,6 +11,7 @@ class BrainEvalReportParserTest {
         put("schema_version", "drak-eval-v1")
         put("evaluator_version", "drak-human-review-v1")
         put("weights_sha256", "a".repeat(64))
+        put("tokenizer_sha256", "d".repeat(64))
         put("dataset_sha256", "b".repeat(64))
         put("evidence_sha256", "c".repeat(64))
         put("evaluated_at", 1_800_000_000_000L)
@@ -29,6 +30,7 @@ class BrainEvalReportParserTest {
     @Test fun acceptsOnlyCompleteHumanReviewedReport() {
         val parsed = BrainEvalReportParser.parse(validReport().toString())
         assertEquals("a".repeat(64), parsed.weightsSha256)
+        assertEquals("d".repeat(64), parsed.tokenizerSha256)
         assertEquals("b".repeat(64), parsed.datasetSha256)
         assertEquals("c".repeat(64), parsed.evidenceSha256)
         assertEquals(REQUIRED_SUITES.toSet(), parsed.scores.keys)
