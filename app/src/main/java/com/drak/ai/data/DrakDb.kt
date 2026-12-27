@@ -21,6 +21,9 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
     SQLiteOpenHelper(context, name, null, Migrations.LATEST),
     MeetingStore, SettingsStore, NoteStore, TaskStore, MemoryStore, EventLog, ToolLogStore, ProviderStore, AgentTaskStore, AuditStore, UsageStore, PricingStore, BudgetStore, MeetingRepo {
 
+    /** Durable model release/evaluation registry. Weights remain on the owner's server. */
+    val brainReleases by lazy { BrainReleaseRepo(this) }
+
     override fun onCreate(db: SQLiteDatabase) = migrate(db, 0, Migrations.LATEST)
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = migrate(db, oldVersion, newVersion)
