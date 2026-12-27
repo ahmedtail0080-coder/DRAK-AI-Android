@@ -18,7 +18,7 @@ class BrainAndLearningTest {
         evaluatorVersion = "drak-test-evaluator-v1",
         evaluatedAt = 1L,
     )
-    private fun rel(v: String) = BrainRelease(v, "base", "Apache-2.0", sha)
+    private fun rel(v: String) = BrainRelease(v, "base", "Apache-2.0", sha, tokenizerSha256 = "d".repeat(64))
 
     @Test fun registerRequiresDigestAndLicense() {
         val r = ModelRegistry()
