@@ -1112,8 +1112,12 @@ def load_model(checkpoint_path: str, tokenizer_path: str, device_name: str = "cp
     payload = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
     if payload.get("format") != "drak-llm-pytorch":
         raise ValueError("unsupported checkpoint format")
-    if payload.get("weights_origin") != "random-init" or payload.get("pretrained_weights_used") is not False:
-        raise ValueError("checkpoint provenance does not meet the DRAK from-scratch requirement")
+    if (
+        payload.get("weights_origin") != "random-init"
+        or payload.get("pretrained_weights_used") is not False
+        or payload.get("third_party_model_outputs_used") is not False
+    ):
+        raise ValueError("checkpoint provenance does not meet the DRAK from-scratch/no-third-party-outputs requirement")
     cfg = TorchConfig(**payload["config"])
     model = build_model(cfg, seed=payload.get("training_seed", 0))
     model.load_state_dict(payload["model_state"], strict=True)
