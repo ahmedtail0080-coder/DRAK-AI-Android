@@ -63,6 +63,17 @@ The SFT engine and mask implementation are separate from next-token pretraining:
 - CPU engineering tests passed, including mask alignment, uninterrupted-vs-split resume equivalence, and changed-setting refusal.
 - No production SFT run has completed yet. The SFT workflow is prepared to consume the completed extended-pretraining artifact and AEConvs artifact; do not dispatch it against the old 8,000-step baseline.
 
+## Egyptian dialect coverage (small pilot only)
+
+A newly reviewed source candidate is Raknum Arabic Dialects:
+- Dataset page: https://huggingface.co/datasets/Raknum/arabic-dialects
+- Pinned repository revision currently inspected: `12eb827`.
+- The dataset card declares CC BY 4.0 and identifies the texts as human-written Egyptian colloquial material. It has only 52 viewer rows at the inspected revision.
+- The manifest lists two founder sample files and one accepted contributor file. The samples are explicitly described as guidance, not material to copy or imitate. Only the contributor file under `data/egyptian/` is a potential data candidate; its manifest row records CC BY 4.0, author attribution, the declaration reference and a SHA-256.
+- The contributor declaration states that the text was written by the contributor without AI rewriting, is not copied, contains no real personal data, and allows language-model training including commercial use.
+
+Decision: **do not add this corpus to pretraining or SFT yet**. It is one small contributor submission and cannot represent Egyptian Arabic broadly. Keep it as a possible initial human-reviewed dialect evaluation sample after verifying the exact raw file hash, scanning the content for accidental personal data, and recording attribution. Do not include the founder sample files. More contributors and independent Egyptian reviewers are needed before it can support a meaningful dialect capability score.
+
 ## Evaluation and release rules
 
 The six fixed capability suites are:
