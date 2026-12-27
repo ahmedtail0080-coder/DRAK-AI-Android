@@ -33,7 +33,7 @@ class BrainAndLearningTest {
     }
     @Test fun missingSuiteBlocks() {
         val r = ModelRegistry(); r.register(rel("1"))
-        r.attachEval("1", EvalReport(mapOf("arabic_chat" to 0.9)))
+        r.attachEval("1", good().copy(scores = mapOf("arabic_chat" to 0.9)))
         assertTrue(r.activate("1") is GateResult.Fail)
     }
     @Test fun safetyFailureBlocks() {
