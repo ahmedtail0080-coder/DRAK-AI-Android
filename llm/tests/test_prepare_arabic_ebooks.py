@@ -17,6 +17,7 @@ class ArabicEbooksPreparationTests(unittest.TestCase):
                     output.writestr(f"books/book-{book}.txt", "".join(paragraph + f" رقم الكتاب {book} ورقم الفقرة {index} ومعلومة فريدة للتأكد من إزالة التكرار.\n\n" for index in range(40)))
                 output.writestr("documentation/metadata.tsv", "name\tprivate metadata must not be ingested\n")
                 output.writestr("html/book.html", "<html><body>HTML must not be ingested</body></html>")
+                output.writestr("books/english-only.txt", ("This English paragraph is deliberately long enough to exceed the minimum paragraph size and should be filtered from an Arabic training corpus.\\n\\n") * 40)
 
             report = prepare_corpus(archive, root / "prepared", max_text_bytes=150_000, max_books=10)
             corpus = (root / "prepared" / "corpus.txt").read_text(encoding="utf-8")
@@ -31,6 +32,12 @@ class ArabicEbooksPreparationTests(unittest.TestCase):
             self.assertGreaterEqual(report["unique_paragraphs"], 100)
             self.assertEqual(report["cleaned_text_sha256"], __import__("hashlib").sha256(corpus.encode("utf-8")).hexdigest())
             self.assertEqual(report["archive_sha256"], __import__("hashlib").sha256(archive.read_bytes()).hexdigest())
+            self.assertGreater(report["paragraphs_rejected_below_arabic_ratio"], 0)
+            self.assertEqual("drak-arabic-ebooks-v2-20261227", report["selection_seed"])
+            second = prepare_corpus(archive, root / "prepared-again", max_text_bytes=150_000, max_books=10)
+            second_corpus = (root / "prepared-again" / "corpus.txt").read_text(encoding="utf-8")
+            self.assertEqual(report["cleaned_text_sha256"], second["cleaned_text_sha256"])
+            self.assertEqual(corpus, second_corpus)
 
     def test_rejects_archive_without_plain_text_members(self):
         with tempfile.TemporaryDirectory() as temp:
