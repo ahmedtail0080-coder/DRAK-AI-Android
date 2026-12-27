@@ -154,8 +154,13 @@ class DrakAgent(
     /** A DRAK provider is approved only when a persistent ACTIVE release and a fresh authenticated
      * /drak/status probe report the exact same SHA-256. A saved URL/key or HTTP ping is insufficient. */
     private fun drakApprovalCurrent(): Boolean {
-        val activeHash = runCatching { db.brainReleases.loadRegistry().active()?.weightsSha256 }.getOrNull()
-        return ModelRouter.matchesApprovedWeights(activeHash, providers.verifiedDRAKWeightsSha256())
+        val active = runCatching { db.brainReleases.loadRegistry().active() }.getOrNull() ?: return false
+        return ModelRouter.matchesApprovedModel(
+            active.weightsSha256,
+            providers.verifiedDRAKWeightsSha256(),
+            active.tokenizerSha256,
+            providers.verifiedDRAKTokenizerSha256(),
+        )
     }
 
     private fun providerOrder(choice: String): List<String> {
