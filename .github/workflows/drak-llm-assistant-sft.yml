@@ -39,7 +39,7 @@ jobs:
       MKL_NUM_THREADS: "2"
       OPENBLAS_NUM_THREADS: "1"
       BASE_RUN_ID: ${{ inputs.base_run_id || '0' }}
-      DIALOGUE_RUN_ID: ${{ inputs.dialogue_run_id }}
+      DIALOGUE_RUN_ID: ${{ inputs.dialogue_run_id || '52021168504' }}
       STEPS: ${{ inputs.steps || '4000' }}
       STOP_AT: ${{ inputs.stop_at || '2000' }}
       GH_TOKEN: ${{ github.token }}
