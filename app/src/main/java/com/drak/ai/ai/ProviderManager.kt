@@ -257,7 +257,10 @@ class ProviderManager(
     suspend fun test(id: String): String {
         val info = info(id) ?: return "المزود غير موجود"
         if (!info.hasKey) return "لا يوجد مفتاح/عنوان صالح"
-        if (id == Ids.DRAK) testedDrakWeightsSha256 = null
+        if (id == Ids.DRAK) {
+            testedDrakWeightsSha256 = null
+            testedDrakTokenizerSha256 = null
+        }
         return try {
             val out = withTimeout(25_000) {
                 meter(info, build(info)).reply("Answer with the single word OK.", listOf(ChatTurn("user", "ping")))
@@ -291,6 +294,7 @@ class ProviderManager(
         val info = info(Ids.DRAK) ?: return com.drak.ai.brain.BrainDiagnosis(com.drak.ai.brain.BrainProblem.NOT_CONFIGURED, "المزود غير موجود")
         if (!cfg.enabled) return com.drak.ai.brain.BrainDiagnosis(com.drak.ai.brain.BrainProblem.NOT_CONFIGURED, "مزود DRAK معطّل في الإعدادات.")
         testedDrakWeightsSha256 = null
+        testedDrakTokenizerSha256 = null
         val identity = try {
             withTimeout(10_000) { verifyDrakServer(cfg) }
         } catch (e: CancellationException) {
@@ -320,7 +324,10 @@ class ProviderManager(
     }
 
     private fun fail(id: String, msg: String): String {
-        if (id == Ids.DRAK) testedDrakWeightsSha256 = null
+        if (id == Ids.DRAK) {
+            testedDrakWeightsSha256 = null
+            testedDrakTokenizerSha256 = null
+        }
         store.updateProviderStatus(id, "FAILED", msg, null)
         events?.log("WARN", "provider:$id", "connection test failed: $msg")
         return "فشل الاتصال: ${msg.take(160)}"
