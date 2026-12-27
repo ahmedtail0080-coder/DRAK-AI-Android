@@ -104,7 +104,7 @@ fun BrainCard(vm: MeetingViewModel) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("DRAK LLM — العقل الخاص", style = MaterialTheme.typography.titleMedium)
             Text("الحالة: $status", fontSize = 12.sp)
-            Text("خادم تستضيفه أنت عبر HTTPS. الاتصال وحده لا يكفي: يجب تسجيل بصمة الأوزان، وإرفاق تقرير تقييم مطابق، ثم اعتماد الإصدار. لن يتحول أي نموذج آخر على الخادم إلى عقل DRAK تلقائيًا.", fontSize = 11.sp)
+            Text("خادم خاص عبر HTTPS. توجد تجارب تدريب DRAK من الصفر، لكنها لم تجتز بعد تقييم قدرات المساعد. يلزم تسجيل بصمتي checkpoint وtokenizer، وإرفاق تقرير مراجعة بشرية مطابق، ثم اعتماد الإصدار. اختبار الاتصال وحده لا يفعّل العقل.", fontSize = 11.sp)
             Text("الإصدار النشط: ${activeRelease?.let { "${it.version} • ${it.weightsSha256.take(12)}…" } ?: "لا يوجد"}", fontSize = 12.sp)
             if (releases.isNotEmpty()) Text("سجل الإصدارات: " + releases.joinToString(" | ") { "${it.version}: ${it.status.name}" }, fontSize = 10.sp)
             OutlinedTextField(url, { url = it }, label = { Text("عنوان الخادم https://…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
