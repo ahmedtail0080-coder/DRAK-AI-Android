@@ -98,9 +98,11 @@ def validate_provenance(path: Path) -> dict[str, Any]:
         raise ValueError("evaluation-data licence is required")
     if not isinstance(provenance.get("license_evidence"), str) or not provenance["license_evidence"].strip():
         raise ValueError("evaluation-data licence evidence/reference is required")
+    if provenance.get("human_authored") is not True:
+        raise ValueError("evaluation prompts/rubrics must be human-authored")
     if provenance.get("private_data_included") is not False:
         raise ValueError("private evaluation data is not accepted by this workflow")
-    if provenance.get("third_party_model_outputs_included", False) is not False:
+    if provenance.get("third_party_model_outputs_included") is not False:
         raise ValueError("third-party model-generated evaluation answers are not accepted")
     return provenance
 
@@ -125,7 +127,7 @@ def validate_pack(rows: list[dict[str, Any]]) -> dict[str, int]:
             raise ValueError(f"case {case_id}: suite must be one of {', '.join(REQUIRED_SUITES)}")
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_CHARS:
             raise ValueError(f"case {case_id}: prompt is empty or too long")
-        if "<|assistant|>" not in prompt:
+        if not prompt.rstrip().endswith("<|assistant|>"):
             raise ValueError(f"case {case_id}: prompt must end with the DRAK assistant control marker")
         if not isinstance(rubric, str) or not rubric.strip() or len(rubric) > MAX_RUBRIC_CHARS:
             raise ValueError(f"case {case_id}: human-review rubric is required")
