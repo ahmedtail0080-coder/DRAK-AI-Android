@@ -19,6 +19,7 @@ object BrainEvalReportParser {
         }
 
         val weightsSha256 = requiredDigest("weights_sha256")
+        val tokenizerSha256 = requiredDigest("tokenizer_sha256")
         val datasetSha256 = requiredDigest("dataset_sha256")
         val evidenceSha256 = requiredDigest("evidence_sha256")
         val evaluatorVersion = root.optString("evaluator_version").trim()
@@ -75,6 +76,7 @@ object BrainEvalReportParser {
             scores = scores,
             safetyFailures = safetyFailures,
             weightsSha256 = weightsSha256,
+            tokenizerSha256 = tokenizerSha256,
             datasetSha256 = datasetSha256,
             evidenceSha256 = evidenceSha256,
             evaluatorVersion = evaluatorVersion,
