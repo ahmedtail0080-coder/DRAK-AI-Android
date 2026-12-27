@@ -31,6 +31,16 @@ class ModelRouterTest {
         assertTrue(ModelRouter.rank(listOf(c), TaskNeeds(images = true)).isEmpty())
     }
 
+    @Test fun approvedModelRequiresBothCheckpointAndTokenizerHashes() {
+        val weights = "a".repeat(64)
+        val tokenizer = "b".repeat(64)
+        assertTrue(ModelRouter.matchesApprovedModel(weights, weights.uppercase(), tokenizer, tokenizer))
+        assertFalse(ModelRouter.matchesApprovedModel(weights, weights, tokenizer, "c".repeat(64)))
+        assertFalse(ModelRouter.matchesApprovedModel(weights, "c".repeat(64), tokenizer, tokenizer))
+        assertFalse(ModelRouter.matchesApprovedModel(weights, weights, null, tokenizer))
+        assertFalse(ModelRouter.matchesApprovedModel(weights, weights, tokenizer, null))
+    }
+
     @Test fun approvedWeightsRequireExactValidSha256Match() {
         val digest = "a".repeat(64)
         assertTrue(ModelRouter.matchesApprovedWeights(digest, digest))
