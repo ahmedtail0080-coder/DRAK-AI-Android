@@ -33,6 +33,7 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     val permissions = c.permissions
 
     val providers = c.providers
+    val brainRegistry = c.brainRegistry
     val speaker = c.speaker
 
     private fun readMeetingDirectory(): Pair<List<Participant>, Map<String, Boolean>> {
