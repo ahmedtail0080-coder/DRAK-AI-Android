@@ -1,5 +1,10 @@
 package com.drak.ai.ai
 
+private data class DrakServerIdentity(
+    val weightsSha256: String,
+    val tokenizerSha256: String,
+)
+
 import com.drak.ai.data.KeyStore
 import com.drak.ai.data.EventLog
 import com.drak.ai.data.ProviderConfig
@@ -35,11 +40,14 @@ class ProviderManager(
     private val accountant: com.drak.ai.usage.UsageAccountant? = null,
     private val audit: com.drak.ai.data.AuditStore? = null,
     private val activeDrakWeightsSha256: () -> String? = { null },
+    private val activeDrakTokenizerSha256: () -> String? = { null },
 ) {
     @Volatile private var testedDrakWeightsSha256: String? = null
+    @Volatile private var testedDrakTokenizerSha256: String? = null
 
-    /** Last authenticated /drak/status hash verified in this app process. */
+    /** Last authenticated checkpoint and tokenizer fingerprints verified in this app process. */
     fun verifiedDRAKWeightsSha256(): String? = testedDrakWeightsSha256
+    fun verifiedDRAKTokenizerSha256(): String? = testedDrakTokenizerSha256
 
     companion object {
         private const val MIN_DRAK_TOKEN_LENGTH = 24
@@ -105,19 +113,29 @@ class ProviderManager(
             if (!info.config.enabled) throw AiException("${info.config.displayName} معطّل")
             if (!info.hasKey) throw AiException("${info.config.displayName}: لا يوجد مفتاح/عنوان مضبوط")
             if (providerId == Ids.DRAK) {
-                val activeSha = activeDrakWeightsSha256()
-                    ?: throw AiException("لا يوجد إصدار DRAK نشط اجتاز بوابة التقييم؛ لن يُستخدم هذا الخادم للعقل الأساسي.")
-                val liveSha = try {
+                val activeWeights = activeDrakWeightsSha256()
+                val activeTokenizer = activeDrakTokenizerSha256()
+                if (activeWeights == null || activeTokenizer == null) {
+                    throw AiException("لا يوجد إصدار DRAK نشط ببصمتي الأوزان والـtokenizer؛ لن يُستخدم هذا الخادم للعقل الأساسي.")
+                }
+                val liveIdentity = try {
                     withTimeout(10_000) { verifyDrakServer(info.config) }
                 } catch (e: Exception) {
                     testedDrakWeightsSha256 = null
-                    throw AiException("تعذّر التحقق من بصمة أوزان DRAK قبل الطلب: ${e.message?.take(120) ?: e.javaClass.simpleName}")
+                    testedDrakTokenizerSha256 = null
+                    throw AiException("تعذّر التحقق من هوية أوزان DRAK والـtokenizer قبل الطلب: ${e.message?.take(120) ?: e.javaClass.simpleName}")
                 }
-                if (!ModelRouter.matchesApprovedWeights(activeSha, liveSha)) {
+                if (!ModelRouter.matchesApprovedModel(
+                        activeWeights, liveIdentity.weightsSha256,
+                        activeTokenizer, liveIdentity.tokenizerSha256,
+                    )
+                ) {
                     testedDrakWeightsSha256 = null
-                    throw AiException("بصمة أوزان الخادم لا تطابق الإصدار النشط المعتمد؛ تم حظر الطلب.")
+                    testedDrakTokenizerSha256 = null
+                    throw AiException("بصمتا الأوزان والـtokenizer في الخادم لا تطابقان الإصدار النشط؛ تم حظر الطلب.")
                 }
-                testedDrakWeightsSha256 = liveSha
+                testedDrakWeightsSha256 = liveIdentity.weightsSha256
+                testedDrakTokenizerSha256 = liveIdentity.tokenizerSha256
             }
             // OpenAI-compatible endpoints vary; do not send function schemas until support is verified.
             val supportedTools = tools.takeIf { info.caps.tools }
@@ -138,7 +156,7 @@ class ProviderManager(
      * Authenticated identity probe for the private DRAK checkpoint. A chat response alone is
      * never enough: the server must identify the exact random-init PyTorch format and its digest.
      */
-    private suspend fun verifyDrakServer(config: ProviderConfig): String {
+    private suspend fun verifyDrakServer(config: ProviderConfig): DrakServerIdentity {
         require(config.id == Ids.DRAK) { "not the DRAK provider" }
         val token = keyOf(config)
         require(token.length >= MIN_DRAK_TOKEN_LENGTH) { "DRAK server token is missing or too short" }
@@ -156,7 +174,7 @@ class ProviderManager(
         require(Regex("^[0-9a-fA-F]{64}$").matches(digest)) { "server returned an invalid weights SHA-256" }
         val tokenizerDigest = status.optString("tokenizer_sha256")
         require(Regex("^[0-9a-fA-F]{64}$").matches(tokenizerDigest)) { "server returned an invalid tokenizer SHA-256" }
-        return digest.lowercase()
+        return DrakServerIdentity(digest.lowercase(), tokenizerDigest.lowercase())
     }
 
     private fun build(i: ProviderInfo): AiProvider {
@@ -172,11 +190,17 @@ class ProviderManager(
     }
 
     fun setEnabled(id: String, on: Boolean) {
-        if (id == Ids.DRAK) testedDrakWeightsSha256 = null
+        if (id == Ids.DRAK) {
+            testedDrakWeightsSha256 = null
+            testedDrakTokenizerSha256 = null
+        }
         store.getProvider(id)?.let { store.upsertProvider(it.copy(enabled = on)) }
     }
     fun setModel(id: String, model: String) {
-        if (id == Ids.DRAK) testedDrakWeightsSha256 = null
+        if (id == Ids.DRAK) {
+            testedDrakWeightsSha256 = null
+            testedDrakTokenizerSha256 = null
+        }
         store.getProvider(id)?.let { store.upsertProvider(it.copy(model = model.trim())) }
     }
     fun remove(id: String) { if (!isBuiltIn(id)) { store.deleteProvider(id); keys.setProviderKey(id, "") } }
@@ -239,8 +263,9 @@ class ProviderManager(
                 meter(info, build(info)).reply("Answer with the single word OK.", listOf(ChatTurn("user", "ping")))
             }
             if (id == Ids.DRAK) {
-                val digest = withTimeout(10_000) { verifyDrakServer(info.config) }
-                testedDrakWeightsSha256 = digest
+                val identity = withTimeout(10_000) { verifyDrakServer(info.config) }
+                testedDrakWeightsSha256 = identity.weightsSha256
+                testedDrakTokenizerSha256 = identity.tokenizerSha256
             }
             store.updateProviderStatus(id, "OK", null, System.currentTimeMillis())
             events?.log("INFO", "provider:$id", "connection and identity test OK")
@@ -249,7 +274,10 @@ class ProviderManager(
         } catch (e: CancellationException) {
             if (e is kotlinx.coroutines.TimeoutCancellationException) fail(id, "انتهت المهلة")
             else throw e
-            if (id == Ids.DRAK) testedDrakWeightsSha256 = null
+            if (id == Ids.DRAK) {
+                testedDrakWeightsSha256 = null
+                testedDrakTokenizerSha256 = null
+            }
             "فشل الاتصال: انتهت المهلة"
         } catch (e: Exception) {
             if (id == Ids.DRAK) testedDrakWeightsSha256 = null
@@ -271,7 +299,8 @@ class ProviderManager(
         } catch (e: Exception) {
             return com.drak.ai.brain.BrainDiagnoser.fromError(e.message, "التحقق من هوية أوزان DRAK")
         }
-        testedDrakWeightsSha256 = identity
+        testedDrakWeightsSha256 = identity.weightsSha256
+        testedDrakTokenizerSha256 = identity.tokenizerSha256
         val listed = try { withTimeout(15_000) { listModels(Ids.DRAK) } }
             catch (e: CancellationException) { if (e is kotlinx.coroutines.TimeoutCancellationException) return com.drak.ai.brain.BrainDiagnoser.fromError("timeout", "قراءة قائمة النماذج") else throw e }
             catch (e: Exception) {
