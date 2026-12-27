@@ -61,7 +61,7 @@ object BrainEvalReportParser {
         val scoresJson = root.optJSONObject("scores")
             ?: throw IllegalArgumentException("scores object is required")
         require(scoresJson.length() == REQUIRED_SUITES.size) {
-            "scores must contain exactly \${REQUIRED_SUITES.size} required suites"
+            "scores must contain exactly ${REQUIRED_SUITES.size} required suites"
         }
         val scores = REQUIRED_SUITES.associateWith { suite ->
             val value = scoresJson.opt(suite) as? Number
