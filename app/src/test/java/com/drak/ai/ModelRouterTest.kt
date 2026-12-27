@@ -30,4 +30,53 @@ class ModelRouterTest {
     @Test fun nobodyEligibleGivesEmptyList() {
         assertTrue(ModelRouter.rank(listOf(c), TaskNeeds(images = true)).isEmpty())
     }
+
+    @Test fun approvedWeightsRequireExactValidSha256Match() {
+        val digest = "a".repeat(64)
+        assertTrue(ModelRouter.matchesApprovedWeights(digest, digest))
+        assertTrue(ModelRouter.matchesApprovedWeights(digest.uppercase(), digest))
+        assertFalse(ModelRouter.matchesApprovedWeights(digest, "b".repeat(64)))
+        assertFalse(ModelRouter.matchesApprovedWeights(null, digest))
+        assertFalse(ModelRouter.matchesApprovedWeights(digest, null))
+        assertFalse(ModelRouter.matchesApprovedWeights("not-a-hash", digest))
+        assertFalse(ModelRouter.matchesApprovedWeights(digest, "a".repeat(63)))
+    }
+
+    @Test fun coreRouteBlocksUnapprovedDrakWithoutCloudFallback() {
+        val drak = Candidate("drak-llm", true, true, supportsTools = false, supportsImages = false, costTier = 1, speedTier = 3)
+        val cloud = Candidate("chatgpt", true, true, supportsTools = true, supportsImages = true, costTier = 1, speedTier = 1)
+        assertTrue(
+            ModelRouter.rankCoreBrain(
+                listOf(drak, cloud), "drak-llm", cloudFallback = false, drakApproved = false,
+            ).isEmpty(),
+        )
+    }
+
+    @Test fun coreRouteUsesApprovedDrakFirstAndOnlyOptsIntoCloudFallback() {
+        val drak = Candidate("drak-llm", true, true, supportsTools = false, supportsImages = false, costTier = 1, speedTier = 3)
+        val cloud = Candidate("chatgpt", true, true, supportsTools = true, supportsImages = true, costTier = 1, speedTier = 1)
+        val privateLocal = Candidate("private-local", true, true, supportsTools = false, supportsImages = false, costTier = 1, speedTier = 2)
+
+        assertEquals(
+            listOf("drak-llm"),
+            ModelRouter.rankCoreBrain(
+                listOf(cloud, drak, privateLocal), "drak-llm",
+                cloudFallback = false, drakApproved = true,
+            ).map { it.id },
+        )
+        assertEquals(
+            listOf("drak-llm", "chatgpt", "private-local"),
+            ModelRouter.rankCoreBrain(
+                listOf(cloud, drak, privateLocal), "drak-llm",
+                cloudFallback = true, drakApproved = true,
+            ).map { it.id },
+        )
+        assertEquals(
+            listOf("chatgpt", "private-local"),
+            ModelRouter.rankCoreBrain(
+                listOf(cloud, drak, privateLocal), "drak-llm",
+                cloudFallback = true, drakApproved = false,
+            ).map { it.id },
+        )
+    }
 }
