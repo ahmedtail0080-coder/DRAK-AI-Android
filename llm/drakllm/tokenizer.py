@@ -22,40 +22,88 @@ class BPE:
 
     @staticmethod
     def train(texts, vocab_size):
+        """Incremental byte-BPE with exact naive-trainer tie-breaking and reserved chat tokens."""
         n_merges = vocab_size - 256 - len(SPECIALS)
         if n_merges < 0:
             raise ValueError("vocab_size too small")
-        words = Counter()
-        for t in texts:
-            for part in _SPECIAL_PATTERN.split(t):
+
+        # Keep exactly the original preprocessing semantics: reserved control tokens are
+        # removed from the merge corpus and are emitted as dedicated IDs by encode().
+        counts = Counter()
+        for text in texts:
+            for part in _SPECIAL_PATTERN.split(text):
                 if part in SPECIALS:
-                    continue  # reserved control tokens never become ordinary BPE byte merges
-                for w in _SPLIT.findall(part):
-                    words[tuple(w.encode("utf-8"))] += 1
-        words = {k: v for k, v in words.items()}
+                    continue
+                for word in _SPLIT.findall(part):
+                    counts[tuple(word.encode("utf-8"))] += 1
+
+        # Store each unique initial byte sequence separately with its frequency.
+        # Keeping separate rows (rather than repeatedly merging a dict) is equivalent:
+        # pair counts are frequency-weighted and tie-breaking only depends on byte IDs.
+        words = [list(word) for word in counts]
+        frequencies = list(counts.values())
+        pair_counts = {}
+        pair_words = {}
+        for index, word in enumerate(words):
+            for pair in zip(word, word[1:]):
+                pair_counts[pair] = pair_counts.get(pair, 0) + frequencies[index]
+                pair_words.setdefault(pair, set()).add(index)
+
         merges = []
-        for i in range(n_merges):
-            pairs = Counter()
-            for w, c in words.items():
-                for a, b in zip(w, w[1:]):
-                    pairs[(a, b)] += c
-            if not pairs:
+        for _ in range(n_merges):
+            if not pair_counts:
                 break
-            best = max(pairs.items(), key=lambda kv: (kv[1], -kv[0][0], -kv[0][1]))[0]
-            if pairs[best] < 2:
+            best = max(
+                pair_counts.items(),
+                key=lambda item: (item[1], -item[0][0], -item[0][1]),
+            )[0]
+            if pair_counts[best] < 2:
                 break
-            new = 256 + len(merges)
+
+            new_token_id = 256 + len(merges)
             merges.append(best)
-            nw = {}
-            for w, c in words.items():
-                out, j = [], 0
-                while j < len(w):
-                    if j + 1 < len(w) and (w[j], w[j + 1]) == best:
-                        out.append(new); j += 2
+
+            # Only rows containing the selected pair can change. Remove their old
+            # pair contributions and membership before adding the merged row's pairs.
+            for index in list(pair_words.get(best, ())):
+                word = words[index]
+                frequency = frequencies[index]
+
+                for pair in zip(word, word[1:]):
+                    remaining = pair_counts[pair] - frequency
+                    if remaining <= 0:
+                        pair_counts.pop(pair, None)
                     else:
-                        out.append(w[j]); j += 1
-                nw[tuple(out)] = nw.get(tuple(out), 0) + c
-            words = nw
+                        pair_counts[pair] = remaining
+                    members = pair_words.get(pair)
+                    if members is not None:
+                        members.discard(index)
+                        if not members:
+                            pair_words.pop(pair, None)
+
+                merged = []
+                position = 0
+                while position < len(word):
+                    if (
+                        position + 1 < len(word)
+                        and word[position] == best[0]
+                        and word[position + 1] == best[1]
+                    ):
+                        merged.append(new_token_id)
+                        position += 2
+                    else:
+                        merged.append(word[position])
+                        position += 1
+                words[index] = merged
+
+                for pair in zip(merged, merged[1:]):
+                    pair_counts[pair] = pair_counts.get(pair, 0) + frequency
+                    pair_words.setdefault(pair, set()).add(index)
+
+            # Every row which contained best was updated, so the selected pair is gone.
+            pair_words.pop(best, None)
+            pair_counts.pop(best, None)
+
         return BPE(merges)
 
     def _word(self, w):
