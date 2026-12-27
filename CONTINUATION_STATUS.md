@@ -105,3 +105,10 @@ Code check: a learning session requires a positive spend cap + currency before a
 ## 2026-12-26 phone findings (0.3.1 installed and opened on the OPPO A3s by the owner)
 - Reported: (1) brain "not configured" message — expected: no DRAK server is configured and cloud fallback is off; the app correctly refuses to send to a company. (2) Arabic TTS data not installed on the phone.
 - Changes: TTS status now names the engine(s) found and the exact settings path, with buttons «إعداد صوت العربية» / «إعادة فحص الصوت» (re-probes on return from settings; unit-tested with a fake engine). Brain test now diagnoses stage by stage (not configured / server unreachable / key rejected / model name missing / inference failed / answered) and shows the model's real answer to an Arabic question; success proves text came back, not good reasoning. New docs/LOCAL_MODEL_TERMUX.md: run Qwen3-0.6B Q4_K_M with llama-server in Termux on the phone itself (loopback HTTP already allowed) — NOT executed by me. Python: resumable training state (bit-identical resume test) and `python3 -m drakllm.cli train-text MANIFEST OUT` for the ~1M-parameter / 4000-token Arabic experiment; it needs the owner's LICENSED Arabic text (5–20 MB) because this sandbox has no network to fetch any, so NO Arabic training has happened.
+
+## 2026-12-27 — 0.3.3
+- Resume: strict CLI resume (owner) + integration tests through `run_text` (37 engine tests OK).
+- BPE trainer made incremental (identical merges verified; hours -> ~2 min).
+- Real Arabic training run on Arabic Wikipedia (CC BY-SA 4.0): see docs/DRAK_LLM_ARABIC_RUN.md. Result is a weak 1M-parameter language model, NOT an assistant.
+- BrainDiagnoser hardened (HTTP-status anchored, 404 model, think-only/non-Arabic answers); version 0.3.3 / versionCode 6.
+- Not done: local model on the phone, any test on the real OPPO A3s, Arabic TTS data on the phone, public GitHub Release (needs owner approval).
