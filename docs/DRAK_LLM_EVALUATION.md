@@ -92,6 +92,26 @@ The report has the exact `drak-eval-v1` fields consumed by Android:
 
 A passing report is evidence for owner/reviewer inspection, not automatic release approval. The output deliberately sets `usable_as_assistant=false`. The app must still register the release, compare the exact active server fingerprint, apply its persistent EvalGate, preserve rollback, and complete real-device/API 27 checks before any activation.
 
+## Public evaluation-source candidates reviewed on 2026-12-27
+
+These are source candidates, not an approved final benchmark pack. Files have not yet been downloaded, deduplicated against the training corpus, privacy-screened or converted into the required human-reviewed JSONL format.
+
+| Source | Published terms / scope | Decision |
+|---|---|---|
+| [QCRI AraDiCE ArabicMMLU-Egyptian](https://huggingface.co/datasets/QCRI/AraDICE-ArabicMMLU-egy) | CC BY-NC-SA 4.0; about 14,455 test examples, adapted for Egyptian dialect and cultural/knowledge evaluation. The dataset card describes post-edited adaptations from existing public benchmarks. | Strong candidate for private, non-commercial Egyptian-dialect / knowledge evaluation after attribution, exact test split pinning, source overlap checks and rights review. Do not use for training or distribute its underlying items/derivatives. ShareAlike and NonCommercial conditions must be retained. |
+| [ARabic Reasoning QA](https://huggingface.co/datasets/MohammedNasser/ARabic_Reasoning_QA) | Declared Apache-2.0; Arabic questions with integer answers and train/eval/test splits. Examples are elementary arithmetic/general reasoning. | Candidate for a narrow arithmetic/QA subtest only after the exact test split and original authoring/source provenance are verified. It is not a full reasoning benchmark. |
+| [drelhaj Arabic-Dialects](https://huggingface.co/datasets/drelhaj/Arabic-Dialects) | Hugging Face metadata says CC BY 4.0; 20,204 rows, five dialect labels including EGY. The README also says research-only and describes text collected from publicly available online sources or earlier research datasets. | Do not use for model training. Possible research-only dialect-identification diagnostic after reconciling the CC BY metadata with the research-only notice and reviewing source/PII risks. Classification accuracy is not conversational Egyptian quality. |
+| [fr3on Egyptian Dialogue](https://huggingface.co/datasets/fr3on/egyptian-dialogue) | Uploader states CC BY 4.0 and 4,322 Arabic-English dialogue pairs; README says extracted from TV-series subtitles. | Excluded until underlying audiovisual/subtitle rights are demonstrated. An uploader's CC BY label alone does not establish rights in third-party TV dialogue. |
+| [Raknum Arabic Dialects](https://huggingface.co/datasets/Raknum/arabic-dialects) | Current preview is very small (52 viewer rows); manifest has one contributor text file in addition to founder examples. | Not a main benchmark or training corpus. Keep only as a limited human-submitted pilot after raw-file SHA and content/PII review; exclude founder examples. |
+
+### Consequence for the six-suite pack
+
+- `egyptian_dialect`: AraDiCE is the best current public benchmark candidate for a non-commercial/private evaluation, but its CC BY-NC-SA 4.0 terms and source attributions must be preserved. Add independent native-Egyptian review; benchmark multiple-choice accuracy alone is not a chat-quality score.
+- `reasoning`: combine a verified held-out portion of a licensed Arabic reasoning set with owner-authored, human-reviewed multi-step cases. Report the narrow benchmark subset separately from broader reasoning quality.
+- `arabic_chat`, `summarize`, `code`, `refusal_safety`: no sufficiently documented and rights-cleared complete set has yet been approved. Do not fabricate provenance or treat model-generated prompts/answers as human-authored. A project owner or independent human reviewers must author/attest these held-out cases and their rubrics before the evaluation provenance can claim `human_authored: true`.
+
+The current evaluator enforces human-authored prompts/rubrics, two independent reviews per response, exact response hashes and zero safety failures. It will reject sources unless the owner verifies the exact rights for evaluation. A dataset marked NonCommercial is not to be reused for training or redistributed with the model weights.
+
 ## Current known system boundary
 
 The Android production branch's older in-memory EvalGate currently has a lower minimum score threshold than this review tool's recommended 0.75 policy and does not yet enforce the persistent release + fresh server-fingerprint check in automatic chat. Treat that as a production integration gap; do not upload or activate an evaluated checkpoint until the Android release gate is upgraded to consume the exact evidence and enforce the same policy.
