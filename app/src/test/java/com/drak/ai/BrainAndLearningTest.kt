@@ -12,6 +12,7 @@ class BrainAndLearningTest {
     private fun good(delta: Double = 0.0) = EvalReport(
         scores = REQUIRED_SUITES.associateWith { 0.9 + delta },
         weightsSha256 = sha,
+        tokenizerSha256 = "d".repeat(64),
         datasetSha256 = datasetSha,
         evidenceSha256 = evidenceSha,
         evaluatorVersion = "drak-test-evaluator-v1",
