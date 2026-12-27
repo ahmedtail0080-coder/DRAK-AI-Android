@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 /**
  * DRAK LLM: the owner's private OpenAI-compatible server (HTTPS) that runs an open-weights model. When it is set up and enabled,
  * automatic chat uses ONLY it; company APIs stay optional meeting advisers unless the cloud-fallback switch is turned on.
- * The status text is only "connected" after a real test succeeded. No trained DRAK weights exist yet; the server runs whatever open model the owner loads.
+ * The status text is only "connected" after a real test succeeded. A successful HTTP round-trip is not model evaluation or approval.
  */
 @Composable
 fun BrainCard(vm: MeetingViewModel) {
@@ -28,7 +28,7 @@ fun BrainCard(vm: MeetingViewModel) {
     var cloud by remember { mutableStateOf(vm.db.getSetting("brain.cloudFallback") == "1") }
     val status = when {
         cfg == null -> "غير مهيأ — لا يوجد خادم DRAK LLM"
-        cfg.lastStatus == "OK" -> "متصل ✓ (آخر اختبار ناجح)"
+        cfg.lastStatus == "OK" -> "الاتصال نجح ✓ (الجودة والاعتماد غير مُثبتين)"
         cfg.lastStatus == "FAILED" -> "غير متاح: ${cfg.lastError?.take(80) ?: ""}"
         else -> "مضبوط لكن لم يُختبر بعد"
     }
@@ -36,7 +36,7 @@ fun BrainCard(vm: MeetingViewModel) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("DRAK LLM — العقل الخاص", style = MaterialTheme.typography.titleMedium)
             Text("الحالة: $status", fontSize = 12.sp)
-            Text("خادم تستضيفه أنت (واجهة متوافقة مع OpenAI عبر HTTPS) يشغّل نموذجًا مفتوح الأوزان. لا توجد أوزان DRAK مدرّبة بعد. مع تفعيله تستخدم المحادثة التلقائية هذا الخادم فقط.", fontSize = 11.sp)
+            Text("خادم خاص عبر HTTPS. توجد تجارب تدريب DRAK من الصفر، لكنها لم تجتز بعد تقييم قدرات المساعد. اختبار الاتصال يثبت أن الخادم ردّ فقط؛ ولا يثبت أن الأوزان معتمدة أو أن الإجابات جيدة.", fontSize = 11.sp)
             OutlinedTextField(url, { url = it }, label = { Text("عنوان الخادم https://…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(model, { model = it }, label = { Text("اسم النموذج على الخادم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(token, { token = it }, label = { Text(if (cfg != null) "مفتاح الخادم (اتركه فارغًا للإبقاء على المحفوظ)" else "مفتاح الخادم (اختياري)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
