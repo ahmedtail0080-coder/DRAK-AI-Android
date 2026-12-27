@@ -151,6 +151,13 @@ class DrakAgent(
         }
     }
 
+    /** A DRAK provider is approved only when a persistent ACTIVE release and a fresh authenticated
+     * /drak/status probe report the exact same SHA-256. A saved URL/key or HTTP ping is insufficient. */
+    private fun drakApprovalCurrent(): Boolean {
+        val activeHash = runCatching { db.brainReleases.loadRegistry().active()?.weightsSha256 }.getOrNull()
+        return ModelRouter.matchesApprovedWeights(activeHash, providers.verifiedDRAKWeightsSha256())
+    }
+
     private fun providerOrder(choice: String): List<String> {
         // The Arabic bridge is an explicit user opt-in and remains a single-provider route.
         if (choice == "auto" && db.getSetting("brain.arabicBridge") == "1") {
@@ -165,22 +172,21 @@ class DrakAgent(
         val ranked = (withTools + chatOnly).distinctBy { it.id }.map { it.id }
 
         if (choice == "auto") {
-            val drak = providers.info(Ids.DRAK)
-            val drakReady = drak != null && drak.config.enabled && drak.hasKey
             val cloudFallbackAllowed = db.getSetting("brain.cloudFallback") == "1"
-
-            // Core automatic chat always prefers the private DRAK endpoint.
-            // Company APIs are never selected implicitly when DRAK is missing or fails.
-            // They can participate only after the owner explicitly enables cloud fallback.
-            return when {
-                drakReady && !cloudFallbackAllowed -> listOf(Ids.DRAK)
-                drakReady && cloudFallbackAllowed -> listOf(Ids.DRAK) + ranked.filter { it != Ids.DRAK }
-                !drakReady && cloudFallbackAllowed -> ranked
-                else -> emptyList()
-            }
+            return ModelRouter.rankCoreBrain(
+                all = candidates,
+                drakId = Ids.DRAK,
+                cloudFallback = cloudFallbackAllowed,
+                drakApproved = drakApprovalCurrent(),
+                preferredId = preferred,
+                needs = TaskNeeds(tools = false),
+            ).map { it.id }
         }
 
-        // A manually selected provider is an explicit per-request choice.
+        // Explicit selection cannot bypass the same release/fingerprint gate.
+        if (choice == Ids.DRAK && !drakApprovalCurrent()) return emptyList()
+
+        // A manually selected non-DRAK provider is an explicit per-request choice.
         return if (db.getSetting("router.fallback") == "1") listOf(choice) + ranked.filter { it != choice } else listOf(choice)
     }
 
