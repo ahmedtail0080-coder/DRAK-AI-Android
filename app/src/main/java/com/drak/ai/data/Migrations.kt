@@ -132,6 +132,11 @@ object Migrations {
             "CREATE UNIQUE INDEX idx_brain_single_active ON brain_releases(status) WHERE status='ACTIVE'",
             "CREATE INDEX idx_brain_eval_version ON brain_eval_scores(version)",
         ),
+        // v12: bind a release and its evaluation to the exact tokenizer as well as the weights.
+        listOf(
+            "ALTER TABLE brain_releases ADD COLUMN tokenizer_sha256 TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE brain_eval_metadata ADD COLUMN tokenizer_sha256 TEXT NOT NULL DEFAULT ''",
+        ),
     )
     val LATEST = steps.size
 }
