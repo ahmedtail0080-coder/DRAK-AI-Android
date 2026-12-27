@@ -24,6 +24,16 @@ object ModelRouter {
         )
     }
 
+    /** Both the checkpoint and its tokenizer define the actual inference artifact. */
+    fun matchesApprovedModel(
+        activeWeightsSha256: String?,
+        testedWeightsSha256: String?,
+        activeTokenizerSha256: String?,
+        testedTokenizerSha256: String?,
+    ): Boolean =
+        matchesApprovedWeights(activeWeightsSha256, testedWeightsSha256) &&
+            matchesApprovedWeights(activeTokenizerSha256, testedTokenizerSha256)
+
     /** Exact, case-insensitive SHA-256 equality; malformed/missing digests never approve a model. */
     fun matchesApprovedWeights(activeSha256: String?, testedSha256: String?): Boolean {
         val digest = Regex("^[0-9a-fA-F]{64}$")
