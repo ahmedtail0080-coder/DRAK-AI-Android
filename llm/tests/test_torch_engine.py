@@ -162,3 +162,52 @@ class TorchModelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+@unittest.skipIf(torch is None, "Optional PyTorch backend is not installed in this CI job")
+class TorchCheckpointProvenanceTests(unittest.TestCase):
+    def _write_checkpoint(self, directory, *, third_party_outputs=False, include_flag=True):
+        cfg = torch_engine.TorchConfig(vocab_size=300, d_model=16, n_layers=1, n_heads=2, d_ff=32, context=8)
+        model = torch_engine.build_model(cfg, seed=14)
+        tokenizer = BPE.train(["مرحبا باللغة العربية " * 40], 300)
+        # Keep the test model vocabulary exactly aligned with its tokenizer.
+        cfg = torch_engine.TorchConfig(
+            vocab_size=tokenizer.vocab_size, d_model=16, n_layers=1, n_heads=2, d_ff=32, context=8
+        )
+        model = torch_engine.build_model(cfg, seed=14)
+        checkpoint = Path(directory) / "checkpoint.pt"
+        tokenizer_path = Path(directory) / "tokenizer.json"
+        tokenizer.save(str(tokenizer_path))
+        payload = {
+            "format": "drak-llm-pytorch",
+            "version": 1,
+            "config": cfg.__dict__,
+            "model_state": model.state_dict(),
+            "weights_origin": "random-init",
+            "pretrained_weights_used": False,
+            "training_seed": 14,
+        }
+        if include_flag:
+            payload["third_party_model_outputs_used"] = third_party_outputs
+        torch.save(payload, checkpoint)
+        return checkpoint, tokenizer_path
+
+    def test_load_model_accepts_random_init_checkpoint_with_no_third_party_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint, tokenizer_path = self._write_checkpoint(directory, third_party_outputs=False)
+            model, cfg, tokenizer = torch_engine.load_model(str(checkpoint), str(tokenizer_path), "cpu")
+            self.assertEqual(cfg.vocab_size, tokenizer.vocab_size)
+            self.assertTrue(model.training is False)
+
+    def test_load_model_rejects_third_party_model_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint, tokenizer_path = self._write_checkpoint(directory, third_party_outputs=True)
+            with self.assertRaisesRegex(ValueError, "no-third-party-outputs"):
+                torch_engine.load_model(str(checkpoint), str(tokenizer_path), "cpu")
+
+    def test_load_model_rejects_missing_third_party_provenance_flag(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint, tokenizer_path = self._write_checkpoint(directory, include_flag=False)
+            with self.assertRaisesRegex(ValueError, "no-third-party-outputs"):
+                torch_engine.load_model(str(checkpoint), str(tokenizer_path), "cpu")
