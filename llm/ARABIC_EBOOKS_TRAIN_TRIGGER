@@ -1,0 +1,8 @@
+DRAK LLM expanded from-scratch pretraining trigger
+Created: 2026-12-27
+Source: Arabic E-Book Corpus, CC BY 4.0, attribution recorded in PROVENANCE.json.
+Selection: deterministic SHA-256 pseudo-random file order across the full text archive; Arabic-dominant paragraphs only; 20 MB cleaned-text cap.
+Architecture: random-init decoder-only Transformer; vocab=8192, d_model=256, layers=8, heads=8, d_ff=768, context=256.
+Training: 30,000 steps, batch=4, lr=0.0003, warmup=500, CPU only; exact stop at step 15,000 then resume model+AdamW+RNG to step 30,000.
+No pretrained weights, private user data, model-generated data, paid GPU, paid endpoint, or app integration.
+All candidate checkpoints remain NOT_APPROVED until held-out capability and safety evaluations pass.
