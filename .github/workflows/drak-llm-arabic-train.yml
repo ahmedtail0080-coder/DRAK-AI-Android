@@ -8,8 +8,8 @@ on:
     paths: ['.github/workflows/drak-llm-arabic-train.yml', 'llm/ARABIC_TRAIN_TRIGGER']
   workflow_dispatch:
     inputs:
-      steps: { description: 'training steps', default: '8000' }
-      max_mb: { description: 'cleaned text size (MB)', default: '12' }
+      steps: { description: 'training steps', default: '12000' }
+      max_mb: { description: 'cleaned text size (MB)', default: '18' }
 
 permissions:
   contents: read
@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 340
     env:
-      STEPS: ${{ inputs.steps || '8000' }}
-      MAX_MB: ${{ inputs.max_mb || '12' }}
+      STEPS: ${{ inputs.steps || '12000' }}
+      MAX_MB: ${{ inputs.max_mb || '18' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install numpy
@@ -32,7 +32,7 @@ jobs:
         working-directory: llm
         run: |
           mkdir -p ../work
-          python3 tools/prepare_arwiki.py ../work/data --max-mb "$MAX_MB" | tee ../work/prepare.log
+          python3 tools/prepare_arwiki.py ../work/data --max-mb "$MAX_MB" --parts 6 | tee ../work/prepare.log
       - name: Train stage 1 (stops halfway on purpose)
         working-directory: llm
         run: |
@@ -58,6 +58,8 @@ jobs:
           print('FINAL', m['result'])
           print('TRAINING_STEP', m['training_step'])
           if log: print('FIRST_LOG', log[0], 'LAST_LOG', log[-1])
+          print('EVALUATION', json.dumps(m['evaluation'], ensure_ascii=False))
+          for x in m['samples_before_training'] or []: print('SAMPLE_BEFORE', repr(x))
           for x in m['samples']: print('SAMPLE', repr(x))
           print('USABLE_AS_ASSISTANT', m['usable_as_assistant'])
           PY

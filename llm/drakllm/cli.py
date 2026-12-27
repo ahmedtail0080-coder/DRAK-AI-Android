@@ -216,6 +216,17 @@ def run_text(manifest_path, out, vocab=4000, d=128, layers=3, heads=4, dff=384, 
         p = init_params(cfg, seed)
         state = {}
 
+    from . import evaluate as ev
+    PROMPTS = ("السلام عليكم", "القاهرة", "اللغة العربية")
+    samples_before = None
+    if resume:
+        try:
+            with open(os.path.join(out, "manifest.json"), encoding="utf-8") as f:
+                samples_before = json.load(f).get("samples_before_training")
+        except (OSError, ValueError):
+            samples_before = None
+    else:
+        samples_before = ev.sample(p, cfg, tok, PROMPTS)
     meta = {
         "weights_origin": "random-init",
         "pretrained_weights_used": False,
@@ -233,13 +244,16 @@ def run_text(manifest_path, out, vocab=4000, d=128, layers=3, heads=4, dff=384, 
     save_checkpoint(ck, p, cfg, final_meta)
     save_state(st, state)
 
-    samples = []
-    for pr in ("السلام عليكم", "القاهرة"):
-        ids = generate(p, cfg, tok.encode(pr, bos=True), 60, temperature=0.8, seed=1)
-        samples.append(tok.decode(ids))
+    te = enc(splits["test"]) if splits["test"] else None
+    evaluation = {"val": ev.evaluate(p, cfg, va)}
+    if te is not None and len(te) > cfg.ctx + 1:
+        evaluation["test"] = ev.evaluate(p, cfg, te)
+    evaluation["reproducible_generation"] = ev.reproducible(p, cfg, tok, PROMPTS[0])
+    samples = ev.sample(p, cfg, tok, PROMPTS)
     man_out = {
         "params": n_params(p), "vocab": tok.vocab_size, "data": rep["counts"],
-        "rejected": rep["rejected"], "result": res, "samples": samples,
+        "rejected": rep["rejected"], "result": res, "samples": samples, "samples_before_training": samples_before,
+        "evaluation": evaluation,
         "training_step": int(state.get("step", 0)),
         "resume_signature": signature,
         "usable_as_assistant": False,

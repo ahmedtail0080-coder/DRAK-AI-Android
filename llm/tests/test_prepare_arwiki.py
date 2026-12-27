@@ -41,6 +41,20 @@ class Prep(unittest.TestCase):
         from drakllm import data
         self.assertIsNone(data.check_source(man[0]))
 
+    def test_multiple_parts_share_budget_and_dedupe_across_parts(self):
+        d = tempfile.mkdtemp()
+        srcs = []
+        for i in range(2):
+            src = os.path.join(d, "p%d.xml.bz2" % i)
+            with open(src, "wb") as f:
+                f.write(bz2.compress(XML.encode("utf-8")))
+            srcs.append("file://" + src)
+        prov = pa.build(srcs, os.path.join(d, "out"), 10**6)
+        self.assertEqual(len(prov["parts"]), 2)
+        self.assertEqual(prov["paragraphs_unique"], 2)           # identical second part adds nothing new
+        self.assertEqual(prov["paragraph_duplicates_removed"], 2)
+        self.assertEqual(prov["compressed_bytes_consumed"], sum(x["compressed_bytes_consumed"] for x in prov["parts"]))
+
 
 if __name__ == "__main__":
     unittest.main()
