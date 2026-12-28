@@ -60,6 +60,7 @@ class HomeUiTest {
         rule.waitUntil(10_000) {
             rule.onAllNodesWithTag("drak-root-page-${MainActivity.TAB_SETTINGS}").fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("الإعدادات").assertExists()
+        // The word "الإعدادات" also appears in the navigation label; assert the unique page heading.
+        rule.onNodeWithText("إعدادات DRAK AI").assertExists()
     }
 }
