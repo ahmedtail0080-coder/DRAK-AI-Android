@@ -30,7 +30,7 @@ class WebSearchTool : Tool {
             val url = "https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8")
             val html = withContext(Dispatchers.IO) {
                 client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).get().build()).execute().use { response ->
-                    if (!response.isSuccessful) throw IllegalStateException("محرك البحث أعاد HTTP \${response.code}")
+                    if (!response.isSuccessful) throw IllegalStateException("محرك البحث أعاد HTTP ${response.code}")
                     val source = response.body?.source() ?: throw IllegalStateException("رد البحث فارغ")
                     val buffer = okio.Buffer()
                     while (buffer.size < MAX_BYTES && source.read(buffer, 8192) >= 0) Unit
@@ -46,11 +46,11 @@ class WebSearchTool : Tool {
             val results = matches.mapIndexed { index, match ->
                 val raw = Uri.parse(match.groupValues[1])
                 val urlResult = raw.getQueryParameter("uddg") ?: match.groupValues[1]
-                "[$index] \${clean(match.groupValues[2])}\n\${Uri.decode(urlResult)}\n\${snippets.getOrNull(index).orEmpty()}"
+                "[$index] ${clean(match.groupValues[2])}\n${Uri.decode(urlResult)}\n${snippets.getOrNull(index).orEmpty()}"
             }
             ToolOutput(true, "نتائج بحث الويب لعبارة: $query\nمقتطفات محرك البحث ليست حقائق مؤكدة؛ افتح المصادر وتحقق من تاريخ النشر وتاريخ الحدث.\n\n" + results.joinToString("\n\n"))
         } catch (e: Exception) {
-            ToolOutput(false, "تعذّر البحث على الويب: \${e.message?.take(180)}")
+            ToolOutput(false, "تعذّر البحث على الويب: ${e.message?.take(180)}")
         }
     }
 
@@ -116,7 +116,7 @@ class PrepareCallTool : Tool {
         val number = args.optString("number").trim().filter { it.isDigit() || it == '+' || it == '*' || it == '#' }
         if (number.length !in 5..25) return ToolOutput(false, "رقم الهاتف غير صالح.")
         return try {
-            ctx.context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:\${Uri.encode(number)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            ctx.context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(number)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             ToolOutput(true, "فُتح تطبيق الاتصال بالرقم $number. لم يتم إجراء اتصال.")
         } catch (e: Exception) { ToolOutput(false, "لا يوجد تطبيق اتصال متاح.") }
     }
@@ -132,7 +132,7 @@ class PrepareEmailTool : Tool {
     override suspend fun execute(args: JSONObject, ctx: ToolContext): ToolOutput {
         val to = args.optString("to").trim()
         if (!to.matches(Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"))) return ToolOutput(false, "عنوان البريد الإلكتروني غير صالح.")
-        val uri = Uri.parse("mailto:\${Uri.encode(to)}").buildUpon()
+        val uri = Uri.parse("mailto:${Uri.encode(to)}").buildUpon()
             .appendQueryParameter("subject", args.optString("subject").take(180))
             .appendQueryParameter("body", args.optString("body").take(12000)).build()
         return try {
