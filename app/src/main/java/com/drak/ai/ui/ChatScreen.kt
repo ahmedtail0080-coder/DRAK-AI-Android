@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -455,7 +456,9 @@ fun ChatScreen(
                     value = input,
                     onValueChange = { input = it },
                     placeholder = { Text("اكتب رسالة لدحروجة…", color = ChatMuted, fontSize = 14.sp) },
-                    modifier = Modifier.weight(1f).onFocusChanged { composerFocused = it.isFocused || it.hasFocus },
+                    modifier = Modifier.weight(1f)
+                        .testTag("drak-chat-composer")
+                        .onFocusChanged { composerFocused = it.isFocused || it.hasFocus },
                     maxLines = 3,
                     colors = TextFieldDefaults.colors(
                         focusedTextColor = ChatText,
