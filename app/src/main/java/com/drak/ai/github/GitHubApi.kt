@@ -93,7 +93,7 @@ class GitHubApi(
         require(message.isNotBlank() && message.length <= 160) { "رسالة commit مطلوبة (حتى 160 حرفًا)" }
         val clean = path.trim().trim('/')
         val segs = clean.split('/')
-        require(segs.isNotEmpty() && segs.all { it.isNotBlank() && it != "." && it != ".." && it.length <= 160 && it.none(Char::isISOControl) }) { "مسار الملف غير صالح" }
+        require(segs.isNotEmpty() && segs.all { it.isNotBlank() && it != "." && it != ".." && it.length <= 160 && it.none { ch -> ch.isISOControl() } }) { "مسار الملف غير صالح" }
         require(!clean.lowercase().contains("secrets") && !clean.lowercase().endsWith(".jks") &&
             !clean.lowercase().endsWith(".keystore") && !clean.substringAfterLast('/').startsWith(".env") &&
             clean.substringAfterLast('/') != "local.properties") { "هذا المسار مخصص لأسرار أو إعدادات محلية ولا يُسمح بتعديله من هذه الأداة" }
@@ -177,6 +177,13 @@ class GitHubApi(
             GitHubPull(it.getInt("number"), it.optString("title").take(200), it.optString("state"), it.optJSONObject("user")?.optString("login").orEmpty(),
                 it.optJSONObject("head")?.optString("ref").orEmpty(), it.optJSONObject("base")?.optString("ref").orEmpty(), it.optBoolean("draft"))
         }
+    }
+
+    /** Current blob SHA for a text file. Used as an optimistic concurrency token before a write. */
+    suspend fun fileSha(fullName: String, path: String, ref: String?): String {
+        val obj = JSONObject(request("GET", contentsPath(fullName, path), refQuery(ref)))
+        if (obj.optString("type") != "file") throw IOException("المسار ليس ملفًا")
+        return obj.optString("sha").takeIf { it.isNotBlank() } ?: throw IOException("GitHub لم يُرجع blob SHA")
     }
 
     /** Directory listing. [path] is validated: no '..', no leading '/', no control characters. */
