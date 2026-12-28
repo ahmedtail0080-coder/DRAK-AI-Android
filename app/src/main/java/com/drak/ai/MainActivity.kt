@@ -167,13 +167,24 @@ class MainActivity : ComponentActivity() {
         // Meeting mode: one heard utterance is sent to the active meeting, then listening resumes only after its round finishes.
         LaunchedEffect(convUi.phase, meetingRoundActive, voiceTarget) {
             if (voiceTarget == "meeting" && convUi.phase == com.drak.ai.voice.ConvPhase.THINKING && !meetingRoundActive) {
-                kotlinx.coroutines.delay(350) // allow the meeting's local spoken reply to start, if enabled
-                val localSpeech = vm.speaker.speaking.value
-                if (localSpeech) {
+                // If participant text is being read aloud locally, wait for that output before reopening the mic.
+                val localVoiceReady = vm.speaker.status.value is com.drak.ai.voice.SpeakerStatus.Ready
+                val cloudVoiceReady = vm.db.getSetting("voice.cloud") == "1" && vm.keys.openAiKey.isNotBlank()
+                val readAloudSetting = vm.db.getSetting("meeting.readAloud")
+                val readAloudEnabled = readAloudSetting?.let { it == "1" } ?: (localVoiceReady || cloudVoiceReady)
+                if (!vm.manager.voiceOn && readAloudEnabled && (localVoiceReady || cloudVoiceReady)) {
+                    var startWait = 0
+                    while (!vm.speaker.speaking.value && startWait < 3000) {
+                        kotlinx.coroutines.delay(100)
+                        startWait += 100
+                    }
                     while (vm.speaker.speaking.value) kotlinx.coroutines.delay(150)
-                    kotlinx.coroutines.delay(300)
+                    kotlinx.coroutines.delay(250)
+                } else {
+                    kotlinx.coroutines.delay(350)
                 }
-                loop.onReply(true, localSpeech)
+                // Speech has already finished (or is unavailable); advance directly to listening, not SPEAKING.
+                loop.onReply(true, false)
             }
         }
         DisposableEffect(Unit) { onDispose { dictation.shutdown(); dictationRef = null } }
