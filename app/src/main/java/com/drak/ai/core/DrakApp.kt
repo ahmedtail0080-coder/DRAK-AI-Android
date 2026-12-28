@@ -92,7 +92,7 @@ class AppContainer(val app: Application) {
     fun setGaze(on: Boolean) { db.setSetting("persona.gaze", if (on) "1" else "0"); gazeEnabled.value = on; if (!on) gazeTracker.reset() }
     fun setPersona(on: Boolean) { db.setSetting("persona.dahrooga", if (on) "1" else "0"); persona.value = on; if (!on) director.clear() }
 
-    val speaker by lazy { ReplySpeaker(app, core) }
+    val speaker by lazy { ReplySpeaker(app, core, { keys.openAiKey }, { db.getSetting("voice.cloud") == "1" }) }
     val permissions by lazy { PermissionCenter(app) }
     val toolContext by lazy { ToolContext(app, db, db, db, apps, db) }
     val mcp by lazy { com.drak.ai.mcp.McpManager(db, registry, db, com.drak.ai.mcp.OkHttpMcpTransport(), { keys.mcpToken(it) }, { id, v -> keys.setMcpToken(id, v) }) }
