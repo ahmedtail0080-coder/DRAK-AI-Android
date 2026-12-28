@@ -107,7 +107,8 @@ fun HomeScreen(
             }
             OutlinedButton(
                 onClick = onMeeting,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+                    .semantics { role = Role.Button; contentDescription = "اجتمع" },
                 shape = RoundedCornerShape(22.dp)
             ) {
                 Text("غرفة الاجتماعات", fontSize = 15.sp)
