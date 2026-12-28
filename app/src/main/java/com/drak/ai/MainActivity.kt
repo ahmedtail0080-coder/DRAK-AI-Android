@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.drak.ai.core.container
@@ -43,7 +44,19 @@ class MainActivity : ComponentActivity() {
         c.refreshOnline()
         c.db.purgeLogs(c.db.getSetting("retention.days")?.toIntOrNull() ?: 30)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFF72DCC0),
+                onPrimary = Color(0xFF08231D),
+                secondary = Color(0xFF8DB9FF),
+                onSecondary = Color(0xFF08172D),
+                background = Color(0xFF0B1015),
+                onBackground = Color(0xFFF2F6F8),
+                surface = Color(0xFF151D25),
+                onSurface = Color(0xFFF2F6F8),
+                surfaceVariant = Color(0xFF1B2630),
+                onSurfaceVariant = Color(0xFF9BAAB4),
+                error = Color(0xFFFF8A8A)
+            )) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Surface(Modifier.fillMaxSize()) { Root(c) }
                 }
@@ -130,8 +143,8 @@ class MainActivity : ComponentActivity() {
             com.drak.ai.ui.ConversationBar(loop) { dictation.cancel(); vm.speaker.stop() }
             com.drak.ai.ui.ListeningBar(dictation) { vm.speaker.stop(); micPerm.launch(Manifest.permission.RECORD_AUDIO) }
             val section = Nav.sectionOf(tab)
-            ScrollableTabRow(selectedTabIndex = section, edgePadding = 0.dp) {
-                Nav.sections.forEachIndexed { i, sec -> Tab(section == i, { if (i != section) tab = sec.pages.first() }, text = { Text(sec.title) }) }
+            ScrollableTabRow(selectedTabIndex = section, edgePadding = 10.dp, containerColor = Color(0xFF0B1015), contentColor = Color(0xFF72DCC0)) {
+                Nav.sections.forEachIndexed { i, sec -> Tab(section == i, { if (i != section) tab = sec.pages.first() }, selectedContentColor = Color(0xFF72DCC0), unselectedContentColor = Color(0xFF9BAAB4), text = { Text(sec.title) }) }
             }
             if (Nav.sections[section].pages.size > 1) Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
