@@ -38,7 +38,7 @@ class SetAlarmTool : Tool {
             .putExtra(AlarmClock.EXTRA_MESSAGE, label.ifBlank { "DRAK" })
             .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (days.isNotEmpty()) intent.putIntegerArrayListExtra(AlarmClock.EXTRA_DAYS, ArrayList(days))
+        if (days.isNotEmpty()) intent.putIntegerArrayListExtra(AlarmClock.EXTRA_DAYS, ArrayList(days.map { if (it == 7) 1 else it + 1 }))
         return try {
             ctx.context.startActivity(intent)
             val repeat = if (days.isEmpty()) "مرة واحدة" else "أيام الأسبوع: " + days.joinToString(",")
