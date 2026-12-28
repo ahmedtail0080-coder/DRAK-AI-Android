@@ -44,6 +44,10 @@ class ChatFlowUiTest {
     @Test fun chatShowsMicSendAndAdvancedOptionsAreHiddenByDefault() {
         launch(); rule.openPage("DRAK")
         rule.waitUntil(10_000) { rule.onAllNodes(hasText("🎤")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("صورة").assertExists().assertHasClickAction()
+        rule.onNodeWithText("كاميرا").assertExists().assertHasClickAction()
+        rule.onNodeWithText("إملاء صوتي").assertExists().assertHasClickAction()
+        rule.onNodeWithText("محادثة صوتية").assertExists().assertHasClickAction()
         send().assertIsNotEnabled() // empty message cannot be sent
         rule.onAllNodes(hasText("جرّب الصوت")).assertCountEquals(0) // advanced controls are collapsed
         rule.onNodeWithText("خيارات ▼").performClick()
