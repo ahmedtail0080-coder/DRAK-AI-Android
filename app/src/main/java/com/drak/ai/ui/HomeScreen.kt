@@ -41,7 +41,7 @@ private val Purple = Color(0xFF8C9CFF)
 
 /**
  * Calm home: Dahrooga centred over a holographic portal, one status line, one greeting card,
- * one primary action (meeting) and a bottom bar with three small controls. Everything else lives in the other
+ * one primary action (chat) and one secondary meeting action and a bottom bar with three small controls. Everything else lives in the other
  * sections. Animation is skipped in lite mode; the mic never starts by itself (it asks through the normal flow).
  */
 @Composable
