@@ -79,9 +79,9 @@ class ToolsIntegrationTest {
 
     @Test fun publicPageReaderIsRegisteredReadOnlyAndRejectsPlainHttp() {
         val reader = registry.all.firstOrNull { it.spec.name == "read_web_page" }
-        assertNotNull("public page reader must be wired into the default app registry", reader)
-        assertTrue(reader!!.spec.readOnly)
-        assertFalse(reader.spec.requiresApproval)
+        val spec = reader?.spec ?: error("public page reader must be wired into the default app registry")
+        assertTrue(spec.readOnly)
+        assertFalse(spec.requiresApproval)
         val rejected = run("read_web_page", JSONObject().put("url", "http://example.com"))
         assertEquals(ToolStatus.FAILED, rejected.status)
         assertTrue(rejected.text.contains("HTTPS"))
