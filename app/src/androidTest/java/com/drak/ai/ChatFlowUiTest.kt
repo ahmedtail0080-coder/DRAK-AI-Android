@@ -53,7 +53,11 @@ class ChatFlowUiTest {
     @Test fun typingEnablesSendAndItStaysVisibleWithTheKeyboard() {
         launch(); rule.openPage("DRAK")
         rule.waitUntil(10_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
-        input().performClick(); input().performTextInput("إزيك")
+        input().performClick()
+        // Opening the Android IME resizes the activity asynchronously; wait for Compose to recompose and keep the editor present.
+        rule.waitForIdle()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size == 1 }
+        input().assertIsDisplayed().performTextInput("إزيك")
         send().assertIsEnabled().assertIsDisplayed()
     }
 
