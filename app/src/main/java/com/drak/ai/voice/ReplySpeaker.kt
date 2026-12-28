@@ -111,7 +111,8 @@ class ReplySpeaker(
     constructor(context: Context, core: CoreController, apiKey: () -> String, cloudEnabled: () -> Boolean) :
         this(core, context.applicationContext, apiKey, cloudEnabled, { init, ev -> AndroidTts(context.applicationContext, init, ev) })
 
-    private val cloudScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+    private val cloudScopeDelegate = lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+    private val cloudScope by cloudScopeDelegate
     private var cloudJob: Job? = null
 
     private val _status = MutableStateFlow<SpeakerStatus>(SpeakerStatus.Starting)
@@ -286,6 +287,6 @@ class ReplySpeaker(
         runCatching { engine?.stop(); engine?.shutdown() }
         engine = null
         finish()
-        if (cloudScope.isInitializedCompat()) cloudScope.cancel()
+        if (cloudScopeDelegate.isInitialized()) cloudScope.cancel()
     }
 }
