@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 
 data class GitHubAccount(val login: String, val name: String?)
 data class GitHubRepo(val fullName: String, val description: String?, val defaultBranch: String, val isPrivate: Boolean)
-data class GitHubBranch(val name: String, val protected: Boolean)
+data class GitHubBranch(val name: String, val protected: Boolean, val commitSha: String = "")
 data class GitHubWorkflow(val id: Long, val name: String, val path: String, val state: String)
 data class GitHubRun(val id: Long, val name: String, val status: String, val conclusion: String?, val branch: String, val headSha: String, val htmlUrl: String, val createdAt: String)
 
@@ -49,7 +49,94 @@ class GitHubApi(
     suspend fun branches(fullName: String): List<GitHubBranch> {
         val repo = splitRepo(fullName)
         val array = JSONArray(request("GET", listOf("repos", repo.first, repo.second, "branches"), mapOf("per_page" to "100")))
-        return (0 until array.length()).map { array.getJSONObject(it) }.map { GitHubBranch(it.getString("name"), it.optBoolean("protected")) }.sortedBy { it.name }
+        return (0 until array.length()).map { array.getJSONObject(it) }.map { GitHubBranch(it.getString("name"), it.optBoolean("protected"), it.optJSONObject("commit")?.optString("sha").orEmpty()) }.sortedBy { it.name }
+    }
+
+    /** Default branch for a repository; used as the protected target for reviewed DRAK pull requests. */
+    suspend fun defaultBranch(fullName: String): String {
+        val repo = splitRepo(fullName)
+        return get(listOf("repos", repo.first, repo.second)).optString("default_branch").takeIf { it.isNotBlank() }
+            ?: throw IOException("تعذّر تحديد الفرع الافتراضي")
+    }
+
+    /** Create only a namespaced DRAK work branch; never writes to the repository default branch. */
+    suspend fun createDrakBranch(fullName: String, newBranch: String, fromBranch: String): String {
+        validateDrakBranch(newBranch)
+        val default = defaultBranch(fullName)
+        require(newBranch != default) { "لا يمكن استخدام الفرع الافتراضي كفرع عمل" }
+        val branches = branches(fullName)
+        require(branches.none { it.name == newBranch }) { "الفرع موجود بالفعل: $newBranch" }
+        val source = branches.firstOrNull { it.name == fromBranch } ?: throw IOException("الفرع الأساسي غير موجود: $fromBranch")
+        require(source.commitSha.matches(Regex("[0-9a-fA-F]{40}"))) { "تعذّر قراءة commit الفرع الأساسي" }
+        val repo = splitRepo(fullName)
+        request("POST", listOf("repos", repo.first, repo.second, "git", "refs"),
+            body = JSONObject().put("ref", "refs/heads/$newBranch").put("sha", source.commitSha))
+        return source.commitSha
+    }
+
+    /**
+     * Commit a bounded text file to a drak/* branch. Existing files require the exact current blob SHA,
+     * preventing accidental overwrites after another actor changes the file.
+     */
+    suspend fun commitDrakFile(
+        fullName: String,
+        path: String,
+        branch: String,
+        content: String,
+        message: String,
+        expectedSha: String?,
+    ): String {
+        validateDrakBranch(branch)
+        val default = defaultBranch(fullName)
+        require(branch != default) { "الكتابة على الفرع الافتراضي ممنوعة؛ أنشئ فرع drak/* أولًا" }
+        require(content.isNotBlank() && content.toByteArray(Charsets.UTF_8).size <= 20_000) { "المحتوى فارغ أو يتجاوز 20 كيلوبايت" }
+        require(message.isNotBlank() && message.length <= 160) { "رسالة commit مطلوبة (حتى 160 حرفًا)" }
+        val clean = path.trim().trim('/')
+        val segs = clean.split('/')
+        require(segs.isNotEmpty() && segs.all { it.isNotBlank() && it != "." && it != ".." && it.length <= 160 && it.none(Char::isISOControl) }) { "مسار الملف غير صالح" }
+        require(!clean.lowercase().contains("secrets") && !clean.lowercase().endsWith(".jks") &&
+            !clean.lowercase().endsWith(".keystore") && !clean.substringAfterLast('/').startsWith(".env") &&
+            clean.substringAfterLast('/') != "local.properties") { "هذا المسار مخصص لأسرار أو إعدادات محلية ولا يُسمح بتعديله من هذه الأداة" }
+        val repo = splitRepo(fullName)
+        val existingSha = try {
+            val current = JSONObject(request("GET", contentsPath(fullName, clean), mapOf("ref" to branch)))
+            if (current.optString("type") != "file") throw IOException("المسار ليس ملفًا")
+            current.optString("sha").takeIf { it.isNotBlank() }
+        } catch (e: IOException) {
+            if (e.message.orEmpty().contains("HTTP 404")) null else throw e
+        }
+        when {
+            existingSha != null && expectedSha != existingSha -> throw IOException("تغيّر الملف منذ قراءته أو لم تقدم SHA الحالية؛ أعد القراءة قبل التعديل")
+            existingSha == null && !expectedSha.isNullOrBlank() -> throw IOException("الملف غير موجود على الفرع؛ لا يمكن استخدام SHA قديمة")
+        }
+        val payload = JSONObject()
+            .put("message", message)
+            .put("content", java.util.Base64.getEncoder().encodeToString(content.toByteArray(Charsets.UTF_8)))
+            .put("branch", branch)
+        if (existingSha != null) payload.put("sha", existingSha)
+        val result = JSONObject(request("PUT", contentsPath(fullName, clean), body = payload))
+        val commit = result.optJSONObject("commit")?.optString("sha").orEmpty()
+        if (!commit.matches(Regex("[0-9a-fA-F]{40}"))) throw IOException("لم يُرجع GitHub commit SHA صالحًا")
+        return commit
+    }
+
+    /** Open a pull request from a DRAK branch to the repository default branch; it never merges. */
+    suspend fun openDrakPullRequest(fullName: String, head: String, title: String, bodyText: String): Pair<Int, String> {
+        validateDrakBranch(head)
+        val baseBranch = defaultBranch(fullName)
+        require(title.isNotBlank() && title.length <= 160) { "عنوان Pull Request مطلوب (حتى 160 حرفًا)" }
+        val repo = splitRepo(fullName)
+        val result = JSONObject(request("POST", listOf("repos", repo.first, repo.second, "pulls"),
+            body = JSONObject().put("title", title).put("head", head).put("base", baseBranch)
+                .put("body", bodyText.take(8000)).put("draft", true)))
+        return result.getInt("number") to result.optString("html_url")
+    }
+
+    private fun validateDrakBranch(branch: String) {
+        require(branch.startsWith("drak/") && branch.length in 7..180 &&
+            branch.split('/').drop(1).all { it.isNotBlank() && it != "." && it != ".." && it.matches(Regex("[A-Za-z0-9._-]{1,80}")) }) {
+            "اسم فرع العمل يجب أن يبدأ بـ drak/ ويحتوي أحرفًا وأرقامًا وشرطة فقط"
+        }
     }
 
     suspend fun workflows(fullName: String): List<GitHubWorkflow> {
@@ -187,6 +274,7 @@ class GitHubApi(
         when (method) {
             "GET" -> requestBuilder.get()
             "POST" -> requestBuilder.post(requestBody ?: "{}".toRequestBody(JSON))
+            "PUT" -> requestBuilder.put(requestBody ?: "{}".toRequestBody(JSON))
             else -> throw IOException("طريقة HTTP غير مدعومة")
         }
         client.newCall(requestBuilder.build()).execute().use { response ->
