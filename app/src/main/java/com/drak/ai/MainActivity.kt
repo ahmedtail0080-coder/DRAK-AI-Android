@@ -85,14 +85,25 @@ class MainActivity : ComponentActivity() {
 
     private fun readIntent(i: Intent?) {
         startTab = i?.getIntExtra(EXTRA_TAB, -1) ?: -1
-        // Commands are consumed once from app-private storage written only by our own HomeActivity.
-        // Never execute arbitrary EXTRA_COMMAND values supplied to the exported launcher Activity.
+        // A command is consumed only by the exact internal launch that queued it.
+        // The exported Activity ignores both arbitrary command extras and requests lacking the one-time token.
         val db = applicationContext.container.db
-        val queuedAt = db.getSetting("launcher.pending_command_at")?.toLongOrNull()
-        val fresh = queuedAt != null && (System.currentTimeMillis() - queuedAt) in 0..30_000
-        startCommand = if (fresh) db.getSetting("launcher.pending_command")?.takeIf { it.isNotBlank() } else null
-        db.setSetting("launcher.pending_command", "")
-        db.setSetting("launcher.pending_command_at", "")
+        val suppliedToken = i?.getStringExtra(EXTRA_INTERNAL_COMMAND_TOKEN)
+        val storedToken = db.getSetting("launcher.pending_command_token")
+        val authorized = !suppliedToken.isNullOrBlank() && !storedToken.isNullOrBlank() &&
+            java.security.MessageDigest.isEqual(
+                suppliedToken.toByteArray(Charsets.UTF_8),
+                storedToken.toByteArray(Charsets.UTF_8),
+            )
+        startCommand = null
+        if (authorized) {
+            val queuedAt = db.getSetting("launcher.pending_command_at")?.toLongOrNull()
+            val fresh = queuedAt != null && (System.currentTimeMillis() - queuedAt) in 0..30_000
+            startCommand = if (fresh) db.getSetting("launcher.pending_command")?.takeIf { it.isNotBlank() } else null
+            db.setSetting("launcher.pending_command", "")
+            db.setSetting("launcher.pending_command_at", "")
+            db.setSetting("launcher.pending_command_token", "")
+        }
     }
 
     @Composable
@@ -283,6 +294,6 @@ class MainActivity : ComponentActivity() {
         const val TAB_ROOM = 0; const val TAB_CHAT = 1; const val TAB_MODELS = 2; const val TAB_TASKS = 3
         const val TAB_TOOLS = 4; const val TAB_MEMORY = 5; const val TAB_SECURITY = 6; const val TAB_SETTINGS = 7; const val TAB_WORKSPACE = 8; const val TAB_GITHUB = 9; const val TAB_USAGE = 10; const val TAB_MEETINGS = 11; const val TAB_CONVS = 12; const val TAB_PROJECTS = 13; const val TAB_PLANS = 14; const val TAB_FILES = 15; const val TAB_DIAG = 16; const val TAB_MCP = 17; const val TAB_VISION = 18; const val TAB_HOME = 19
         const val EXTRA_TAB = "drak.tab"
-        const val EXTRA_COMMAND = "drak.command"
+        const val EXTRA_COMMAND = "drak.command" // ignored for external intents; retained for old callers\n        const val EXTRA_INTERNAL_COMMAND_TOKEN = "drak.internal_command_token"
     }
 }
