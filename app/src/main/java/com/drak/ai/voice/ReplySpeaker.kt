@@ -103,8 +103,6 @@ class ReplySpeaker(
     private val cloudEnabled: () -> Boolean = { false },
     private val factory: TtsFactory,
 ) {
-    constructor(core: CoreController, factory: TtsFactory) : this(core, null, { "" }, { false }, factory)
-
     constructor(context: Context, core: CoreController) :
         this(core, context.applicationContext, { "" }, { false }, { init, ev -> AndroidTts(context.applicationContext, init, ev) })
 
