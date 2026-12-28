@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,7 @@ fun ChatScreen(
     val tick by vm.tick.collectAsState()
     val listening = state == com.drak.ai.orb.CoreState.LISTENING
     var input by remember { mutableStateOf("") }
+    var composerFocused by remember { mutableStateOf(false) }
     var choice by remember { mutableStateOf("auto") }
     var mode by remember { mutableStateOf(vm.registry.executionMode) }
     var speak by remember(speakerStatus) { mutableStateOf(vm.voiceReplyOn()) }
@@ -92,16 +94,18 @@ fun ChatScreen(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Compact identity header: the character remains visible without taking over the conversation.
+        // Compact identity header: it yields vertical room to the composer while the keyboard is open.
         Row(
             Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CharacterFace(
-                vm.container, state, level, vm.core.levelReal.collectAsState().value,
-                animated = !lite, size = 48.dp
-            )
-            Spacer(Modifier.width(10.dp))
+            if (!composerFocused) {
+                CharacterFace(
+                    vm.container, state, level, vm.core.levelReal.collectAsState().value,
+                    animated = !lite, size = 48.dp
+                )
+                Spacer(Modifier.width(10.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     if (persona) "دحروجة" else "DRAK AI",
@@ -125,7 +129,7 @@ fun ChatScreen(
                     Text("⏹", color = ChatAccent, fontSize = 18.sp)
                 }
             }
-            IconButton(onClick = {
+            if (!composerFocused) IconButton(onClick = {
                 if (speakerStatus !is SpeakerStatus.Ready && !cloudVoiceAvailable) {
                     com.drak.ai.voice.VoiceSetup.open(ctx)
                 } else if (speakerStatus !is SpeakerStatus.Ready && !cloudVoice) {
@@ -138,11 +142,12 @@ fun ChatScreen(
             }) {
                 Text(if (speak && speechAvailable) "🔊" else "🔇", fontSize = 18.sp)
             }
-            TextButton(onClick = { advanced = !advanced }) {
+            if (!composerFocused) TextButton(onClick = { advanced = !advanced }) {
                 Text(if (advanced) "إخفاء ▲" else "خيارات ▼", color = ChatAccent, fontSize = 12.sp)
             }
         }
 
+        if (!composerFocused) {
         // Current conversation context and quick actions.
         Row(
             Modifier.fillMaxWidth()
@@ -161,7 +166,9 @@ fun ChatScreen(
             ) { Text("＋ جديدة", color = ChatAccent, fontSize = 12.sp) }
         }
 
-        if (advanced) {
+        }
+
+        if (advanced && !composerFocused) {
             Card(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 230.dp),
                 colors = CardDefaults.cardColors(containerColor = ChatSurfaceRaised),
@@ -263,13 +270,13 @@ fun ChatScreen(
             }
         }
 
-        if (usable.isEmpty()) {
+        if (!composerFocused && usable.isEmpty()) {
             Text(
                 "لا يوجد مزود جاهز: أضف مفتاحًا في الإعدادات وفعّل المزود من تبويب النماذج.",
                 color = Color(0xFFFFA0A0), fontSize = 11.sp
             )
         }
-        (speakerStatus as? SpeakerStatus.Unavailable)?.let {
+        if (!composerFocused) (speakerStatus as? SpeakerStatus.Unavailable)?.let {
             if (!cloudVoice || !cloudVoiceAvailable) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("لا يوجد صوت عربي محلي. ثبّت بيانات العربية أو فعّل صوت OpenAI السحابي من الخيارات.", color = Color(0xFFFFA0A0), fontSize = 11.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = { com.drak.ai.voice.VoiceSetup.open(ctx) }) { Text("إعداد الصوت", color = ChatAccent) }
@@ -278,7 +285,9 @@ fun ChatScreen(
             }
         }
 
-        if (lines.isEmpty()) {
+        if (lines.isEmpty() && composerFocused) {
+            Spacer(Modifier.weight(1f))
+        } else if (lines.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp),
@@ -365,6 +374,15 @@ fun ChatScreen(
             }
         }
 
+        // Keep the media and voice controls reachable, but reduce their height while typing on small screens.
+        if (composerFocused) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onPickImage) { Text("🖼", fontSize = 19.sp) }
+                IconButton(onClick = onTakePhoto) { Text("📷", fontSize = 19.sp) }
+                IconButton(onClick = onDictate) { Text(if (listening) "⏹" else "🎤", fontSize = 19.sp) }
+                IconButton(onClick = onVoiceChat) { Text(if (voiceChatOn) "⏹" else "🎙", fontSize = 19.sp) }
+            }
+        } else {
         // The primary voice and media actions are visible in the chat; none are hidden in advanced settings.
         Row(
             Modifier.fillMaxWidth(),
@@ -398,6 +416,8 @@ fun ChatScreen(
                     labelColor = ChatText
                 )
             )
+        }
+
         }
 
         if (attachedImage != null) {
@@ -440,8 +460,8 @@ fun ChatScreen(
                     value = input,
                     onValueChange = { input = it },
                     placeholder = { Text("اكتب رسالة لدحروجة…", color = ChatMuted, fontSize = 14.sp) },
-                    modifier = Modifier.weight(1f),
-                    maxLines = 4,
+                    modifier = Modifier.weight(1f).onFocusChanged { composerFocused = it.isFocused },
+                    maxLines = 3,
                     colors = TextFieldDefaults.colors(
                         focusedTextColor = ChatText,
                         unfocusedTextColor = ChatText,
