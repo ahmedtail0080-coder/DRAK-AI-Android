@@ -75,7 +75,7 @@ class GitHubApi(
     }
 
     /**
-     * Commit a bounded text file to a drak/* branch. Existing files require the exact current blob SHA,
+     * Commit a bounded text file to a drak/<name> branch. Existing files require the exact current blob SHA,
      * preventing accidental overwrites after another actor changes the file.
      */
     suspend fun commitDrakFile(
@@ -88,7 +88,7 @@ class GitHubApi(
     ): String {
         validateDrakBranch(branch)
         val default = defaultBranch(fullName)
-        require(branch != default) { "الكتابة على الفرع الافتراضي ممنوعة؛ أنشئ فرع drak/* أولًا" }
+        require(branch != default) { "الكتابة على الفرع الافتراضي ممنوعة؛ أنشئ فرع drak/<name> أولًا" }
         require(content.isNotBlank() && content.toByteArray(Charsets.UTF_8).size <= 20_000) { "المحتوى فارغ أو يتجاوز 20 كيلوبايت" }
         require(message.isNotBlank() && message.length <= 160) { "رسالة commit مطلوبة (حتى 160 حرفًا)" }
         val clean = path.trim().trim('/')
