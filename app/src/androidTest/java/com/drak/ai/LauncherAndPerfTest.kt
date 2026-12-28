@@ -32,9 +32,14 @@ class LauncherAndPerfTest {
 
     @Test fun normalAppIconOpensTheAssistantNotTheOptionalPhoneHome() {
         val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(ctx.packageName)
-        val matches = ctx.packageManager.queryIntentActivities(launch, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
-        assertEquals("the DRAK assistant must be the sole normal app-icon entry",
-            listOf(MainActivity::class.java.name), matches.map { it.activityInfo.name })
+        // MAIN/LAUNCHER filters do not need CATEGORY_DEFAULT. MATCH_DEFAULT_ONLY incorrectly hides
+        // the real launcher activity. Debug builds also contain a separate QA-only launcher entry.
+        val matches = ctx.packageManager.queryIntentActivities(launch, 0)
+            .map { it.activityInfo.name }
+            .toSet()
+        assertTrue("the standard app icon must open the assistant", MainActivity::class.java.name in matches)
+        assertFalse("the optional phone-home screen must not be the standard launcher", HomeActivity::class.java.name in matches)
+        assertFalse("the opt-in HOME alias must not appear as a normal app icon", "com.drak.ai.launcher.HomeLauncherAlias" in matches)
     }
 
     @Test fun exportedLauncherIgnoresUntrustedExternalCommandAndCannotStealQueuedCommand() {
