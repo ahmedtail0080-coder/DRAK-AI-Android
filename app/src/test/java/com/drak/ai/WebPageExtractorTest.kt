@@ -42,7 +42,7 @@ class WebPageExtractorTest {
             "https://example.org",
             "<main><p>Line one</p><p>Line two &#38; &#x41;</p></main>",
         )
-        assertTrue(page.text.contains("Line one\\nLine two & A"))
+        assertTrue(page.text.contains("Line one\nLine two & A"))
     }
 
     @Test fun publicIpv4IsAllowedAndPrivateOrReservedIpv4IsBlocked() {
