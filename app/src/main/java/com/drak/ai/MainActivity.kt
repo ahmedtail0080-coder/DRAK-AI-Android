@@ -148,6 +148,14 @@ class MainActivity : ComponentActivity() {
         val speaking by vm.speaker.speaking.collectAsState()
         val convUi by loop.ui.collectAsState()
         val meetingRoundActive by vm.manager.roundActive.collectAsState()
+        val meetingRunning by vm.manager.running.collectAsState()
+        LaunchedEffect(meetingRunning, voiceTarget) {
+            if (!meetingRunning && voiceTarget == "meeting" && loop.active) {
+                loop.stop("انتهى اجتماع النماذج؛ أوقفت الاستماع.")
+                dictation.cancel()
+                vm.speaker.stop()
+            }
+        }
         // Chat mode: wait for local TTS to finish before reopening the microphone.
         LaunchedEffect(convUi.phase, speaking, voiceTarget) {
             if (voiceTarget == "chat" && convUi.phase == com.drak.ai.voice.ConvPhase.SPEAKING) {
