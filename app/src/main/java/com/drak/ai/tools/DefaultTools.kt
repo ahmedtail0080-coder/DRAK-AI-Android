@@ -9,7 +9,7 @@ import com.drak.ai.github.DispatchGitHubWorkflowTool
 /** The complete allow-list. Add a new tool by writing a [Tool] class and listing it here (or via an extension). */
 fun defaultTools(): List<Tool> = listOf(
     SearchAppsTool(), OpenAppTool(), CreateNoteTool(), SearchNotesTool(), OpenSettingsTool(), DeviceInfoTool(),
-    CreateTaskTool(), ListTasksTool(), SetTimerTool(), PrepareSmsTool(), SaveMemoryTool(), SearchMemoryTool(),
+    CreateTaskTool(), ListTasksTool(), SetTimerTool(), SetAlarmTool(), PrepareSmsTool(), SaveMemoryTool(), SearchMemoryTool(),
     WebSearchTool(), ReadWebPageTool(), OpenUrlTool(), OpenMapsTool(), PrepareCallTool(), PrepareEmailTool(), ShareTextTool(), CreateCalendarEventTool(),
     ListProjectFilesTool(), ReadProjectFileTool(), CreateProjectFileTool(), WriteProjectFileTool(), ApplyProjectChangeTool(),
     ListProjectCheckpointsTool(), RestoreProjectCheckpointTool(),
