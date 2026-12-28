@@ -42,7 +42,9 @@ fun ChatScreen(
     onDictate: () -> Unit,
     onConversations: () -> Unit = {},
     onVoiceChat: () -> Unit = {},
-    voiceChatOn: Boolean = false
+    voiceChatOn: Boolean = false,
+    onPickImage: () -> Unit = {},
+    onTakePhoto: () -> Unit = {}
 ) {
     val convId by vm.agent.conversationId.collectAsState()
     val lines by vm.agent.lines.collectAsState()
@@ -75,6 +77,7 @@ fun ChatScreen(
     val voiceNote by vm.speaker.voiceNote.collectAsState()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val persona = vm.container.persona.collectAsState().value
+    val attachedImage by vm.pendingImage.collectAsState()
     val conv = remember(convId, busy, tick) { vm.db.conversations.get(convId) }
     val project = remember(conv?.projectId, tick) { conv?.projectId?.let { vm.db.projects.get(it)?.name } }
 
@@ -120,11 +123,15 @@ fun ChatScreen(
                 }
             }
             IconButton(onClick = {
-                speak = !speak
-                vm.db.setSetting("voice.speak", if (speak) "1" else "0")
-                if (!speak) vm.speaker.stop()
+                if (speakerStatus !is SpeakerStatus.Ready) {
+                    com.drak.ai.voice.VoiceSetup.open(ctx)
+                } else {
+                    speak = !speak
+                    vm.db.setSetting("voice.speak", if (speak) "1" else "0")
+                    if (!speak) vm.speaker.stop()
+                }
             }) {
-                Text(if (speak) "🔊" else "🔇", fontSize = 18.sp)
+                Text(if (speak && speakerStatus is SpeakerStatus.Ready) "🔊" else "🔇", fontSize = 18.sp)
             }
             TextButton(onClick = { advanced = !advanced }) {
                 Text(if (advanced) "إخفاء ▲" else "خيارات ▼", color = ChatAccent, fontSize = 12.sp)
@@ -232,7 +239,10 @@ fun ChatScreen(
             )
         }
         (speakerStatus as? SpeakerStatus.Unavailable)?.let {
-            if (speak) Text("الصوت غير متاح: ${it.reason} — الردود تظهر نصًا.", color = Color(0xFFFFA0A0), fontSize = 11.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("دحروجة لا تستطيع إخراج صوت حتى تثبّت صوتًا عربيًا على الهاتف.", color = Color(0xFFFFA0A0), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { com.drak.ai.voice.VoiceSetup.open(ctx) }) { Text("إعداد الصوت", color = ChatAccent) }
+            }
         }
 
         if (lines.isEmpty()) {
@@ -322,7 +332,66 @@ fun ChatScreen(
             }
         }
 
-        // Composer: single clear input surface with the existing voice and send actions.
+        // The primary voice and media actions are visible in the chat; none are hidden in advanced settings.
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AssistChip(
+                onClick = onPickImage,
+                label = { Text("صورة", fontSize = 11.sp) },
+                leadingIcon = { Text("🖼", fontSize = 13.sp) },
+                colors = AssistChipDefaults.assistChipColors(containerColor = ChatSurfaceRaised, labelColor = ChatText)
+            )
+            AssistChip(
+                onClick = onTakePhoto,
+                label = { Text("كاميرا", fontSize = 11.sp) },
+                leadingIcon = { Text("📷", fontSize = 13.sp) },
+                colors = AssistChipDefaults.assistChipColors(containerColor = ChatSurfaceRaised, labelColor = ChatText)
+            )
+            AssistChip(
+                onClick = onDictate,
+                label = { Text(if (listening) "إيقاف الإملاء" else "إملاء صوتي", fontSize = 11.sp) },
+                leadingIcon = { Text(if (listening) "⏹" else "🎤", fontSize = 13.sp) },
+                colors = AssistChipDefaults.assistChipColors(containerColor = ChatSurfaceRaised, labelColor = ChatText)
+            )
+            AssistChip(
+                onClick = onVoiceChat,
+                label = { Text(if (voiceChatOn) "إيقاف الصوت" else "محادثة صوتية", fontSize = 11.sp) },
+                leadingIcon = { Text(if (voiceChatOn) "⏹" else "🎙", fontSize = 13.sp) },
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = if (voiceChatOn) Color(0xFF285A50) else ChatSurfaceRaised,
+                    labelColor = ChatText
+                )
+            )
+        }
+
+        if (attachedImage != null) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ChatSurfaceRaised).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("📎 صورة جاهزة للإرسال إلى النموذج", color = ChatAccent, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { vm.clearImage() }) { Text("إزالة", color = Color(0xFFFFA0A0)) }
+            }
+        }
+
+        val imageRouteReady = when {
+            attachedImage == null -> true
+            choice != "auto" -> vm.providers.info(choice)?.let { it.config.enabled && it.hasKey && it.caps.images } == true
+            vm.db.getSetting("brain.arabicBridge") == "1" -> usable.any { it.config.id == com.drak.ai.model.Ids.GEMINI && it.caps.images }
+            vm.db.getSetting("brain.cloudFallback") == "1" -> usable.any { it.caps.images }
+            else -> vm.providers.info(com.drak.ai.model.Ids.DRAK)?.let { it.config.enabled && it.hasKey && it.caps.images } == true
+        }
+        if (attachedImage != null && !imageRouteReady) {
+            Text(
+                "الصورة جاهزة، لكن المسار الحالي لا يدعم الصور. افتح «خيارات» واختر OpenAI أو Claude أو Gemini. لن تُرسل الصورة تلقائيًا إلى مزود آخر.",
+                color = Color(0xFFFFC080), fontSize = 11.sp
+            )
+        }
+
+        // Composer: compact text entry with a visible send action.
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = ChatSurface,
@@ -334,9 +403,6 @@ fun ChatScreen(
                 Modifier.fillMaxWidth().padding(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onDictate) {
-                    Text(if (listening) "⏹" else "🎤", color = if (listening) ChatAccent else ChatMuted, fontSize = 19.sp)
-                }
                 TextField(
                     value = input,
                     onValueChange = { input = it },
@@ -363,8 +429,12 @@ fun ChatScreen(
                     ) { Text("إيقاف", fontSize = 11.sp) }
                 } else {
                     Button(
-                        enabled = input.isNotBlank(),
-                        onClick = { if (vm.ask(choice, input)) input = "" },
+                        enabled = (input.isNotBlank() || attachedImage != null) && imageRouteReady,
+                        onClick = {
+                            val outgoing = input.ifBlank { if (attachedImage != null) "اشرح الصورة المرفقة." else "" }
+                            val images = attachedImage?.let { listOf(it) } ?: emptyList()
+                            if (vm.ask(choice, outgoing, images)) input = ""
+                        },
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ChatAccent,
