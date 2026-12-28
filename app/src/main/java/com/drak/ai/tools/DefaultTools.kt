@@ -10,7 +10,7 @@ import com.drak.ai.github.DispatchGitHubWorkflowTool
 fun defaultTools(): List<Tool> = listOf(
     SearchAppsTool(), OpenAppTool(), CreateNoteTool(), SearchNotesTool(), OpenSettingsTool(), DeviceInfoTool(),
     CreateTaskTool(), ListTasksTool(), SetTimerTool(), PrepareSmsTool(), SaveMemoryTool(), SearchMemoryTool(),
-    WebSearchTool(), OpenUrlTool(), OpenMapsTool(), PrepareCallTool(), PrepareEmailTool(), ShareTextTool(), CreateCalendarEventTool(),
+    WebSearchTool(), ReadWebPageTool(), OpenUrlTool(), OpenMapsTool(), PrepareCallTool(), PrepareEmailTool(), ShareTextTool(), CreateCalendarEventTool(),
     ListProjectFilesTool(), ReadProjectFileTool(), CreateProjectFileTool(), WriteProjectFileTool(), ApplyProjectChangeTool(),
     ListProjectCheckpointsTool(), RestoreProjectCheckpointTool(),
     ListGitHubRepositoriesTool(), ListGitHubWorkflowRunsTool(), DispatchGitHubWorkflowTool(),
