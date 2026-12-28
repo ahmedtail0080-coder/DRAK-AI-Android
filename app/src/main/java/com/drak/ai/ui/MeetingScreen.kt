@@ -30,6 +30,8 @@ fun MeetingScreen(
     onDictatedConsumed: () -> Unit,
     onDictate: () -> Unit,
     onSettings: () -> Unit,
+    onVoiceChat: () -> Unit = {},
+    voiceChatOn: Boolean = false,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val m = vm.manager
@@ -151,6 +153,11 @@ fun MeetingScreen(
                     label = { Text(if (!voiceAvailable) "🔇 صوت تبادل النماذج يحتاج مفتاح OpenAI" else if (voiceOn) "🔊 صوت متبادل بين النماذج" else "🔇 صوت تبادل النماذج متوقف") },
                 )
                 FilterChip(debate, { debate = !debate; m.debate = debate }, label = { Text("السماح بالرد على بعضهم") })
+                FilterChip(
+                    selected = voiceChatOn,
+                    onClick = onVoiceChat,
+                    label = { Text(if (voiceChatOn) "⏹ إيقاف المحادثة الصوتية" else "🎙 تحدث مع المشاركين صوتيًا") },
+                )
                 AssistChip(onClick = { m.interrupt() }, label = { Text("⏸ مقاطعة") })
                 AssistChip(onClick = { m.stop() }, label = { Text("⏹ إنهاء") })
             }
