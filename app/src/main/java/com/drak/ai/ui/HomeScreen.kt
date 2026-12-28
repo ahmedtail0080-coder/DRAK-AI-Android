@@ -30,12 +30,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drak.ai.orb.CoreState
 
-private val Navy0 = Color(0xFF030814)
-private val Navy1 = Color(0xFF081334)
-private val Violet = Color(0xFF3A1A78)
-private val Cyan = Color(0xFF3FD0FF)
-private val Blue = Color(0xFF3C6BFF)
-private val Purple = Color(0xFF9B6BFF)
+private val Navy0 = Color(0xFF070E12)
+private val Navy1 = Color(0xFF0E1B22)
+private val Violet = Color(0xFF174545)
+private val Cyan = Color(0xFF72DCC0)
+private val Blue = Color(0xFF2C7280)
+private val Purple = Color(0xFF8C9CFF)
 
 /**
  * Calm home: Dahrooga centred over a holographic portal, one status line, one greeting card,
@@ -62,7 +62,7 @@ fun HomeScreen(
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("DRAK AI", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("مساعدك الذكي الشخصي", color = Color(0xFFB9D4FF), fontSize = 13.sp)
+                    Text("مساعدك الذكي الشخصي", color = Color(0xFFA6BDC3), fontSize = 13.sp)
                 }
                 RoundIcon("الإعدادات", onSettings, 44.dp) { GearIcon(it) }
             }
@@ -89,7 +89,7 @@ fun HomeScreen(
                     .border(1.dp, Blue.copy(alpha = 0.45f), RoundedCornerShape(22.dp)).clickable(onClick = onChat).padding(16.dp),
             ) {
                 Text("مرحبًا بك 👋", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("أنا دحروجة.. دائمًا هنا من أجلك. اضغط هنا لنتحدث.", color = Color(0xFFCFE0FF), fontSize = 14.sp)
+                Text("أنا دحروجة.. دائمًا هنا من أجلك. اضغط هنا لنتحدث.", color = Color(0xFFE1F3F0), fontSize = 14.sp)
             }
             Spacer(Modifier.height(14.dp))
             // primary action
@@ -114,7 +114,7 @@ fun HomeScreen(
                             drawLine(Brush.verticalGradient(listOf(Cyan, Purple)), Offset(x, (size.height - hh) / 2), Offset(x, (size.height + hh) / 2), strokeWidth = w, cap = StrokeCap.Round)
                         }
                     }
-                    Text(if (state == CoreState.LISTENING) "في وضع الاستماع…" else "اضغط الميكروفون وتحدث", color = Color(0xFFB9D4FF), fontSize = 12.sp)
+                    Text(if (state == CoreState.LISTENING) "في وضع الاستماع…" else "اضغط الميكروفون وتحدث", color = Color(0xFFA6BDC3), fontSize = 12.sp)
                 }
                 RoundIcon("الميكروفون", onMic, 62.dp, Purple) { MicIcon(it) }
             }
