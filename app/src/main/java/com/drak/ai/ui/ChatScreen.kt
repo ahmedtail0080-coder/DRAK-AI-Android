@@ -197,7 +197,15 @@ fun ChatScreen(
                                 onCheckedChange = {
                                     cloudVoice = it
                                     vm.db.setSetting("voice.cloud", if (it) "1" else "0")
-                                    if (!it && speakerStatus !is SpeakerStatus.Ready) vm.speaker.stop()
+                                    if (it && vm.db.getSetting("voice.speak") == null) {
+                                        speak = true
+                                        vm.db.setSetting("voice.speak", "1")
+                                    }
+                                    if (!it && speakerStatus !is SpeakerStatus.Ready) {
+                                        vm.speaker.stop()
+                                        speak = false
+                                        vm.db.setSetting("voice.speak", "0")
+                                    }
                                 }
                             )
                         }
@@ -214,7 +222,7 @@ fun ChatScreen(
                             FilterChip(rate == r, { rate = r; vm.speaker.rate = r }, label = { Text("${r}x") })
                         }
                     }
-                    Text("حالة الصوت: $voiceNote", color = ChatMuted, fontSize = 11.sp)
+                    Text(if (cloudVoice && cloudVoiceAvailable && speakerStatus !is SpeakerStatus.Ready) "حالة الصوت: النطق السحابي عبر OpenAI مفعّل (قد تُحتسب رسوم)" else "حالة الصوت: $voiceNote", color = ChatMuted, fontSize = 11.sp)
                     if (speakerStatus is SpeakerStatus.Unavailable) {
                         val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
                         DisposableEffect(owner) {
@@ -248,7 +256,7 @@ fun ChatScreen(
                             Text("تثبيت/اختيار صوت")
                         }
                     }
-                    if (speakerStatus !is SpeakerStatus.Ready) {
+                    if (speakerStatus !is SpeakerStatus.Ready && !cloudVoice) {
                         Text(com.drak.ai.voice.VoiceSetup.GUIDE, color = ChatMuted, fontSize = 11.sp)
                     }
                 }
