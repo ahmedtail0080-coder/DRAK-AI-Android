@@ -433,7 +433,7 @@ fun ChatScreen(
                         onClick = {
                             val outgoing = input.ifBlank { if (attachedImage != null) "اشرح الصورة المرفقة." else "" }
                             val images = attachedImage?.let { listOf(it) } ?: emptyList()
-                            if (vm.ask(choice, outgoing, images)) input = ""
+                            if (vm.askWithImages(choice, outgoing, images)) input = ""
                         },
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
