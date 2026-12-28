@@ -14,6 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +51,7 @@ fun MeetingScreen(
     var directoryNotice by remember { mutableStateOf<String?>(null) }
     var target by remember { mutableStateOf<String?>(null) } // null = all
     val list = rememberLazyListState()
+    var composerFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.refreshMeetingParticipants() }
     LaunchedEffect(voiceAvailable) { voiceOn = voiceAvailable; m.voiceOn = voiceAvailable }
@@ -72,7 +75,7 @@ fun MeetingScreen(
     }
     val coreLevel by vm.core.level.collectAsState()
     val coreReal by vm.core.levelReal.collectAsState()
-    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(12.dp)) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Dahrooga stays on screen the whole meeting (never recreated per participant); her expression is the real core state.
             CharacterFace(vm.container, if (running && coreState == com.drak.ai.orb.CoreState.IDLE) com.drak.ai.orb.CoreState.MEETING else coreState, coreLevel, coreReal, animated = true, size = 56.dp)
@@ -85,6 +88,7 @@ fun MeetingScreen(
             TextButton(onClick = onSettings) { Text("الإعدادات") }
         }
 
+        if (!composerFocused) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("المشاركون", fontSize = 12.sp, modifier = Modifier.weight(1f))
             TextButton(enabled = !running, onClick = {
@@ -143,9 +147,9 @@ fun MeetingScreen(
         if (!running) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(topic, { topic = it }, label = { Text("موضوع الاجتماع") }, singleLine = true,
-                    modifier = Modifier.weight(1f))
+                    modifier = Modifier.weight(1f).testTag("drak-meeting-topic"))
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { m.start(topic) }) { Text("بدء الاجتماع") }
+                Button(onClick = { m.start(topic) }, modifier = Modifier.testTag("drak-meeting-start")) { Text("بدء الاجتماع") }
             }
         } else {
             FlowRowCompat {
@@ -166,6 +170,8 @@ fun MeetingScreen(
             }
         }
 
+        }
+
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(messages, key = { it.id }) { MessageBubble(it) }
         }
@@ -180,9 +186,9 @@ fun MeetingScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(input, { input = it }, placeholder = { Text("اكتب أمرًا أو سؤالًا…") },
-                    modifier = Modifier.weight(1f), maxLines = 3)
+                    modifier = Modifier.weight(1f).testTag("drak-meeting-composer").onFocusChanged { composerFocused = it.isFocused || it.hasFocus }, maxLines = 3)
                 OutlinedButton(onClick = onDictate) { Text("🎤 إملاء صوتي") }
-                Button(enabled = input.isNotBlank(), onClick = {
+                Button(enabled = input.isNotBlank(), modifier = Modifier.testTag("drak-meeting-send"), onClick = {
                     val message = input.trim()
                     if (message.isNotEmpty()) { m.managerSays(message, target?.let { listOf(it) }); input = "" }
                 }) { Text("إرسال") }
