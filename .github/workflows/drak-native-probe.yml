@@ -20,15 +20,14 @@ jobs:
           git clone -q --bare --filter=blob:none https://github.com/ggml-org/llama.cpp /tmp/l.git
           cd /tmp/l.git
           git for-each-ref --sort=creatordate --format='%(refname:short) %(creatordate:short) %(objectname:short)' 'refs/tags/b*' | tail -8
-      - name: Latest tag API and Android example
+      - name: API excerpts and Android example (rest)
         run: |
-          T=$(git -C /tmp/l.git for-each-ref --sort=creatordate --format='%(refname:short)' 'refs/tags/b*' | tail -1)
-          echo "TAG=$T COMMIT=$(git -C /tmp/l.git rev-parse "$T^{commit}")"
-          git clone -q --depth 1 --branch "$T" https://github.com/ggml-org/llama.cpp /tmp/ll
+          git clone -q --depth 1 --branch b13752 https://github.com/ggml-org/llama.cpp /tmp/ll
           cd /tmp/ll
-          grep -nE "(llama_backend_init|llama_model_load_from_file|llama_model_free|llama_init_from_model|llama_free\(|llama_tokenize|llama_token_to_piece|llama_vocab_is_eog|llama_get_memory|llama_memory_clear|llama_decode|llama_batch_get_one|llama_sampler_chain_init|llama_sampler_chain_add|llama_sampler_init_(greedy|temp|top_k|top_p|dist|penalties)|llama_sampler_sample|llama_sampler_free|llama_model_get_vocab|llama_model_default_params|llama_context_default_params|llama_log_set|llama_model_size|llama_model_n_params|llama_n_ctx)\(" include/llama.h | head -60
-          find examples/llama.android -name '*.cpp' -o -name 'CMakeLists.txt' | head
-      - name: Android example JNI and CMake
-        run: |
-          cd /tmp/ll
-          for f in $(find examples/llama.android -name '*.cpp' -o -name 'CMakeLists.txt'); do echo "=== $f"; cat "$f"; done | head -450
+          echo "=== COMMIT $(git rev-parse HEAD)"
+          for r in 975,1050 1100,1135 1325,1365 1500,1512 1595,1615; do echo "=== llama.h $r"; sed -n "${r}p" include/llama.h; done
+          grep -nE "LLAMA_PROCESS_TYPE|llama_process\(" include/llama.h | head
+          grep -n "llama_n_ctx\|llama_model_n_ctx_train\|llama_model_desc\|llama_print_system_info\|llama_model_has_encoder\|llama_set_n_threads" include/llama.h | head
+          echo "=== ai_chat.cpp tail"; sed -n '/shift_context() {/,$p' examples/llama.android/lib/src/main/cpp/ai_chat.cpp | sed -n '12,400p'
+          echo "=== CMakeLists"; cat examples/llama.android/lib/src/main/cpp/CMakeLists.txt
+          echo "=== top-level options"; grep -nE "^option\(|set\(GGML_(OPENMP|NATIVE|CPU|LLAMA)|BUILD_SHARED|LLAMA_BUILD|LLAMA_CURL|LLAMA_OPENSSL|LLAMA_HTTPLIB" CMakeLists.txt ggml/CMakeLists.txt | head -60
