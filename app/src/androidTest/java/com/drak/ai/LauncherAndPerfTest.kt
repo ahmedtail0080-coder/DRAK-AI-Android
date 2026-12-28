@@ -64,11 +64,11 @@ class LauncherAndPerfTest {
 
     @Test fun measureStartupMemoryAndFrames() {
         val t0 = System.nanoTime()
-        ActivityScenario.launch(HomeActivity::class.java).use { s ->
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
             val startMs = (System.nanoTime() - t0) / 1_000_000
             Thread.sleep(3000)
             val mi = Debug.MemoryInfo(); Debug.getMemoryInfo(mi)
-            Log.i("DRAK_PERF", "api=${android.os.Build.VERSION.SDK_INT} home_start_ms=$startMs pss_kb=${mi.totalPss} " +
+            Log.i("DRAK_PERF", "api=${android.os.Build.VERSION.SDK_INT} assistant_start_ms=$startMs pss_kb=${mi.totalPss} " +
                 "java_heap_kb=${mi.getMemoryStat("summary.java-heap")} native_heap_kb=${mi.getMemoryStat("summary.native-heap")}")
             sh("dumpsys meminfo ${ctx.packageName}").lines().filter { it.contains("TOTAL") || it.contains("Java Heap") }
                 .forEach { Log.i("DRAK_PERF", "meminfo: ${it.trim()}") }
