@@ -294,6 +294,7 @@ class MainActivity : ComponentActivity() {
         const val TAB_ROOM = 0; const val TAB_CHAT = 1; const val TAB_MODELS = 2; const val TAB_TASKS = 3
         const val TAB_TOOLS = 4; const val TAB_MEMORY = 5; const val TAB_SECURITY = 6; const val TAB_SETTINGS = 7; const val TAB_WORKSPACE = 8; const val TAB_GITHUB = 9; const val TAB_USAGE = 10; const val TAB_MEETINGS = 11; const val TAB_CONVS = 12; const val TAB_PROJECTS = 13; const val TAB_PLANS = 14; const val TAB_FILES = 15; const val TAB_DIAG = 16; const val TAB_MCP = 17; const val TAB_VISION = 18; const val TAB_HOME = 19
         const val EXTRA_TAB = "drak.tab"
-        const val EXTRA_COMMAND = "drak.command" // ignored for external intents; retained for old callers\n        const val EXTRA_INTERNAL_COMMAND_TOKEN = "drak.internal_command_token"
+        const val EXTRA_COMMAND = "drak.command" // ignored for external intents; retained for old callers
+        const val EXTRA_INTERNAL_COMMAND_TOKEN = "drak.internal_command_token"
     }
 }
