@@ -76,6 +76,17 @@ class ToolsIntegrationTest {
         assertTrue(registry.all.none { it.spec.name.contains("shell") || it.spec.name.contains("exec") })
     }
 
+
+    @Test fun publicPageReaderIsRegisteredReadOnlyAndRejectsPlainHttp() {
+        val reader = registry.all.firstOrNull { it.spec.name == "read_web_page" }
+        assertNotNull("public page reader must be wired into the default app registry", reader)
+        assertTrue(reader!!.spec.readOnly)
+        assertFalse(reader.spec.requiresApproval)
+        val rejected = run("read_web_page", JSONObject().put("url", "http://example.com"))
+        assertEquals(ToolStatus.FAILED, rejected.status)
+        assertTrue(rejected.text.contains("HTTPS"))
+    }
+
     @Test fun appCatalogListsLauncherApps() {
         val apps = AndroidAppCatalog(ctx).all()
         assertTrue("emulator should have at least one launcher app", apps.isNotEmpty())
