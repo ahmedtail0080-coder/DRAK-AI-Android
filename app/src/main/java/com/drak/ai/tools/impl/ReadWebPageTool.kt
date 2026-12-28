@@ -95,9 +95,9 @@ class ReadWebPageTool(
                         if (extracted.text.isBlank()) throw IllegalStateException("لم أجد نصًا قابلًا للقراءة في الصفحة؛ قد يكون المحتوى معتمدًا على JavaScript.")
                         val output = buildString {
                             append("مصدر تمت قراءته عبر HTTPS: ").append(extracted.url)
-                            if (extracted.title.isNotBlank()) append("\\nالعنوان: ").append(extracted.title)
-                            if (extracted.description.isNotBlank()) append("\\nالوصف: ").append(extracted.description)
-                            if (extracted.publishedAt.isNotBlank()) append("\\nتاريخ النشر المعلن: ").append(extracted.publishedAt)
+                            if (extracted.title.isNotBlank()) append("\nالعنوان: ").append(extracted.title)
+                            if (extracted.description.isNotBlank()) append("\nالوصف: ").append(extracted.description)
+                            if (extracted.publishedAt.isNotBlank()) append("\nتاريخ النشر المعلن: ").append(extracted.publishedAt)
                             append("\nالنص المستخرج (قد لا يشمل المحتوى الديناميكي أو الصور والجداول):\n")
                             append(extracted.text.take(MAX_OUTPUT_CHARS))
                             if (extracted.text.length > MAX_OUTPUT_CHARS) append("\n[تم اقتطاع النص عند الحد الآمن]")
@@ -169,8 +169,8 @@ internal object WebPageExtractor {
     fun extract(url: String, html: String): ExtractedPage {
         val title = Regex("""(?is)<title\b[^>]*>(.*?)</title>""")
             .find(html)?.groupValues?.getOrNull(1)?.let(::plainText).orEmpty().take(240)
-        val metas = Regex("""(?is)<meta\\b[^>]*>""").findAll(html).mapNotNull { tag ->
-            val attrs = Regex("""(?is)([a-zA-Z_:][a-zA-Z0-9_:.-]*)\\s*=\\s*(["'])(.*?)\\2""")
+        val metas = Regex("""(?is)<meta\b[^>]*>""").findAll(html).mapNotNull { tag ->
+            val attrs = Regex("""(?is)([a-zA-Z_:][a-zA-Z0-9_:.-]*)\s*=\s*(["'])(.*?)\2""")
                 .findAll(tag.value).associate { it.groupValues[1].lowercase(Locale.ROOT) to it.groupValues[3] }
             val key = (attrs["property"] ?: attrs["name"])?.lowercase(Locale.ROOT)
             val value = attrs["content"]?.takeIf { it.isNotBlank() }
@@ -182,7 +182,7 @@ internal object WebPageExtractor {
 
         val description = meta("description", "og:description")
         val published = meta("article:published_time", "datepublished", "date")
-        val preferredBlock = Regex("""(?is)<(article|main)\b[^>]*>(.*?)</\\1>""")
+        val preferredBlock = Regex("""(?is)<(article|main)\b[^>]*>(.*?)</\1>""")
             .find(html)?.groupValues?.getOrNull(2) ?: html
         val content = preferredBlock
             .replace(Regex("""(?is)<!--.*?-->"""), " ")
