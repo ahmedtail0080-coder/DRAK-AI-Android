@@ -26,14 +26,23 @@ class GazeTrackerTest {
         g.onNoFace(3100); assertNull(g.gaze.value)
     }
     @Test fun resetClearsEverything() { val g = GazeTracker(); g.onFace(0.1f, 0.1f, 5); g.reset(); assertNull(g.gaze.value) }
-    @Test fun runsOnlyWhenEveryConditionHolds() {
-        assertTrue(GazePolicy.shouldRun(true, true, true, true, false, false))
-        assertFalse("user switch off", GazePolicy.shouldRun(false, true, true, true, false, false))
-        assertFalse("no permission", GazePolicy.shouldRun(true, false, true, true, false, false))
-        assertFalse("no front camera", GazePolicy.shouldRun(true, true, false, true, false, false))
-        assertFalse("screen not visible / background", GazePolicy.shouldRun(true, true, true, false, false, false))
-        assertFalse("camera used by Vision", GazePolicy.shouldRun(true, true, true, true, true, false))
-        assertFalse("Lite mode", GazePolicy.shouldRun(true, true, true, true, false, true))
+    @Test fun trackingRunsOnlyWhenEveryPrivacyAndVisibilityConditionHolds() {
+        assertTrue(GazePolicy.shouldRun(true, true, true, true, false))
+        assertFalse("user switch off", GazePolicy.shouldRun(false, true, true, true, false))
+        assertFalse("no permission", GazePolicy.shouldRun(true, false, true, true, false))
+        assertFalse("no front camera", GazePolicy.shouldRun(true, true, false, true, false))
+        assertFalse("screen not visible / background", GazePolicy.shouldRun(true, true, true, false, false))
+        assertFalse("camera used by Vision", GazePolicy.shouldRun(true, true, true, true, true))
+    }
+
+    @Test fun liteModeKeepsOptInTrackingButReducesCameraWork() {
+        assertTrue("Lite mode must not disable the explicitly requested face gaze", GazePolicy.shouldRun(true, true, true, true, false))
+        assertEquals(250L, GazePolicy.analysisIntervalMs(false))
+        assertEquals(1000L, GazePolicy.analysisIntervalMs(true))
+        assertEquals(320, GazePolicy.analysisWidth(false))
+        assertEquals(160, GazePolicy.analysisWidth(true))
+        assertEquals(240, GazePolicy.analysisHeight(false))
+        assertEquals(120, GazePolicy.analysisHeight(true))
     }
     @Test fun rotationMappingKeepsTheFrameUpright() {
         // 640x480 sensor frame, rotated 90 clockwise into a 60x80 upright image: the sensor's top-left corner ends up at the top-right
