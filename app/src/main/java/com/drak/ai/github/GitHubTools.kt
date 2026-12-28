@@ -130,7 +130,7 @@ class DownloadGitHubArtifactTool : Tool {
 }
 
 
-/** Creates a separate drak/* work branch. It cannot write to the default branch. */
+/** Creates a separate drak/<name> work branch. It cannot write to the default branch. */
 class CreateGitHubWorkBranchTool : Tool {
     override val spec = ToolSpec(
         "github_create_drak_branch",
@@ -156,15 +156,15 @@ class CreateGitHubWorkBranchTool : Tool {
         runCatching { github(ctx).branches(args.optString("repository")).any { it.name == args.optString("branch") } }.getOrNull()
 }
 
-/** Writes one bounded text file to drak/* only, with a required approval and current blob SHA for edits. */
+/** Writes one bounded text file to drak/<name> only, with a required approval and current blob SHA for edits. */
 class WriteGitHubWorkFileTool : Tool {
     override val spec = ToolSpec(
         "github_write_drak_file",
-        "Create or update one UTF-8 text source/document file on an existing drak/* work branch. Maximum 20 KB. Never writes to the default branch. For existing files first call github_read_file and pass its blob_sha as expected_sha. The user approval screen shows the exact proposed content.",
+        "Create or update one UTF-8 text source/document file on an existing drak/<name> work branch. Maximum 20 KB. Never writes to the default branch. For existing files first call github_read_file and pass its blob_sha as expected_sha. The user approval screen shows the exact proposed content.",
         objectSchema(
             Triple("repository", "string", REPO),
             Triple("path", "string", "Repository-relative file path."),
-            Triple("branch", "string", "Existing drak/* work branch; default branch is forbidden."),
+            Triple("branch", "string", "Existing drak/<name> work branch; default branch is forbidden."),
             Triple("content", "string", "Complete file content, max 20 KB."),
             Triple("message", "string", "Commit message, max 160 characters."),
             Triple("expected_sha", "string", "Current blob_sha from github_read_file when replacing an existing file; omit for a new file."),
@@ -189,14 +189,14 @@ class WriteGitHubWorkFileTool : Tool {
     }.getOrNull()
 }
 
-/** Opens a draft PR from drak/* to the repository default branch; merging is a separate human action. */
+/** Opens a draft PR from drak/<name> to the repository default branch; merging is a separate human action. */
 class OpenGitHubDraftPullRequestTool : Tool {
     override val spec = ToolSpec(
         "github_open_drak_pull_request",
-        "Open a draft pull request from a drak/* work branch to the repository default branch. Does not merge or publish a release.",
+        "Open a draft pull request from a drak/<name> work branch to the repository default branch. Does not merge or publish a release.",
         objectSchema(
             Triple("repository", "string", REPO),
-            Triple("branch", "string", "Existing drak/* source branch."),
+            Triple("branch", "string", "Existing drak/<name> source branch."),
             Triple("title", "string", "Pull request title."),
             Triple("body", "string", "Summary, tests and known limitations."),
             required = listOf("repository", "branch", "title", "body"),
