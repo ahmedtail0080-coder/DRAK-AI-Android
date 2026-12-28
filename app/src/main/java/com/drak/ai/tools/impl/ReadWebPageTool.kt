@@ -58,7 +58,6 @@ class ReadWebPageTool(
                     .url(current)
                     .header("User-Agent", USER_AGENT)
                     .header("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9")
-                    .header("Accept-Encoding", "gzip")
                     .get()
                     .build()
 
