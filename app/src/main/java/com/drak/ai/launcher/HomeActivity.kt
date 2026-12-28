@@ -128,9 +128,11 @@ private fun HomeRoot(c: AppContainer) {
         favs = if (pkg in favs) favs - pkg else favs + pkg
         c.db.setSetting("favorites", favs.joinToString(","))
     }
-    fun openMain(tab: Int, cmd: String? = null) = ctx.startActivity(
-        Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab).also { if (cmd != null) it.putExtra(MainActivity.EXTRA_COMMAND, cmd) },
-    )
+    fun openMain(tab: Int, cmd: String? = null) {
+        val safeCommand = cmd?.trim()?.take(3000)?.takeIf { it.isNotBlank() }
+        if (safeCommand != null) c.db.setSetting("launcher.pending_command", safeCommand)
+        ctx.startActivity(Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab))
+    }
     fun launch(pkg: String) { c.apps.launch(pkg) }
 
     val categories = remember(apps) { apps.map { categoryName(it.category) }.distinct().sorted() }
