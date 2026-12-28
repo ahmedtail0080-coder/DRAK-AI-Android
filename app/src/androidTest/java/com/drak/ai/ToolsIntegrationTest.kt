@@ -55,7 +55,7 @@ class ToolsIntegrationTest {
     @Test fun deviceInfoReportsRealValues() {
         val r = run("device_info", JSONObject())
         assertEquals(ToolStatus.VERIFIED, r.status)
-        assertTrue(r.text, r.text.contains("android=") && r.text.contains("storage_free="))
+        assertTrue(r.text, r.text.contains("android=") && r.text.contains("storage_free=") && r.text.contains("ram_free=") && r.text.contains("sd_storage="))
     }
 
     @Test fun settingsPageOpensButIsNotClaimedVerified() {
