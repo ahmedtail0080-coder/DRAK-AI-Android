@@ -46,7 +46,7 @@ class WebSearchTool : Tool {
             val results = matches.mapIndexed { index, match ->
                 val raw = Uri.parse(match.groupValues[1])
                 val urlResult = raw.getQueryParameter("uddg") ?: match.groupValues[1]
-                "[$index] ${clean(match.groupValues[2])}\n${Uri.decode(urlResult)}\n${snippets.getOrNull(index).orEmpty()}"
+                "[$index] ${clean(match.groupValues[2])}\n${urlResult}\n${snippets.getOrNull(index).orEmpty()}"
             }
             ToolOutput(true, "نتائج بحث الويب لعبارة: $query\nمقتطفات محرك البحث ليست حقائق مؤكدة؛ افتح المصادر وتحقق من تاريخ النشر وتاريخ الحدث.\n\n" + results.joinToString("\n\n"))
         } catch (e: Exception) {
