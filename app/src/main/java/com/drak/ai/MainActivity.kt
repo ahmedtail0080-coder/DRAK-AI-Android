@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -210,7 +211,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().testTag("drak-root-page-$tab")) {
             com.drak.ai.ui.ScreenShareBanner(vm)
             // Keep opt-in gaze tracking available on Home, Chat and Meeting, not Chat only.
             FaceTrackingEffect(c, lite, characterVisible = tab == TAB_HOME || tab == TAB_CHAT || tab == TAB_ROOM)
