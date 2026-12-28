@@ -45,19 +45,14 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/photo_paths" />
         </provider>
 
-        <!-- Normal app icon opens the lightweight DRAK Core home, not the chat dashboard. -->
+        <!-- The lightweight DRAK home is optional; the standard app icon opens the assistant chat/home UI below. -->
         <activity
             android:name=".launcher.HomeActivity"
             android:exported="true"
-            android:label="DRAK AI"
+            android:label="DRAK AI Home"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- OPTIONAL home-screen role. DISABLED by default: DRAK AI is a normal app and never appears as a home-screen candidate
              until the owner turns this on in Security (PackageManager component switch), then picks it in Android's own Home settings. -->
@@ -80,11 +75,16 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
-        <!-- Internal only (NOT exported): other apps must not be able to inject commands (EXTRA_COMMAND runs the agent). -->
+        <!-- Public launcher entry. Untrusted external EXTRA_COMMAND values are ignored; app-internal command hand-off uses private storage. -->
         <activity
             android:name=".MainActivity"
-            android:exported="false"
+            android:exported="true"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>
