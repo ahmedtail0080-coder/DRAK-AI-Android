@@ -57,13 +57,15 @@ fun MeetingScreen(
 
     val coreState by vm.core.state.collectAsState()
     val speakerStatus by vm.speaker.status.collectAsState()
-    var readAloud by remember(speakerStatus) {
-        mutableStateOf(vm.db.getSetting("meeting.readAloud")?.let { it == "1" } ?: (speakerStatus is com.drak.ai.voice.SpeakerStatus.Ready))
+    val cloudVoice = vm.db.getSetting("voice.cloud") == "1" && vm.keys.openAiKey.isNotBlank()
+    val speechAvailable = speakerStatus is com.drak.ai.voice.SpeakerStatus.Ready || cloudVoice
+    var readAloud by remember(speakerStatus, cloudVoice) {
+        mutableStateOf(vm.db.getSetting("meeting.readAloud")?.let { it == "1" } ?: speechAvailable)
     }
     var lastSpokenMessageId by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(messages.lastOrNull()?.id, readAloud, speakerStatus, voiceOn) {
+    LaunchedEffect(messages.lastOrNull()?.id, readAloud, speakerStatus, voiceOn, cloudVoice) {
         val latest = messages.lastOrNull()
-        if (readAloud && !voiceOn && speakerStatus is com.drak.ai.voice.SpeakerStatus.Ready &&
+        if (readAloud && !voiceOn && speechAvailable &&
             latest != null && !latest.isSystem && latest.speakerId != Ids.MANAGER && latest.id != lastSpokenMessageId) {
             if (vm.speaker.speak(latest.text)) lastSpokenMessageId = latest.id
         }
@@ -117,7 +119,7 @@ fun MeetingScreen(
         // Local Arabic speech for the human: works without an OpenAI audio key when Android has Arabic TTS data installed.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("قراءة ردود المشاركين بصوت دحروجة", fontSize = 11.sp, modifier = Modifier.weight(1f))
-            if (speakerStatus is com.drak.ai.voice.SpeakerStatus.Ready) {
+            if (speechAvailable) {
                 Switch(
                     checked = readAloud,
                     onCheckedChange = {
@@ -132,9 +134,10 @@ fun MeetingScreen(
                 }
             }
         }
-        if (speakerStatus is com.drak.ai.voice.SpeakerStatus.Unavailable) {
-            Text("الصوت المحلي غير جاهز: ثبّت بيانات الصوت العربي من إعدادات الهاتف. سيظل نص الاجتماع يعمل.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+        if (speakerStatus is com.drak.ai.voice.SpeakerStatus.Unavailable && !cloudVoice) {
+            Text("الصوت المحلي غير جاهز: ثبّت بيانات الصوت العربي أو فعّل الصوت السحابي من محادثة دحروجة. سيظل نص الاجتماع يعمل.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
         }
+        if (cloudVoice) Text("النطق السحابي عبر OpenAI مفعّل؛ قد تُحتسب رسوم API على الردود الصوتية.", fontSize = 10.sp, color = MaterialTheme.colorScheme.tertiary)
 
         // Meeting controls
         if (!running) {
