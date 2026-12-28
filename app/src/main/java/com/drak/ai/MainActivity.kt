@@ -93,6 +93,21 @@ class MainActivity : ComponentActivity() {
         var lite by remember { mutableStateOf(c.liteMode()) }
         var dictated by remember { mutableStateOf<String?>(null) }
 
+        // Chat attachments: import from gallery or capture a photo with Android's camera app.
+        val chatImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) vm.loadImage(uri)
+        }
+        val chatCamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+            if (bitmap != null) {
+                val bytes = java.io.ByteArrayOutputStream().use { out ->
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, out)
+                    out.toByteArray()
+                }
+                vm.loadImageBytes(bytes)
+                bitmap.recycle()
+            }
+        }
+
         // Deep links from the launcher
         LaunchedEffect(startTab) { if (startTab in Nav.pageLabels.indices) { tab = startTab; startTab = -1 } }
         LaunchedEffect(startCommand) { startCommand?.let { cmd -> tab = 1; vm.ask("auto", cmd); startCommand = null } }
@@ -160,7 +175,10 @@ class MainActivity : ComponentActivity() {
             when (tab) {
                 TAB_HOME -> HomeScreen(vm, lite, onMeeting = { tab = TAB_MEETINGS }, onChat = { tab = TAB_CHAT }, onFiles = { tab = TAB_FILES }, onSettings = { tab = TAB_SETTINGS }, onMic = { dictate(); tab = TAB_CHAT })
                 TAB_ROOM -> MeetingScreen(vm, dictated, { dictated = null }, dictate) { tab = TAB_SETTINGS }
-                TAB_CHAT -> ChatScreen(vm, lite, dictated, { dictated = null }, dictate, onConversations = { tab = TAB_CONVS }, onVoiceChat = { if (loop.active) { loop.stop("أوقفتَ المحادثة الصوتية"); dictation.cancel(); vm.speaker.stop() } else if (micGranted()) loop.start() else { voiceChatAfterGrant = true; micPerm.launch(Manifest.permission.RECORD_AUDIO) } }, voiceChatOn = convUi.active)
+                TAB_CHAT -> ChatScreen(vm, lite, dictated, { dictated = null }, dictate, onConversations = { tab = TAB_CONVS }, onVoiceChat = { if (loop.active) { loop.stop("أوقفتَ المحادثة الصوتية"); dictation.cancel(); vm.speaker.stop() } else if (micGranted()) loop.start() else { voiceChatAfterGrant = true; micPerm.launch(Manifest.permission.RECORD_AUDIO) } },
+                    voiceChatOn = convUi.active,
+                    onPickImage = { chatImagePicker.launch("image/*") },
+                    onTakePhoto = { chatCamera.launch(null) })
                 TAB_MODELS -> ModelsScreen(vm)
                 TAB_TASKS -> TasksScreen(vm)
                 TAB_TOOLS -> ToolsScreen(vm)
