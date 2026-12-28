@@ -261,7 +261,7 @@ fun ChatScreen(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
                             enabled = speakerStatus is SpeakerStatus.Ready || (cloudVoice && cloudVoiceAvailable),
                             onClick = { vm.speaker.speak("أهلًا، أنا دحروجة. ده اختبار الصوت.") }
@@ -389,7 +389,7 @@ fun ChatScreen(
 
         // The primary voice and media actions are visible in the chat; none are hidden in advanced settings.
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
