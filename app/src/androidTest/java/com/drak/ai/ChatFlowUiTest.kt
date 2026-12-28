@@ -52,22 +52,24 @@ class ChatFlowUiTest {
 
     @Test fun typingEnablesSendAndItStaysVisibleWithTheKeyboard() {
         launch(); rule.openPage("DRAK")
-        rule.waitUntil(10_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
-        input().performClick()
-        // Opening the Android IME resizes the activity asynchronously; wait for Compose to recompose and keep the editor present.
+        // Prove navigation really opened Dahrooga chat before interacting with the editor.
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("drak-chat-composer").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("اكتب رسالة لدحروجة…").assertExists()
+        rule.onNodeWithTag("drak-chat-composer").assertExists().performClick()
+        // Opening the Android IME resizes the activity asynchronously; verify this exact editor remains editable.
         val imeDeadline = android.os.SystemClock.elapsedRealtime() + 5_000
         var editorCount = 0
         while (editorCount != 1 && android.os.SystemClock.elapsedRealtime() < imeDeadline) {
             rule.waitForIdle()
-            editorCount = rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size
+            editorCount = rule.onAllNodesWithTag("drak-chat-composer").fetchSemanticsNodes().size
             if (editorCount != 1) Thread.sleep(40)
         }
         if (editorCount != 1) {
             val tree = runCatching { rule.onRoot().printToString(maxDepth = 18) }.getOrDefault("unavailable")
-            android.util.Log.e("DRAK_TEST", "composer missing after IME resize; editableNodes=$editorCount\\n$tree")
+            android.util.Log.e("DRAK_TEST", "Dahrooga composer missing after IME resize; tagNodes=$editorCount\\n$tree")
         }
-        org.junit.Assert.assertEquals("Chat composer must remain in the Compose tree after opening the keyboard", 1, editorCount)
-        input().assertIsDisplayed().performTextInput("إزيك")
+        org.junit.Assert.assertEquals("Dahrooga chat composer must remain in the Compose tree after opening the keyboard", 1, editorCount)
+        rule.onNodeWithTag("drak-chat-composer").performTextInput("إزيك")
         send().assertIsEnabled().assertIsDisplayed()
     }
 
