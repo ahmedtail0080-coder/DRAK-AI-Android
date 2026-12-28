@@ -86,6 +86,13 @@ fun ChatScreen(
     val attachedImage by vm.pendingImage.collectAsState()
     val conv = remember(convId, busy, tick) { vm.db.conversations.get(convId) }
     val project = remember(conv?.projectId, tick) { conv?.projectId?.let { vm.db.projects.get(it)?.name } }
+        val imageRouteReady = when {
+            attachedImage == null -> true
+            choice != "auto" -> vm.providers.info(choice)?.let { it.config.enabled && it.hasKey && it.caps.images } == true
+            vm.db.getSetting("brain.arabicBridge") == "1" -> usable.any { it.config.id == com.drak.ai.model.Ids.GEMINI && it.caps.images }
+            vm.db.getSetting("brain.cloudFallback") == "1" -> usable.any { it.caps.images }
+            else -> vm.providers.info(com.drak.ai.model.Ids.DRAK)?.let { it.config.enabled && it.hasKey && it.caps.images } == true
+        }
 
     Column(
         Modifier.fillMaxSize()
@@ -428,13 +435,6 @@ fun ChatScreen(
             }
         }
 
-        val imageRouteReady = when {
-            attachedImage == null -> true
-            choice != "auto" -> vm.providers.info(choice)?.let { it.config.enabled && it.hasKey && it.caps.images } == true
-            vm.db.getSetting("brain.arabicBridge") == "1" -> usable.any { it.config.id == com.drak.ai.model.Ids.GEMINI && it.caps.images }
-            vm.db.getSetting("brain.cloudFallback") == "1" -> usable.any { it.caps.images }
-            else -> vm.providers.info(com.drak.ai.model.Ids.DRAK)?.let { it.config.enabled && it.hasKey && it.caps.images } == true
-        }
         if (attachedImage != null && !imageRouteReady) {
             Text(
                 "الصورة جاهزة، لكن المسار الحالي لا يدعم الصور. افتح «خيارات» واختر OpenAI أو Claude أو Gemini. لن تُرسل الصورة تلقائيًا إلى مزود آخر.",
