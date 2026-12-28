@@ -85,7 +85,11 @@ class MainActivity : ComponentActivity() {
 
     private fun readIntent(i: Intent?) {
         startTab = i?.getIntExtra(EXTRA_TAB, -1) ?: -1
-        startCommand = i?.getStringExtra(EXTRA_COMMAND)
+        // Commands are consumed once from app-private storage written only by our own HomeActivity.
+        // Never execute arbitrary EXTRA_COMMAND values supplied to the exported launcher Activity.
+        val db = applicationContext.container.db
+        startCommand = db.getSetting("launcher.pending_command")?.takeIf { it.isNotBlank() }
+        if (startCommand != null) db.setSetting("launcher.pending_command", "")
     }
 
     @Composable
