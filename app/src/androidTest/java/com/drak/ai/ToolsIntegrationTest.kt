@@ -87,6 +87,17 @@ class ToolsIntegrationTest {
         assertTrue(rejected.text.contains("HTTPS"))
     }
 
+
+    @Test fun alarmToolRequiresApprovalAndRejectsInvalidTime() {
+        val spec = registry.all.firstOrNull { it.spec.name == "set_alarm" }?.spec
+            ?: error("alarm tool must be wired into the default app registry")
+        assertEquals(Risk.MEDIUM, spec.risk)
+        assertTrue(spec.requiresApproval)
+        val invalid = run("set_alarm", JSONObject().put("hour", 24).put("minute", 0))
+        assertEquals(ToolStatus.FAILED, invalid.status)
+        assertTrue(invalid.text.contains("وقت المنبّه"))
+    }
+
     @Test fun appCatalogListsLauncherApps() {
         val apps = AndroidAppCatalog(ctx).all()
         assertTrue("emulator should have at least one launcher app", apps.isNotEmpty())
