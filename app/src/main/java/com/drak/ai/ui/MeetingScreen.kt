@@ -178,12 +178,14 @@ fun MeetingScreen(
         }
 
         if (running) {
-            Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(target == null, { target = null }, label = { Text("للجميع") })
-                participants.filter { !it.isManager }.forEach { p ->
-                    FilterChip(target == p.id, { target = p.id }, label = { Text(p.displayName) })
+            if (!composerFocused) {
+                Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(target == null, { target = null }, label = { Text("للجميع") })
+                    participants.filter { !it.isManager }.forEach { p ->
+                        FilterChip(target == p.id, { target = p.id }, label = { Text(p.displayName) })
+                    }
+                    TextButton(onClick = { if (input.isNotBlank()) { m.approve(input); input = "" } }) { Text("اعتماد قرار") }
                 }
-                TextButton(onClick = { if (input.isNotBlank()) { m.approve(input); input = "" } }) { Text("اعتماد قرار") }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(input, { input = it }, placeholder = { Text("اكتب أمرًا أو سؤالًا…") },
