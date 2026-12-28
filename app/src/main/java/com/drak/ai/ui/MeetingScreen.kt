@@ -77,6 +77,9 @@ fun MeetingScreen(
     val coreLevel by vm.core.level.collectAsState()
     val coreReal by vm.core.levelReal.collectAsState()
     Column(Modifier.fillMaxSize().navigationBarsPadding().padding(12.dp)) {
+        // Reserve the bottom composer independently from the transcript. With adjustResize,
+        // the transcript absorbs the height change instead of pushing the focused editor off-screen.
+        Column(Modifier.weight(1f).fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Dahrooga stays on screen the whole meeting (never recreated per participant); her expression is the real core state.
             CharacterFace(vm.container, if (running && coreState == com.drak.ai.orb.CoreState.IDLE) com.drak.ai.orb.CoreState.MEETING else coreState, coreLevel, coreReal, animated = true, size = 56.dp)
@@ -177,16 +180,17 @@ fun MeetingScreen(
             items(messages, key = { it.id }) { MessageBubble(it) }
         }
 
-        if (running) {
-            if (!composerFocused) {
-                Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(target == null, { target = null }, label = { Text("للجميع") })
-                    participants.filter { !it.isManager }.forEach { p ->
-                        FilterChip(target == p.id, { target = p.id }, label = { Text(p.displayName) })
-                    }
-                    TextButton(onClick = { if (input.isNotBlank()) { m.approve(input); input = "" } }) { Text("اعتماد قرار") }
+        if (running && !composerFocused) {
+            Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(target == null, { target = null }, label = { Text("للجميع") })
+                participants.filter { !it.isManager }.forEach { p ->
+                    FilterChip(target == p.id, { target = p.id }, label = { Text(p.displayName) })
                 }
+                TextButton(onClick = { if (input.isNotBlank()) { m.approve(input); input = "" } }) { Text("اعتماد قرار") }
             }
+        }
+        } // End the flexible transcript/controls region; keep the active editor outside it.
+        if (running) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(input, { input = it }, placeholder = { Text("اكتب أمرًا أو سؤالًا…") },
                     modifier = Modifier.weight(1f).testTag("drak-meeting-composer").onFocusChanged { composerFocused = it.isFocused || it.hasFocus }, maxLines = 3)
