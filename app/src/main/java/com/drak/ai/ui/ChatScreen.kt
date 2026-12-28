@@ -89,8 +89,8 @@ fun ChatScreen(
     Column(
         Modifier.fillMaxSize()
             .background(ChatBackground)
+            // MainActivity uses android:windowSoftInputMode="adjustResize"; do not apply imePadding a second time.
             .navigationBarsPadding()
-            .imePadding()
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
