@@ -31,6 +31,7 @@ fun MeetingScreen(
     onDictate: () -> Unit,
     onSettings: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val m = vm.manager
     val messages by m.messages.collectAsState()
     val speaking by m.speaking.collectAsState()
@@ -124,7 +125,7 @@ fun MeetingScreen(
                     }
                 )
             } else {
-                TextButton(onClick = { com.drak.ai.voice.VoiceSetup.open(androidx.compose.ui.platform.LocalContext.current) }) {
+                TextButton(onClick = { com.drak.ai.voice.VoiceSetup.open(context) }) {
                     Text("إعداد صوت العربية")
                 }
             }
@@ -165,7 +166,6 @@ fun MeetingScreen(
                 participants.filter { !it.isManager }.forEach { p ->
                     FilterChip(target == p.id, { target = p.id }, label = { Text(p.displayName) })
                 }
-                Spacer(Modifier.weight(1f))
                 TextButton(onClick = { if (input.isNotBlank()) { m.approve(input); input = "" } }) { Text("اعتماد قرار") }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
