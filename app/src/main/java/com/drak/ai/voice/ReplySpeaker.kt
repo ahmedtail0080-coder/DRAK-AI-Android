@@ -98,18 +98,20 @@ class AndroidTts(context: Context, onInit: (Int) -> Unit, private val events: Tt
  */
 class ReplySpeaker(
     private val core: CoreController,
-    private val factory: TtsFactory,
     private val cloudContext: Context? = null,
     private val cloudApiKey: () -> String = { "" },
     private val cloudEnabled: () -> Boolean = { false },
+    private val factory: TtsFactory,
 ) {
+    constructor(core: CoreController, factory: TtsFactory) : this(core, null, { "" }, { false }, factory)
+
     constructor(context: Context, core: CoreController) :
-        this(core, { init, ev -> AndroidTts(context.applicationContext, init, ev) }, context.applicationContext)
+        this(core, context.applicationContext, { "" }, { false }, { init, ev -> AndroidTts(context.applicationContext, init, ev) })
 
     constructor(context: Context, core: CoreController, apiKey: () -> String, cloudEnabled: () -> Boolean) :
-        this(core, { init, ev -> AndroidTts(context.applicationContext, init, ev) }, context.applicationContext, apiKey, cloudEnabled)
+        this(core, context.applicationContext, apiKey, cloudEnabled, { init, ev -> AndroidTts(context.applicationContext, init, ev) })
 
-    private val cloudScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val cloudScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     private var cloudJob: Job? = null
 
     private val _status = MutableStateFlow<SpeakerStatus>(SpeakerStatus.Starting)
@@ -284,6 +286,6 @@ class ReplySpeaker(
         runCatching { engine?.stop(); engine?.shutdown() }
         engine = null
         finish()
-        cloudScope.cancel()
+        if (cloudScope.isInitializedCompat()) cloudScope.cancel()
     }
 }
