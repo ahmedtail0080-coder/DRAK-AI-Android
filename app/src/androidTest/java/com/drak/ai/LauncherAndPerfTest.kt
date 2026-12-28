@@ -1,9 +1,11 @@
 package com.drak.ai
 
+import android.content.Intent
 import android.os.Debug
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,6 +27,26 @@ class LauncherAndPerfTest {
 
     @Test fun homeActivityStarts() {
         ActivityScenario.launch(HomeActivity::class.java).use { assertEquals(Lifecycle.State.RESUMED, it.state) }
+    }
+
+
+    @Test fun normalAppIconOpensTheAssistantNotTheOptionalPhoneHome() {
+        val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(ctx.packageName)
+        val matches = ctx.packageManager.queryIntentActivities(launch, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+        assertEquals("the DRAK assistant must be the sole normal app-icon entry",
+            listOf(MainActivity::class.java.name), matches.map { it.activityInfo.name })
+    }
+
+    @Test fun exportedLauncherIgnoresUntrustedExternalCommandExtra() {
+        val marker = "DRAK_EXTERNAL_COMMAND_MUST_NOT_EXECUTE_9274"
+        val intent = Intent(ctx, MainActivity::class.java).putExtra("drak.command", marker)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            scenario.onActivity { activity ->
+                val vm = ViewModelProvider(activity)[com.drak.ai.ui.MeetingViewModel::class.java]
+                assertFalse("an external intent must never run an agent command",
+                    vm.agent.lines.value.any { it.text.contains(marker) })
+            }
+        }
     }
 
     @Test fun originalLauncherCanBeFound() {
