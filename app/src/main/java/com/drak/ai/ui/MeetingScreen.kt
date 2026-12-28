@@ -52,6 +52,7 @@ fun MeetingScreen(
     var target by remember { mutableStateOf<String?>(null) } // null = all
     val list = rememberLazyListState()
     var composerFocused by remember { mutableStateOf(false) }
+    var topicFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.refreshMeetingParticipants() }
     LaunchedEffect(voiceAvailable) { voiceOn = voiceAvailable; m.voiceOn = voiceAvailable }
@@ -88,7 +89,7 @@ fun MeetingScreen(
             TextButton(onClick = onSettings) { Text("الإعدادات") }
         }
 
-        if (!composerFocused) {
+        if (!composerFocused && !topicFocused) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("المشاركون", fontSize = 12.sp, modifier = Modifier.weight(1f))
             TextButton(enabled = !running, onClick = {
@@ -143,15 +144,17 @@ fun MeetingScreen(
         }
         if (cloudVoice) Text("النطق السحابي عبر OpenAI مفعّل؛ قد تُحتسب رسوم API على الردود الصوتية.", fontSize = 10.sp, color = MaterialTheme.colorScheme.tertiary)
 
+        }
+
         // Meeting controls
         if (!running) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(topic, { topic = it }, label = { Text("موضوع الاجتماع") }, singleLine = true,
-                    modifier = Modifier.weight(1f).testTag("drak-meeting-topic"))
+                    modifier = Modifier.weight(1f).testTag("drak-meeting-topic").onFocusChanged { topicFocused = it.isFocused || it.hasFocus })
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = { m.start(topic) }, modifier = Modifier.testTag("drak-meeting-start")) { Text("بدء الاجتماع") }
             }
-        } else {
+        } else if (!composerFocused) {
             FlowRowCompat {
                 FilterChip(
                     selected = voiceOn,
@@ -168,8 +171,6 @@ fun MeetingScreen(
                 AssistChip(onClick = { m.interrupt() }, label = { Text("⏸ مقاطعة") })
                 AssistChip(onClick = { m.stop() }, label = { Text("⏹ إنهاء") })
             }
-        }
-
         }
 
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
