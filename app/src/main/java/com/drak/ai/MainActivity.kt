@@ -130,11 +130,11 @@ class MainActivity : ComponentActivity() {
                     if (voiceTarget == "meeting") {
                         val hasParticipant = vm.manager.participants.any { p -> !p.isManager && vm.manager.enabledMap.value[p.id] == true }
                         if (!vm.manager.running.value) {
-                            loopRef?.stop("ابدأ الاجتماع أولًا قبل التحدث مع المشاركين.")
-                            false
+                            loopRef?.onReply(false, false)
+                            true
                         } else if (!hasParticipant) {
-                            loopRef?.stop("لا يوجد نموذج مفعّل في غرفة الاجتماع. فعّل نموذجًا أولًا.")
-                            false
+                            loopRef?.onReply(false, false)
+                            true
                         } else {
                             vm.manager.managerSays(t)
                             true
