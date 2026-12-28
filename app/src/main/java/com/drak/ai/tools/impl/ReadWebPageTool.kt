@@ -194,7 +194,7 @@ internal object WebPageExtractor {
     private fun plainText(value: String): String = decodeEntities(
         value.replace(Regex("""(?is)<[^>]+>"""), " ")
             .replace(Regex("""[ \t\x0B\f\r]+"""), " ")
-            .replace(Regex(""" *\n *"""), "\\n")
+            .replace(Regex(""" *\n *"""), "\n")
     ).replace(Regex("""\n{3,}"""), "\n\n").trim()
 
     private fun decodeEntities(value: String): String = Regex("""&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos|nbsp);""")
