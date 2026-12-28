@@ -56,7 +56,17 @@ class ChatFlowUiTest {
         rule.onNodeWithTag("drak-root-page-${MainActivity.TAB_CHAT}").assertExists()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("drak-chat-composer").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("اكتب رسالة لدحروجة…").assertExists()
-        rule.onNodeWithTag("drak-chat-composer").assertExists().performClick()
+        val editorNode = rule.onNodeWithTag("drak-chat-composer")
+        val editorBounds = editorNode.fetchSemanticsNode().boundsInRoot
+        val rootBounds = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        android.util.Log.i("DRAK_TEST", "before IME: editorBounds=$editorBounds rootBounds=$rootBounds")
+        editorNode.assertExists().performClick()
+        rule.waitForIdle()
+        val pageAfterTap = (0..19).firstOrNull { page ->
+            rule.onAllNodesWithTag("drak-root-page-$page").fetchSemanticsNodes().isNotEmpty()
+        }
+        android.util.Log.i("DRAK_TEST", "after composer tap: activePage=$pageAfterTap expected=${MainActivity.TAB_CHAT}")
+        org.junit.Assert.assertEquals("Tapping the Dahrooga composer must not navigate away from chat", MainActivity.TAB_CHAT, pageAfterTap)
         // Opening the Android IME resizes the activity asynchronously; verify this exact editor remains editable.
         val imeDeadline = android.os.SystemClock.elapsedRealtime() + 5_000
         var editorCount = 0
