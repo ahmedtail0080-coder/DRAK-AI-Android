@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,9 +70,11 @@ fun HomeScreen(
             }
             Spacer(Modifier.weight(0.35f))
             // character + portal
-            Box(Modifier.fillMaxWidth().weight(3f), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(3f), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) { drawPortal(pulse, lite) }
-                CharacterFace(vm.container, state, level, levelReal, animated = !lite, size = 230.dp)
+                // Size is constrained by both the available width and height, so the orb cannot spill off small phones.
+                val orbSize = minOf(maxWidth * 0.60f, maxHeight * 0.72f, 180.dp)
+                CharacterFace(vm.container, state, level, levelReal, animated = !lite, size = orbSize)
             }
             // status chip
             Row(
@@ -83,24 +87,32 @@ fun HomeScreen(
                 Text(hs.label, color = Color.White, fontSize = 14.sp)
             }
             Spacer(Modifier.height(12.dp))
-            // greeting card (opens the chat)
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0x22183A9C))
-                    .border(1.dp, Blue.copy(alpha = 0.45f), RoundedCornerShape(22.dp)).clickable(onClick = onChat).padding(16.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .background(Color(0x22183A9C))
+                    .border(1.dp, Blue.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("مرحبًا بك 👋", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("أنا دحروجة.. دائمًا هنا من أجلك. اضغط هنا لنتحدث.", color = Color(0xFFE1F3F0), fontSize = 14.sp)
+                Text("مرحبًا، أنا دحروجة 👋", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("تحدث معي كتابةً أو بالصوت، أو افتح غرفة الاجتماعات.", color = Color(0xFFE1F3F0), fontSize = 12.sp)
             }
-            Spacer(Modifier.height(14.dp))
-            // primary action
-            Box(
-                Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(30.dp))
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF0C2A7A), Color(0xFF1A3FB0), Color(0xFF3A2A9C))))
-                    .border(1.5.dp, Cyan.copy(alpha = 0.7f), RoundedCornerShape(30.dp))
-                    .semantics { role = Role.Button; contentDescription = "اجتمع" }.clickable(onClick = onMeeting),
-                contentAlignment = Alignment.Center,
-            ) { Text("اجتمع", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = onChat,
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = RoundedCornerShape(24.dp)
+            ) {
+                Text("ابدأ محادثة مع دحروجة", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(
+                onClick = onMeeting,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(22.dp)
+            ) {
+                Text("غرفة الاجتماعات", fontSize = 15.sp)
+            }
+            Spacer(Modifier.height(8.dp))
             // bottom bar: files · waveform · mic
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon("الملفات", onFiles, 52.dp) { FolderIcon(it) }
