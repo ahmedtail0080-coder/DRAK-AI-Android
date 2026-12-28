@@ -83,30 +83,43 @@ class DrakAgent(
     fun decide(allow: Boolean) { _pending.value?.decision?.complete(allow) }
 
     /** @param choice "auto" (router decides) or a provider id. */
-    suspend fun ask(choice: String, text: String): AgentReply {
+     suspend fun ask(choice: String, text: String, images: List<com.drak.ai.model.ImagePart> = emptyList()): AgentReply {
         _busy.value = true
-        add(true, text)
-        val tid = db.createAgentTask(text, registry.executionMode.name, choice)
+        val visibleText = text.trim() + if (images.isNotEmpty()) "\n[صورة مرفقة]" else ""
+        add(true, visibleText)
+        val tid = db.createAgentTask(visibleText, registry.executionMode.name, choice)
         core.begin("agent", CoreState.THINKING)
         try {
             if (!online()) {
                 // A configured local OpenAI-compatible server may still be reachable offline.
                 db.addTaskEvent(tid, "network", "offline; attempting configured providers including local endpoints")
             }
-            val order = providerOrder(choice)
+            val configuredOrder = providerOrder(choice)
+            // Images are sent only to an explicitly selected/allowed provider whose advertised model family supports vision.
+            // A private OpenAI-compatible DRAK endpoint is not assumed to support images.
+            val order = if (images.isEmpty()) configuredOrder else configuredOrder.filter { providers.info(it)?.caps?.images == true }
             if (order.isEmpty()) {
-                db.setAgentTaskStatus(tid, TaskStatus.FAILED, error = "no provider")
+                db.setAgentTaskStatus(tid, TaskStatus.FAILED, error = if (images.isNotEmpty()) "no vision-capable provider in the selected route" else "no provider")
                 core.error("agent")
-                val msg = if (choice == "auto" && db.getSetting("brain.arabicBridge") != "1" && db.getSetting("brain.cloudFallback") != "1")
-                    "عقل DRAK غير مضبوط أو معطّل، ولم تفعّل الرجوع إلى مزودات الشركات، فلن أرسل رسالتك إلى جهة خارجية. اضبط خادم DRAK LLM من تبويب النماذج، أو اختر مزودًا صراحةً."
-                else "لا يوجد مزود جاهز: أدخل مفتاحًا وفعّل مزودًا من تبويب النماذج."
+                val msg = when {
+                    images.isNotEmpty() -> "الصورة جاهزة، لكن المزود المختار لا يعلن دعم الصور. افتح «خيارات» واختر مزودًا يدعم الصور مثل OpenAI أو Claude أو Gemini. لن أرسل الصورة تلقائيًا إلى مزود آخر."
+                    choice == "auto" && db.getSetting("brain.arabicBridge") != "1" && db.getSetting("brain.cloudFallback") != "1" ->
+                        "عقل DRAK غير مضبوط أو معطّل، ولم تفعّل الرجوع إلى مزودات الشركات، فلن أرسل رسالتك إلى جهة خارجية. اضبط خادم DRAK LLM من تبويب النماذج، أو اختر مزودًا صراحةً."
+                    else -> "لا يوجد مزود جاهز: أدخل مفتاحًا وفعّل مزودًا من تبويب النماذج."
+                }
                 return reply(msg, false)
             }
             var lastError = ""
             for (pid in order) {
                 db.addTaskEvent(tid, "provider", pid)
                 try {
+                    if (images.isNotEmpty() && providers.info(pid)?.caps?.images != true) continue
                     val history = ContextWindow.fit(_lines.value.takeLast(16).map { ChatTurn(if (it.fromUser) "user" else "assistant", it.text) }, db.getSetting("brain.contextChars")?.toIntOrNull() ?: ContextWindow.DEFAULT_CHARS)
+                    val modelTurns = normalize(history).toMutableList()
+                    if (images.isNotEmpty()) {
+                        val lastUser = modelTurns.indexOfLast { it.role == "user" }
+                        if (lastUser >= 0) modelTurns[lastUser] = modelTurns[lastUser].copy(images = images)
+                    }
                     var verified = 0 // evidence for the charter: only VERIFIED tool results back an "I did it" claim
                     val session = ToolSession(registry.enabledSpecs()) { name, args ->
                         core.begin("agent", CoreState.EXECUTING)
@@ -123,7 +136,7 @@ class DrakAgent(
                         override = { reason -> approve(tid, ToolSpec("budget_override", reason, "{}", Risk.HIGH), JSONObject().put("reason", reason)) },
                         onWarning = { w -> db.addTaskEvent(tid, "budget_warning", w) },
                     )
-                    val out = withContext(usageCtx) { providers.live(pid).reply(system(), normalize(history), session) }
+                    val out = withContext(usageCtx) { providers.live(pid).reply(system(), modelTurns, session) }
                     val review = Charter.review(out, Charter.Evidence(verified))
                     if (!review.clean) db.audit("agent", tid.toString(), "charter", "", "CHARTER_" + review.reasons.joinToString("+") { it.name }, "provider=$pid")
                     db.setAgentTaskStatus(tid, TaskStatus.COMPLETED, result = review.text)
@@ -283,7 +296,13 @@ class DrakAgent(
     /** A turn answered on the device (stop/forget commands): no model, no tool, shown and stored like any exchange. */
     fun localExchange(user: String, answer: String) { add(true, user); add(false, answer) }
 
-    private fun system() = SYSTEM + continuityBlock() + personaBlock() + memoryBlock() + "\nCurrent execution mode: ${registry.executionMode.name}. " +
+    private fun system() = SYSTEM + continuityBlock() + personaBlock() + memoryBlock() +
+        "\nAvailable DRAK actions (the exact enabled tool list is supplied separately with this request): " +
+        "you are not a text-only chatbot. When the owner asks you to do something, inspect the enabled tools and use the matching tool rather than claiming you cannot act. " +
+        "The app may be able to open installed apps/settings, create and search notes/tasks/memory, inspect device information, manage project files/checkpoints, and inspect or run the owner's GitHub workflows. " +
+        "Only claim capabilities present in the actual tool list; if a capability is missing, name the missing permission, provider support, connector, or tool. " +
+        "Project-file writes remain previewed and require the owner's approval; sensitive or external actions remain gated. " +
+        "\nCurrent execution mode: ${registry.executionMode.name}. " +
         "In PROPOSE mode tools return STATUS: PROPOSED and nothing is executed: present the proposed steps to the user. " +
         "In READ_ONLY mode only read tools work; explain that changes are not allowed."
 
