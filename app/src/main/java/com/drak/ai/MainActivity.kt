@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(startCommand) { startCommand?.let { cmd -> tab = 1; vm.ask("auto", cmd); startCommand = null } }
 
         var loopRef by remember { mutableStateOf<com.drak.ai.voice.ConversationLoop?>(null) }
+        var voiceTarget by remember { mutableStateOf("chat") } // chat | meeting; the same mic is never routed to both
         val dictation = remember {
             com.drak.ai.voice.Dictation(
                 c.core, com.drak.ai.voice.AndroidSpeech(this@MainActivity),
@@ -125,16 +126,45 @@ class MainActivity : ComponentActivity() {
         val loop = remember {
             com.drak.ai.voice.ConversationLoop(
                 listen = { if (!micGranted() || !dictation.ui.value.phase.let { it == com.drak.ai.voice.ListenPhase.IDLE }) false else { vm.speaker.stop(); dictation.onPermissionResult(true); dictation.ui.value.phase == com.drak.ai.voice.ListenPhase.LISTENING } },
-                send = { t -> vm.ask("auto", t) { ok, spoke -> loopRef?.onReply(ok, spoke) } },
+                send = { t ->
+                    if (voiceTarget == "meeting") {
+                        val hasParticipant = vm.manager.participants.any { p -> !p.isManager && vm.manager.enabledMap.value[p.id] == true }
+                        if (!vm.manager.running.value) {
+                            loopRef?.stop("ابدأ الاجتماع أولًا قبل التحدث مع المشاركين.")
+                            false
+                        } else if (!hasParticipant) {
+                            loopRef?.stop("لا يوجد نموذج مفعّل في غرفة الاجتماع. فعّل نموذجًا أولًا.")
+                            false
+                        } else {
+                            vm.manager.managerSays(t)
+                            true
+                        }
+                    } else {
+                        vm.ask("auto", t) { ok, spoke -> loopRef?.onReply(ok, spoke) }
+                    }
+                },
             ).also { loopRef = it; loopStopper = { r -> it.stop(r) } }
         }
         val speaking by vm.speaker.speaking.collectAsState()
         val convUi by loop.ui.collectAsState()
-        // spoken reply finished -> listen again; if the voice never starts within 5 s (engine problem) do not hang
-        LaunchedEffect(convUi.phase, speaking) {
-            if (convUi.phase == com.drak.ai.voice.ConvPhase.SPEAKING) {
-                if (speaking) { while (vm.speaker.speaking.value) kotlinx.coroutines.delay(150); kotlinx.coroutines.delay(400); loop.onSpeechDone() }
+        val meetingRoundActive by vm.manager.roundActive.collectAsState()
+        // Chat mode: wait for local TTS to finish before reopening the microphone.
+        LaunchedEffect(convUi.phase, speaking, voiceTarget) {
+            if (voiceTarget == "chat" && convUi.phase == com.drak.ai.voice.ConvPhase.SPEAKING) {
+                if (speaking) { while (vm.speaker.speaking.value) kotlinx.coroutines.delay(150); kotlinx.coroutines.delay(350); loop.onSpeechDone() }
                 else { kotlinx.coroutines.delay(5000); if (!vm.speaker.speaking.value) loop.onSpeechDone() }
+            }
+        }
+        // Meeting mode: one heard utterance is sent to the active meeting, then listening resumes only after its round finishes.
+        LaunchedEffect(convUi.phase, meetingRoundActive, voiceTarget) {
+            if (voiceTarget == "meeting" && convUi.phase == com.drak.ai.voice.ConvPhase.THINKING && !meetingRoundActive) {
+                kotlinx.coroutines.delay(350) // allow the meeting's local spoken reply to start, if enabled
+                val localSpeech = vm.speaker.speaking.value
+                if (localSpeech) {
+                    while (vm.speaker.speaking.value) kotlinx.coroutines.delay(150)
+                    kotlinx.coroutines.delay(300)
+                }
+                loop.onReply(true, localSpeech)
             }
         }
         DisposableEffect(Unit) { onDispose { dictation.shutdown(); dictationRef = null } }
@@ -155,6 +185,22 @@ class MainActivity : ComponentActivity() {
             if (dictation.ui.value.phase != com.drak.ai.voice.ListenPhase.IDLE) dictation.stop()
             else { vm.speaker.stop(); micPerm.launch(Manifest.permission.RECORD_AUDIO) }
         }
+        val toggleVoiceChat: (String) -> Unit = { target ->
+            if (loop.active && voiceTarget == target) {
+                loop.stop("أوقفتَ المحادثة الصوتية")
+                dictation.cancel()
+                vm.speaker.stop()
+            } else {
+                if (loop.active) {
+                    loop.stop("تم تغيير وجهة المحادثة الصوتية")
+                    dictation.cancel()
+                    vm.speaker.stop()
+                }
+                voiceTarget = target
+                if (micGranted()) loop.start()
+                else { voiceChatAfterGrant = true; micPerm.launch(Manifest.permission.RECORD_AUDIO) }
+            }
+        }
 
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             com.drak.ai.ui.ScreenShareBanner(vm)
@@ -174,9 +220,13 @@ class MainActivity : ComponentActivity() {
             }
             when (tab) {
                 TAB_HOME -> HomeScreen(vm, lite, onMeeting = { tab = TAB_MEETINGS }, onChat = { tab = TAB_CHAT }, onFiles = { tab = TAB_FILES }, onSettings = { tab = TAB_SETTINGS }, onMic = { dictate(); tab = TAB_CHAT })
-                TAB_ROOM -> MeetingScreen(vm, dictated, { dictated = null }, dictate) { tab = TAB_SETTINGS }
-                TAB_CHAT -> ChatScreen(vm, lite, dictated, { dictated = null }, dictate, onConversations = { tab = TAB_CONVS }, onVoiceChat = { if (loop.active) { loop.stop("أوقفتَ المحادثة الصوتية"); dictation.cancel(); vm.speaker.stop() } else if (micGranted()) loop.start() else { voiceChatAfterGrant = true; micPerm.launch(Manifest.permission.RECORD_AUDIO) } },
-                    voiceChatOn = convUi.active,
+                TAB_ROOM -> MeetingScreen(
+                    vm, dictated, { dictated = null }, dictate, { tab = TAB_SETTINGS },
+                    onVoiceChat = { toggleVoiceChat("meeting") },
+                    voiceChatOn = convUi.active && voiceTarget == "meeting",
+                )
+                TAB_CHAT -> ChatScreen(vm, lite, dictated, { dictated = null }, dictate, onConversations = { tab = TAB_CONVS }, onVoiceChat = { toggleVoiceChat("chat") },
+                    voiceChatOn = convUi.active && voiceTarget == "chat",
                     onPickImage = { chatImagePicker.launch("image/*") },
                     onTakePhoto = { chatCamera.launch(null) })
                 TAB_MODELS -> ModelsScreen(vm)
