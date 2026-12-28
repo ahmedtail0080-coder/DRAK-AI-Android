@@ -37,15 +37,66 @@ class LauncherAndPerfTest {
             listOf(MainActivity::class.java.name), matches.map { it.activityInfo.name })
     }
 
-    @Test fun exportedLauncherIgnoresUntrustedExternalCommandExtra() {
-        val marker = "DRAK_EXTERNAL_COMMAND_MUST_NOT_EXECUTE_9274"
-        val intent = Intent(ctx, MainActivity::class.java).putExtra("drak.command", marker)
-        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
-            scenario.onActivity { activity ->
-                val vm = ViewModelProvider(activity)[com.drak.ai.ui.MeetingViewModel::class.java]
-                assertFalse("an external intent must never run an agent command",
-                    vm.agent.lines.value.any { it.text.contains(marker) })
+    @Test fun exportedLauncherIgnoresUntrustedExternalCommandAndCannotStealQueuedCommand() {
+        val externalMarker = "DRAK_EXTERNAL_COMMAND_MUST_NOT_EXECUTE_9274"
+        val trustedCommand = "DRAK_TRUSTED_INTERNAL_COMMAND_STAYS_9274"
+        val token = "trusted-one-time-token-9274"
+        val db = (ctx.applicationContext as com.drak.ai.core.DrakApp).container.db
+        db.setSetting("launcher.pending_command", trustedCommand)
+        db.setSetting("launcher.pending_command_at", System.currentTimeMillis().toString())
+        db.setSetting("launcher.pending_command_token", token)
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_COMMAND, externalMarker)
+            .putExtra(MainActivity.EXTRA_INTERNAL_COMMAND_TOKEN, "forged-token")
+        try {
+            ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+                scenario.onActivity { activity ->
+                    val vm = ViewModelProvider(activity)[com.drak.ai.ui.MeetingViewModel::class.java]
+                    assertFalse("an external intent must never run its own command",
+                        vm.agent.lines.value.any { it.text.contains(externalMarker) })
+                    assertFalse("a forged token must not consume the private command",
+                        vm.agent.lines.value.any { it.text.contains(trustedCommand) })
+                    assertEquals(trustedCommand, db.getSetting("launcher.pending_command"))
+                    assertEquals(token, db.getSetting("launcher.pending_command_token"))
+                }
             }
+        } finally {
+            db.setSetting("launcher.pending_command", "")
+            db.setSetting("launcher.pending_command_at", "")
+            db.setSetting("launcher.pending_command_token", "")
+        }
+    }
+
+    @Test fun matchingOneTimeTokenDeliversOnlyThePrivateQueuedCommand() {
+        val trustedCommand = "DRAK_TRUSTED_INTERNAL_COMMAND_9275"
+        val token = "private-one-time-token-9275"
+        val db = (ctx.applicationContext as com.drak.ai.core.DrakApp).container.db
+        db.setSetting("launcher.pending_command", trustedCommand)
+        db.setSetting("launcher.pending_command_at", System.currentTimeMillis().toString())
+        db.setSetting("launcher.pending_command_token", token)
+        val intent = Intent(ctx, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_CHAT)
+            .putExtra(MainActivity.EXTRA_INTERNAL_COMMAND_TOKEN, token)
+        try {
+            ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+                var delivered = false
+                val deadline = android.os.SystemClock.elapsedRealtime() + 10_000
+                while (!delivered && android.os.SystemClock.elapsedRealtime() < deadline) {
+                    inst.waitForIdleSync()
+                    scenario.onActivity { activity ->
+                        val vm = ViewModelProvider(activity)[com.drak.ai.ui.MeetingViewModel::class.java]
+                        delivered = vm.agent.lines.value.any { it.fromUser && it.text == trustedCommand }
+                    }
+                    if (!delivered) android.os.SystemClock.sleep(40)
+                }
+                assertTrue("matching internal one-time token should deliver its queued command", delivered)
+                assertEquals("", db.getSetting("launcher.pending_command"))
+                assertEquals("", db.getSetting("launcher.pending_command_token"))
+            }
+        } finally {
+            db.setSetting("launcher.pending_command", "")
+            db.setSetting("launcher.pending_command_at", "")
+            db.setSetting("launcher.pending_command_token", "")
         }
     }
 
