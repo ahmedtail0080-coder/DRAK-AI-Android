@@ -130,11 +130,15 @@ private fun HomeRoot(c: AppContainer) {
     }
     fun openMain(tab: Int, cmd: String? = null) {
         val safeCommand = cmd?.trim()?.take(3000)?.takeIf { it.isNotBlank() }
+        val intent = Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab)
         if (safeCommand != null) {
+            val token = java.util.UUID.randomUUID().toString()
             c.db.setSetting("launcher.pending_command", safeCommand)
             c.db.setSetting("launcher.pending_command_at", System.currentTimeMillis().toString())
+            c.db.setSetting("launcher.pending_command_token", token)
+            intent.putExtra(MainActivity.EXTRA_INTERNAL_COMMAND_TOKEN, token)
         }
-        ctx.startActivity(Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab))
+        ctx.startActivity(intent)
     }
     fun launch(pkg: String) { c.apps.launch(pkg) }
 
