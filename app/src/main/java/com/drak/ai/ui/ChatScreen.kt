@@ -181,7 +181,7 @@ fun ChatScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         listOf(0.8f, 1.0f, 1.3f).forEach { r ->
-                            FilterChip(rate == r, { rate = r; vm.speaker.rate = r }, label = { Text("\${r}x") })
+                            FilterChip(rate == r, { rate = r; vm.speaker.rate = r }, label = { Text("${r}x") })
                         }
                     }
                     Text("حالة الصوت: $voiceNote", color = ChatMuted, fontSize = 11.sp)
@@ -232,7 +232,7 @@ fun ChatScreen(
             )
         }
         (speakerStatus as? SpeakerStatus.Unavailable)?.let {
-            if (speak) Text("الصوت غير متاح: \${it.reason} — الردود تظهر نصًا.", color = Color(0xFFFFA0A0), fontSize = 11.sp)
+            if (speak) Text("الصوت غير متاح: ${it.reason} — الردود تظهر نصًا.", color = Color(0xFFFFA0A0), fontSize = 11.sp)
         }
 
         if (lines.isEmpty()) {
@@ -382,7 +382,7 @@ fun ChatScreen(
     pending?.let { p ->
         AlertDialog(
             onDismissRequest = { vm.agent.decide(false) },
-            title = { Text("طلب موافقة: \${p.spec.name}") },
+            title = { Text("طلب موافقة: ${p.spec.name}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("الخطورة: " + when (p.spec.risk) {
