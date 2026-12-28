@@ -39,11 +39,24 @@ class MeetingRoomKeyboardUiTest {
 
         rule.onNodeWithTag("drak-meeting-composer").assertExists().performClick()
         rule.waitForIdle()
-        // Focusing the text field causes Compose to recompose for IME/focus state. Reacquire
-        // semantics nodes instead of reusing an interaction bound to the previous tree.
-        rule.waitUntil(5_000) {
-            rule.onAllNodesWithTag("drak-meeting-composer").fetchSemanticsNodes().size == 1
+        // adjustResize and focus changes can rebuild the semantics tree. Reacquire the node
+        // like the chat-composer regression test, and emit the complete tree if it disappears.
+        val imeDeadline = android.os.SystemClock.elapsedRealtime() + 10_000
+        var composerCount = 0
+        while (composerCount != 1 && android.os.SystemClock.elapsedRealtime() < imeDeadline) {
+            rule.waitForIdle()
+            composerCount = rule.onAllNodesWithTag("drak-meeting-composer").fetchSemanticsNodes().size
+            if (composerCount != 1) Thread.sleep(40)
         }
+        if (composerCount != 1) {
+            val activePage = (0..19).firstOrNull { page ->
+                rule.onAllNodesWithTag("drak-root-page-$page").fetchSemanticsNodes().isNotEmpty()
+            }
+            android.util.Log.e("DRAK_TEST", "activePage=$activePage managerRunning=${app.container.core.state.value}; composerTagNodes=$composerCount")
+            val tree = runCatching { rule.onRoot().printToString(maxDepth = 18) }.getOrDefault("unavailable")
+            android.util.Log.e("DRAK_TEST", "Meeting composer after IME resize; tagNodes=$composerCount\\n$tree")
+        }
+        org.junit.Assert.assertEquals("Meeting composer must remain in Compose tree after IME resize", 1, composerCount)
         rule.onNodeWithTag("drak-meeting-composer").assertExists().assertIsDisplayed()
             .performTextInput("اكتب ردًا تجريبيًا")
         rule.onNodeWithTag("drak-meeting-send").assertExists().assertIsDisplayed().assertIsEnabled()
