@@ -187,7 +187,7 @@ internal object WebPageExtractor {
         val content = preferredBlock
             .replace(Regex("""(?is)<!--.*?-->"""), " ")
             .replace(Regex("""(?is)<(script|style|noscript|svg|iframe|form|nav|footer|header|aside|template)[^>]*>.*?</\1>"""), " ")
-            .replace(Regex("""(?is)<br\s*/?>|</(p|div|li|h[1-6]|tr|section|article)>"""), "\\n")
+            .replace(Regex("""(?is)<br\s*/?>|</(p|div|li|h[1-6]|tr|section|article)>"""), "\n")
         return ExtractedPage(url, title, description, published, plainText(content).take(40_000))
     }
 
@@ -195,7 +195,7 @@ internal object WebPageExtractor {
         value.replace(Regex("""(?is)<[^>]+>"""), " ")
             .replace(Regex("""[ \t\x0B\f\r]+"""), " ")
             .replace(Regex(""" *\n *"""), "\\n")
-    ).replace(Regex("""\n{3,}"""), "\\n\\n").trim()
+    ).replace(Regex("""\n{3,}"""), "\n\n").trim()
 
     private fun decodeEntities(value: String): String = Regex("""&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos|nbsp);""")
         .replace(value) { match ->
