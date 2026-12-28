@@ -60,6 +60,9 @@ fun ChatScreen(
     var choice by remember { mutableStateOf("auto") }
     var mode by remember { mutableStateOf(vm.registry.executionMode) }
     var speak by remember(speakerStatus) { mutableStateOf(vm.voiceReplyOn()) }
+    var cloudVoice by remember { mutableStateOf(vm.db.getSetting("voice.cloud") == "1") }
+    val cloudVoiceAvailable = vm.keys.openAiKey.isNotBlank()
+    val speechAvailable = speakerStatus is SpeakerStatus.Ready || (cloudVoice && cloudVoiceAvailable)
     var rate by remember { mutableStateOf(vm.speaker.rate) }
     val usable = remember(tick, busy) { vm.providers.list().filter { it.config.enabled && it.hasKey } }
     val list = rememberLazyListState()
@@ -123,15 +126,17 @@ fun ChatScreen(
                 }
             }
             IconButton(onClick = {
-                if (speakerStatus !is SpeakerStatus.Ready) {
+                if (speakerStatus !is SpeakerStatus.Ready && !cloudVoiceAvailable) {
                     com.drak.ai.voice.VoiceSetup.open(ctx)
+                } else if (speakerStatus !is SpeakerStatus.Ready && !cloudVoice) {
+                    advanced = true
                 } else {
                     speak = !speak
                     vm.db.setSetting("voice.speak", if (speak) "1" else "0")
                     if (!speak) vm.speaker.stop()
                 }
             }) {
-                Text(if (speak && speakerStatus is SpeakerStatus.Ready) "🔊" else "🔇", fontSize = 18.sp)
+                Text(if (speak && speechAvailable) "🔊" else "🔇", fontSize = 18.sp)
             }
             TextButton(onClick = { advanced = !advanced }) {
                 Text(if (advanced) "إخفاء ▲" else "خيارات ▼", color = ChatAccent, fontSize = 12.sp)
@@ -181,6 +186,24 @@ fun ChatScreen(
                             FilterChip(mode == m, { mode = m; vm.registry.executionMode = m }, label = { Text(m.label) })
                         }
                     }
+                    if (cloudVoiceAvailable) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("صوت سحابي من OpenAI", color = ChatText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text("يُرسل نص الرد إلى OpenAI لتحويله إلى صوت؛ قد تُحتسب تكلفة API. مغلق افتراضيًا.", color = ChatMuted, fontSize = 10.sp)
+                            }
+                            Switch(
+                                checked = cloudVoice,
+                                onCheckedChange = {
+                                    cloudVoice = it
+                                    vm.db.setSetting("voice.cloud", if (it) "1" else "0")
+                                    if (!it && speakerStatus !is SpeakerStatus.Ready) vm.speaker.stop()
+                                }
+                            )
+                        }
+                    } else {
+                        Text("الصوت السحابي يحتاج مفتاح OpenAI في الإعدادات. يمكنك تثبيت صوت عربي على الهاتف لاستخدام النطق المحلي دون إرسال النص للصوت السحابي.", color = ChatMuted, fontSize = 10.sp)
+                    }
                     Text("سرعة الصوت", color = ChatMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     Row(
                         Modifier.horizontalScroll(rememberScrollState()),
@@ -215,7 +238,7 @@ fun ChatScreen(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(
-                            enabled = speakerStatus is SpeakerStatus.Ready,
+                            enabled = speakerStatus is SpeakerStatus.Ready || (cloudVoice && cloudVoiceAvailable),
                             onClick = { vm.speaker.speak("أهلًا، أنا دحروجة. ده اختبار الصوت.") }
                         ) { Text("🔈 جرّب الصوت") }
                         OutlinedButton(onClick = onVoiceChat) {
@@ -239,9 +262,11 @@ fun ChatScreen(
             )
         }
         (speakerStatus as? SpeakerStatus.Unavailable)?.let {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("دحروجة لا تستطيع إخراج صوت حتى تثبّت صوتًا عربيًا على الهاتف.", color = Color(0xFFFFA0A0), fontSize = 11.sp, modifier = Modifier.weight(1f))
+            if (!cloudVoice || !cloudVoiceAvailable) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("لا يوجد صوت عربي محلي. ثبّت بيانات العربية أو فعّل صوت OpenAI السحابي من الخيارات.", color = Color(0xFFFFA0A0), fontSize = 11.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = { com.drak.ai.voice.VoiceSetup.open(ctx) }) { Text("إعداد الصوت", color = ChatAccent) }
+            } else {
+                Text("النطق السحابي مفعّل عبر OpenAI وقد تُحتسب رسوم على كل رد صوتي.", color = Color(0xFFFFC080), fontSize = 10.sp)
             }
         }
 
