@@ -115,10 +115,15 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     /** Spoken replies are ON by default when the device really has an Arabic voice (Ready), and stay under the user's explicit choice once they toggle it. */
     fun voiceReplyOn(): Boolean = when (db.getSetting("voice.speak")) { "1" -> true; "0" -> false; else -> speaker.status.value is com.drak.ai.voice.SpeakerStatus.Ready }
     /** @return true only if the request was accepted (not blank, not a duplicate, nothing else running); the caller clears its input box only then. */
-    fun ask(
+    /** Backwards-compatible text/voice entry point used by callers that do not attach media. */
+    fun ask(choice: String, text: String, onDone: ((ok: Boolean, spoke: Boolean) -> Unit)? = null): Boolean =
+        askWithImages(choice, text, emptyList(), onDone)
+
+    /** Chat entry point for a user-approved image attachment. */
+    fun askWithImages(
         choice: String,
         text: String,
-        images: List<com.drak.ai.model.ImagePart> = emptyList(),
+        images: List<com.drak.ai.model.ImagePart>,
         onDone: ((ok: Boolean, spoke: Boolean) -> Unit)? = null,
     ): Boolean {
         if (text.isBlank()) return false
