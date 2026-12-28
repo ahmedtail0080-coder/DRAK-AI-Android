@@ -95,6 +95,8 @@ fun ChatScreen(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // Reserve the composer first at the outer level. The transcript and controls get only the remaining height.
+        Column(Modifier.weight(1f).fillMaxWidth()) {
         // Compact identity header: it yields vertical room to the composer while the keyboard is open.
         Row(
             Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
@@ -440,7 +442,9 @@ fun ChatScreen(
             )
         }
 
-        // Composer: compact text entry with a visible send action.
+        }
+
+        // Composer is outside the weighted content so it always receives a measurable touch target.
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = ChatSurface,
