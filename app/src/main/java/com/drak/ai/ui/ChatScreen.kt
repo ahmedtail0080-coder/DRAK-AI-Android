@@ -374,15 +374,9 @@ fun ChatScreen(
             }
         }
 
-        // Keep the media and voice controls reachable, but reduce their height while typing on small screens.
-        if (composerFocused) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPickImage) { Text("🖼", fontSize = 19.sp) }
-                IconButton(onClick = onTakePhoto) { Text("📷", fontSize = 19.sp) }
-                IconButton(onClick = onDictate) { Text(if (listening) "⏹" else "🎤", fontSize = 19.sp) }
-                IconButton(onClick = onVoiceChat) { Text(if (voiceChatOn) "⏹" else "🎙", fontSize = 19.sp) }
-            }
-        } else {
+        // Media actions are visible before typing; when the keyboard is open the composer gets the full width and height.
+        if (!composerFocused) {
+
         // The primary voice and media actions are visible in the chat; none are hidden in advanced settings.
         Row(
             Modifier.fillMaxWidth(),
@@ -417,6 +411,7 @@ fun ChatScreen(
                 )
             )
         }
+
 
         }
 
@@ -460,7 +455,7 @@ fun ChatScreen(
                     value = input,
                     onValueChange = { input = it },
                     placeholder = { Text("اكتب رسالة لدحروجة…", color = ChatMuted, fontSize = 14.sp) },
-                    modifier = Modifier.weight(1f).onFocusChanged { composerFocused = it.isFocused },
+                    modifier = Modifier.weight(1f).onFocusChanged { composerFocused = it.isFocused || it.hasFocus },
                     maxLines = 3,
                     colors = TextFieldDefaults.colors(
                         focusedTextColor = ChatText,
