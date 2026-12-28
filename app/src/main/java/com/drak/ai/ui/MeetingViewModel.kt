@@ -113,7 +113,12 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     val failedText = MutableStateFlow<String?>(null)
     @Volatile private var asking = false
     /** Spoken replies are ON by default when the device really has an Arabic voice (Ready), and stay under the user's explicit choice once they toggle it. */
-    fun voiceReplyOn(): Boolean = when (db.getSetting("voice.speak")) { "1" -> true; "0" -> false; else -> speaker.status.value is com.drak.ai.voice.SpeakerStatus.Ready }
+    fun voiceReplyOn(): Boolean = when (db.getSetting("voice.speak")) {
+        "1" -> true
+        "0" -> false
+        else -> speaker.status.value is com.drak.ai.voice.SpeakerStatus.Ready ||
+            (db.getSetting("voice.cloud") == "1" && keys.openAiKey.isNotBlank())
+    }
     /** @return true only if the request was accepted (not blank, not a duplicate, nothing else running); the caller clears its input box only then. */
     /** Backwards-compatible text/voice entry point used by callers that do not attach media. */
     fun ask(choice: String, text: String, onDone: ((ok: Boolean, spoke: Boolean) -> Unit)? = null): Boolean =
