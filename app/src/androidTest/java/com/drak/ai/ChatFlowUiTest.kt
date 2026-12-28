@@ -55,8 +55,18 @@ class ChatFlowUiTest {
         rule.waitUntil(10_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         input().performClick()
         // Opening the Android IME resizes the activity asynchronously; wait for Compose to recompose and keep the editor present.
-        rule.waitForIdle()
-        rule.waitUntil(5_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size == 1 }
+        val imeDeadline = android.os.SystemClock.elapsedRealtime() + 5_000
+        var editorCount = 0
+        while (editorCount != 1 && android.os.SystemClock.elapsedRealtime() < imeDeadline) {
+            rule.waitForIdle()
+            editorCount = rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size
+            if (editorCount != 1) Thread.sleep(40)
+        }
+        if (editorCount != 1) {
+            val tree = runCatching { rule.onRoot().printToString(maxDepth = 18) }.getOrDefault("unavailable")
+            android.util.Log.e("DRAK_TEST", "composer missing after IME resize; editableNodes=$editorCount\\n$tree")
+        }
+        org.junit.Assert.assertEquals("Chat composer must remain in the Compose tree after opening the keyboard", 1, editorCount)
         input().assertIsDisplayed().performTextInput("إزيك")
         send().assertIsEnabled().assertIsDisplayed()
     }
