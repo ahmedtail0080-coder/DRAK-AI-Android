@@ -53,6 +53,7 @@ class ChatFlowUiTest {
     @Test fun typingEnablesSendAndItStaysVisibleWithTheKeyboard() {
         launch(); rule.openPage("DRAK")
         // Prove navigation really opened Dahrooga chat before interacting with the editor.
+        rule.onNodeWithTag("drak-root-page-${MainActivity.TAB_CHAT}").assertExists()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("drak-chat-composer").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("اكتب رسالة لدحروجة…").assertExists()
         rule.onNodeWithTag("drak-chat-composer").assertExists().performClick()
@@ -65,6 +66,8 @@ class ChatFlowUiTest {
             if (editorCount != 1) Thread.sleep(40)
         }
         if (editorCount != 1) {
+            val activePage = (0..19).firstOrNull { page -> rule.onAllNodesWithTag("drak-root-page-$page").fetchSemanticsNodes().isNotEmpty() }
+            android.util.Log.e("DRAK_TEST", "activePage=$activePage expected=${MainActivity.TAB_CHAT}")
             val tree = runCatching { rule.onRoot().printToString(maxDepth = 18) }.getOrDefault("unavailable")
             android.util.Log.e("DRAK_TEST", "Dahrooga composer missing after IME resize; tagNodes=$editorCount\\n$tree")
         }
