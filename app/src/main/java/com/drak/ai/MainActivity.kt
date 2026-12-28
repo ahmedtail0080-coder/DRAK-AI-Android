@@ -88,8 +88,11 @@ class MainActivity : ComponentActivity() {
         // Commands are consumed once from app-private storage written only by our own HomeActivity.
         // Never execute arbitrary EXTRA_COMMAND values supplied to the exported launcher Activity.
         val db = applicationContext.container.db
-        startCommand = db.getSetting("launcher.pending_command")?.takeIf { it.isNotBlank() }
-        if (startCommand != null) db.setSetting("launcher.pending_command", "")
+        val queuedAt = db.getSetting("launcher.pending_command_at")?.toLongOrNull()
+        val fresh = queuedAt != null && (System.currentTimeMillis() - queuedAt) in 0..30_000
+        startCommand = if (fresh) db.getSetting("launcher.pending_command")?.takeIf { it.isNotBlank() } else null
+        db.setSetting("launcher.pending_command", "")
+        db.setSetting("launcher.pending_command_at", "")
     }
 
     @Composable
