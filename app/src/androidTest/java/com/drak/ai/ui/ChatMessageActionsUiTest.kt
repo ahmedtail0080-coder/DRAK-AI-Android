@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -36,10 +35,10 @@ class ChatMessageActionsUiTest {
                 ChatCopyButton(fullText, "chat-copy-button")
             }
         }
-        rule.onNodeWithTag("chat-link-body").assertExists().performClick()
+        rule.onNodeWithTag("chat-link-body").performClick()
         assertEquals("https://example.com/help", openedUrl)
 
-        rule.onNodeWithTag("chat-copy-button").assertExists().performClick()
+        rule.onNodeWithTag("chat-copy-button").performClick()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         assertEquals(fullText, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
