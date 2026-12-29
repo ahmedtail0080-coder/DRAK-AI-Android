@@ -295,7 +295,7 @@ class MainActivity : ComponentActivity() {
                 TAB_CONVS -> ConversationsScreen(vm, onOpened = { tab = TAB_CHAT })
                 TAB_PLANS -> PlansScreen(vm)
                 TAB_FILES -> FilesScreen(vm)
-                TAB_DIAG -> DiagnosticsScreen(vm)
+                TAB_DIAG -> DiagnosticsScreen(vm) { tab = TAB_PLANS }
                 TAB_MCP -> McpScreen(vm)
                 TAB_VISION -> com.drak.ai.ui.VisionScreen(vm, lite)
                 TAB_PROJECTS -> ProjectsScreen(vm, onOpenConversation = { tab = TAB_CHAT })

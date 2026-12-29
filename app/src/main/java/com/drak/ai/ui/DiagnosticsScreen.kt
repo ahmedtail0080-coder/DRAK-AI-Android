@@ -16,10 +16,12 @@ import com.drak.ai.diagnostics.DiagnosticsReport
 
 /** Local diagnostics. The report contains no keys or content; copying it is the user's explicit action (nothing is uploaded). */
 @Composable
-fun DiagnosticsScreen(vm: MeetingViewModel) {
+fun DiagnosticsScreen(vm: MeetingViewModel, onOpenPlans: () -> Unit = {}) {
     val app = vm.getApplication<DrakApp>(); val clip = LocalClipboardManager.current
     var local by remember { mutableStateOf(0) }; var copied by remember { mutableStateOf(false) }
     var refreshedAt by remember { mutableStateOf<Long?>(null) }
+    var createdPlanId by remember { mutableStateOf<Long?>(null) }
+    var planError by remember { mutableStateOf<String?>(null) }
     val checking by vm.updateChecking.collectAsState()
     val report = remember(local) {
         val a = vm.db.verifyAudit(); val ps = vm.providers.list()
@@ -65,6 +67,47 @@ fun DiagnosticsScreen(vm: MeetingViewModel) {
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.secondary,
                 )
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        planError = null
+                        runCatching {
+                            val branch = "drak/self-review-" + java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                            val draft = com.drak.ai.brain.ImprovementPlanBuilder.build(
+                                improvement,
+                                vm.registry.enabledSpecs(),
+                                branch,
+                            )
+                            val id = vm.db.plans.createPlan(
+                                goal = draft.title + " • " + draft.branchName,
+                                summary = draft.summary,
+                                conversationId = null,
+                                status = draft.status,
+                                fallback = draft.fallback,
+                                steps = draft.steps,
+                                now = System.currentTimeMillis(),
+                            )
+                            val audited = vm.db.audit(
+                                "agent-plan",
+                                id.toString(),
+                                "IMPROVEMENT_PLAN_PROPOSED",
+                                "owner_review",
+                                "PROPOSED",
+                                "branch=${draft.branchName}; steps=${draft.steps.size}",
+                            )
+                            if (!audited) {
+                                vm.db.plans.delete(id)
+                                throw IllegalStateException("تعذّر تسجيل الخطة في سجل التدقيق؛ لم تُحفظ.")
+                            }
+                            createdPlanId = id
+                        }.onFailure { planError = it.message ?: "تعذّر إنشاء الخطة" }
+                    },
+                ) { Text("إنشاء خطة تحسين للمراجعة") }
+                planError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+                createdPlanId?.let { id ->
+                    Text("أُنشئت خطة مراجعة محلية رقم #$id. لم يُنشأ فرع ولم تُرسل طلبات إلى GitHub.", fontSize = 11.sp)
+                    OutlinedButton(onClick = onOpenPlans, modifier = Modifier.fillMaxWidth()) { Text("فتح خطة التحسين في خطط الوكيل") }
+                }
             }
         }
         HorizontalDivider()
