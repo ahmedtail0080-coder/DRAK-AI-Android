@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drak.ai.model.Ids
 import com.drak.ai.model.Message
+import com.drak.ai.model.Participant
+import com.drak.ai.orb.CoreState
+import com.drak.ai.core.AppContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,60 +100,52 @@ fun MeetingScreen(
         }
 
         if (!composerFocused && !topicFocused) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("المشاركون", fontSize = 12.sp, modifier = Modifier.weight(1f))
-            TextButton(enabled = !running, onClick = {
-                directoryNotice = if (vm.refreshMeetingParticipants()) "تم تحديث قائمة المشاركين من إعدادات المزودين المحلية (لا يجلب نماذج جديدة من الإنترنت)." else "أنه الاجتماع أولًا لتغيير المشاركين."
-            }) { Text("تحديث المشاركين") }
-        }
-        Text("تحديث المشاركين محلي: يعيد قراءة قائمة المزودين المضبوطة في التطبيق ولا يجلب نماذج من الإنترنت.", fontSize = 10.sp)
-        if (!voiceAvailable) Text("صوت الاجتماع يحتاج إعداد مزود OpenAI ومفتاحه (الإعدادات ← النماذج)؛ بدونه يعمل الاجتماع نصًا فقط.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
-        directoryNotice?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) }
+            LiveHolographicMeetingPanel(
+                container = vm.container,
+                running = running,
+                coreState = coreState,
+                level = coreLevel,
+                levelReal = coreReal,
+                participants = participants,
+                enabled = enabled,
+                speaking = speaking,
+                voiceOn = voiceOn,
+                readAloud = readAloud,
+                speechAvailable = speechAvailable,
+                target = target,
+                onSelectTarget = { target = it },
+                isReady = { vm.isMeetingProviderReady(it) },
+                onSetEnabled = { id, on -> m.setEnabled(id, on) },
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("المشاركون والإعدادات", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                TextButton(enabled = !running, onClick = {
+                    directoryNotice = if (vm.refreshMeetingParticipants()) "تم تحديث قائمة المشاركين من إعدادات المزودين المحلية (لا يجلب نماذج جديدة من الإنترنت)." else "أنه الاجتماع أولًا لتغيير المشاركين."
+                }) { Text("تحديث القائمة") }
+            }
+            Text("تحديث المشاركين محليًا فقط؛ لا يجلب نماذج جديدة من الإنترنت.", fontSize = 10.sp)
+            if (!voiceAvailable) Text("صوت تبادل النماذج يحتاج إعداد مزود OpenAI ومفتاحه؛ بدونه يعمل الاجتماع نصًا فقط.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+            directoryNotice?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) }
 
-        // Configured providers, including user-added compatible endpoints.
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            participants.forEach { p ->
-                val isOn = p.isManager || enabled[p.id] == true
-                val ready = p.isManager || vm.isMeetingProviderReady(p.id)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier.size(56.dp).clip(CircleShape)
-                            .background(if (isOn) Color(0xFF3949AB) else Color.DarkGray)
-                            .border(if (speaking == p.id) 3.dp else 0.dp, Color(0xFF69F0AE), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(p.displayName.take(1), fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-                    Text(p.displayName, fontSize = 12.sp)
-                    Text(when { speaking == p.id -> "يتحدث الآن"; !ready -> "غير جاهز"; isOn -> "مفعّل"; else -> "موقوف" },
-                        fontSize = 10.sp, color = if (ready) Color(0xFF69F0AE) else MaterialTheme.colorScheme.error)
-                    if (!p.isManager) Switch(checked = isOn, enabled = ready,
-                        onCheckedChange = { m.setEnabled(p.id, it) }, modifier = Modifier.height(28.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("قراءة ردود المشاركين بصوت دحروجة", fontSize = 11.sp, modifier = Modifier.weight(1f))
+                if (speechAvailable) {
+                    Switch(
+                        checked = readAloud,
+                        onCheckedChange = {
+                            readAloud = it
+                            vm.db.setSetting("meeting.readAloud", if (it) "1" else "0")
+                            if (!it) vm.speaker.stop()
+                        }
+                    )
+                } else {
+                    TextButton(onClick = { com.drak.ai.voice.VoiceSetup.open(context) }) { Text("إعداد صوت العربية") }
                 }
             }
-        }
-
-        // Local Arabic speech for the human: works without an OpenAI audio key when Android has Arabic TTS data installed.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("قراءة ردود المشاركين بصوت دحروجة", fontSize = 11.sp, modifier = Modifier.weight(1f))
-            if (speechAvailable) {
-                Switch(
-                    checked = readAloud,
-                    onCheckedChange = {
-                        readAloud = it
-                        vm.db.setSetting("meeting.readAloud", if (it) "1" else "0")
-                        if (!it) vm.speaker.stop()
-                    }
-                )
-            } else {
-                TextButton(onClick = { com.drak.ai.voice.VoiceSetup.open(context) }) {
-                    Text("إعداد صوت العربية")
-                }
+            if (speakerStatus is com.drak.ai.voice.SpeakerStatus.Unavailable && !cloudVoice) {
+                Text("الصوت المحلي غير جاهز: ثبّت بيانات الصوت العربي أو فعّل الصوت السحابي من محادثة دحروجة. سيظل نص الاجتماع يعمل.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
             }
-        }
-        if (speakerStatus is com.drak.ai.voice.SpeakerStatus.Unavailable && !cloudVoice) {
-            Text("الصوت المحلي غير جاهز: ثبّت بيانات الصوت العربي أو فعّل الصوت السحابي من محادثة دحروجة. سيظل نص الاجتماع يعمل.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
-        }
-        if (cloudVoice) Text("النطق السحابي عبر OpenAI مفعّل؛ قد تُحتسب رسوم API على الردود الصوتية.", fontSize = 10.sp, color = MaterialTheme.colorScheme.tertiary)
-
+            if (cloudVoice) Text("النطق السحابي عبر OpenAI مفعّل؛ قد تُحتسب رسوم API على الردود الصوتية.", fontSize = 10.sp, color = MaterialTheme.colorScheme.tertiary)
         }
 
         // Meeting controls
@@ -237,8 +232,127 @@ private fun MessageBubble(msg: Message) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = align) {
         Column(Modifier.clip(RoundedCornerShape(12.dp)).background(bg).padding(10.dp).widthIn(max = 320.dp)) {
             if (!msg.isSystem) Text(msg.speakerName, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(android.text.format.DateFormat.format("HH:mm:ss", msg.timestamp).toString(), fontSize = 9.sp, color = Color(0xFFB0BEC5))
             Text(msg.text, fontSize = 14.sp)
             msg.heardText?.let { Text("سُمع صوتيًا: $it", fontSize = 11.sp, color = Color(0xFFB0BEC5)) }
+        }
+    }
+}
+
+/**
+ * Compact live room stage for the interactive meeting tab. Participant highlighting is driven
+ * only by MeetingManager's actual speaking/running/enabled/readiness flows; tap a card to route
+ * the existing composer to that participant. The transcript below remains the complete event log.
+ */
+@Composable
+private fun LiveHolographicMeetingPanel(
+    container: AppContainer,
+    running: Boolean,
+    coreState: CoreState,
+    level: Float,
+    levelReal: Boolean,
+    participants: List<Participant>,
+    enabled: Map<String, Boolean>,
+    speaking: String?,
+    voiceOn: Boolean,
+    readAloud: Boolean,
+    speechAvailable: Boolean,
+    target: String?,
+    onSelectTarget: (String?) -> Unit,
+    isReady: (String) -> Boolean,
+    onSetEnabled: (String, Boolean) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x7758BFE8), RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF091B2D)),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CharacterFace(
+                    c = container,
+                    state = if (running && coreState == CoreState.IDLE) CoreState.MEETING else coreState,
+                    level = level,
+                    levelReal = levelReal,
+                    animated = true,
+                    size = 78.dp,
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("غرفة الاجتماع الهولوجرامية", color = Color(0xFF9FEAFF), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(if (running) "جلسة مباشرة • ${coreState.label}" else "المساحة جاهزة لبدء الاجتماع", color = Color(0xFFBDD3E2), fontSize = 10.sp)
+                    Text(
+                        when {
+                            speaking != null -> "المتحدث الحالي: ${participants.firstOrNull { it.id == speaking }?.displayName ?: speaking}"
+                            running -> "لا يوجد متحدث في هذه اللحظة"
+                            else -> "دحروجة جاهزة مع قائمة المشاركين المضبوطة"
+                        },
+                        color = if (speaking != null) Color(0xFF69DFA5) else Color(0xFFBDD3E2),
+                        fontSize = 10.sp,
+                    )
+                    Text(
+                        when {
+                            voiceOn -> "تبادل الصوت بين المشاركين: مفعّل"
+                            readAloud && speechAvailable -> "قراءة الردود: مفعّلة"
+                            else -> "نمط الاجتماع: نصّي"
+                        },
+                        color = Color(0xFF8EB4CE), fontSize = 9.sp,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("المشاركون • اضغط لتوجيه رسالتك", color = Color(0xFF9FEAFF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text(if (target == null) "للجميع" else "موجّه", color = Color(0xFF8EB4CE), fontSize = 9.sp)
+            }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                participants.forEach { participant ->
+                    val isOn = participant.isManager || enabled[participant.id] == true
+                    val ready = participant.isManager || isReady(participant.id)
+                    val isSpeaker = speaking == participant.id
+                    val selected = !participant.isManager && target == participant.id
+                    val tone = when {
+                        isSpeaker -> Color(0xFF69DFA5)
+                        !ready -> Color(0xFFFF8A80)
+                        selected -> Color(0xFF62D6FF)
+                        else -> Color(0xFF58758D)
+                    }
+                    Card(
+                        onClick = { if (!participant.isManager) onSelectTarget(if (selected) null else participant.id) },
+                        modifier = Modifier.width(116.dp).border(1.dp, tone.copy(alpha = 0.8f), RoundedCornerShape(13.dp)),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFF143D57) else Color(0xFF102840)),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(participant.displayName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
+                            Text(
+                                when {
+                                    participant.isManager -> "مدير الاجتماع"
+                                    isSpeaker -> "يتحدث الآن"
+                                    !ready -> "غير جاهز"
+                                    !isOn -> "موقوف"
+                                    running -> "مشارك مفعّل"
+                                    else -> "جاهز"
+                                },
+                                color = tone, fontSize = 9.sp, maxLines = 1,
+                            )
+                            if (!participant.isManager) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (isOn) "مفعّل" else "موقوف", color = Color(0xFF9FB7CB), fontSize = 9.sp, modifier = Modifier.weight(1f))
+                                    Switch(
+                                        checked = isOn,
+                                        enabled = ready && !participant.isManager,
+                                        onCheckedChange = { onSetEnabled(participant.id, it) },
+                                        modifier = Modifier.height(24.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
