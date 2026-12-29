@@ -8,6 +8,13 @@ object CostCalculator {
     private val MILLION = BigDecimal(1_000_000)
 
     fun costMicro(s: UsageSample, p: PriceEntry): Long? {
+        if (p.unit == "AUDIO_SECOND") {
+            val seconds = s.mediaUnits ?: return null
+            if (seconds < 0 || s.mediaUnit != "AUDIO_SECOND") return null
+            val rate = p.mediaMicroPerUnit ?: return null
+            if (rate < 0) return null
+            return runCatching { BigDecimal(seconds).multiply(BigDecimal(rate)).longValueExact() }.getOrNull()
+        }
         val input = s.inputTokens ?: return null
         val output = s.outputTokens ?: return null
         val cached = s.cachedTokens ?: 0
