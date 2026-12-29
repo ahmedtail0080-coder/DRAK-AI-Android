@@ -281,9 +281,9 @@ object PdfText {
         Regex("beginbfrange(.*?)endbfrange", RegexOption.DOT_MATCHES_ALL).findAll(source).forEach { block ->
             val body = block.groupValues[1]
             val arrays = Regex("<($hex)>\\s*<($hex)>\\s*\\[(.*?)]", RegexOption.DOT_MATCHES_ALL)
-            arrays.findAll(body).forEach { m ->
-                val first = m.groupValues[1].toBigIntegerOrNull(16) ?: return@forEach
-                val last = m.groupValues[2].toBigIntegerOrNull(16) ?: return@forEach
+            arrays.findAll(body).forEach arrayRange@ { m ->
+                val first = m.groupValues[1].toBigIntegerOrNull(16) ?: return@arrayRange
+                val last = m.groupValues[2].toBigIntegerOrNull(16) ?: return@arrayRange
                 val width = m.groupValues[1].length
                 val destinations = Regex("<($hex)>").findAll(m.groupValues[3]).map { it.groupValues[1] }.toList()
                 var sourceCode = first
@@ -295,10 +295,10 @@ object PdfText {
                 }
             }
             val withoutArrays = arrays.replace(body, "")
-            Regex("<($hex)>\\s*<($hex)>\\s*<($hex)>").findAll(withoutArrays).forEach { m ->
-                val first = m.groupValues[1].toBigIntegerOrNull(16) ?: return@forEach
-                val last = m.groupValues[2].toBigIntegerOrNull(16) ?: return@forEach
-                val destination = m.groupValues[3].toBigIntegerOrNull(16) ?: return@forEach
+            Regex("<($hex)>\\s*<($hex)>\\s*<($hex)>").findAll(withoutArrays).forEach scalarRange@ { m ->
+                val first = m.groupValues[1].toBigIntegerOrNull(16) ?: return@scalarRange
+                val last = m.groupValues[2].toBigIntegerOrNull(16) ?: return@scalarRange
+                val destination = m.groupValues[3].toBigIntegerOrNull(16) ?: return@scalarRange
                 val width = m.groupValues[1].length
                 val dstWidth = m.groupValues[3].length
                 var sourceCode = first
@@ -494,6 +494,17 @@ object PdfText {
                 ch == '[' -> { val arr = ArrayList<Any>(); i++
                     while (i < c.length && c[i] != ']') { when {
                         c[i] == '(' -> arr += readLiteral()
+                        c[i] == '<' && i + 1 < c.length && c[i + 1] == '<' -> i++
+                        c[i] == '<' -> {
+                            val end = c.indexOf('>', i + 1)
+                            if (end < 0) i = c.length else {
+                                var hex = c.substring(i + 1, end).filterNot { it.isWhitespace() }
+                                if (hex.length % 2 != 0) hex += "0"
+                                val raw = ByteArray(hex.length / 2) { j -> hex.substring(j * 2, j * 2 + 2).toIntOrNull(16)?.toByte() ?: 0 }
+                                arr += String(raw, Charsets.ISO_8859_1)
+                                i = end
+                            }
+                        }
                         c[i] == '-' || c[i] == '.' || c[i].isDigit() -> { val st = i; i++; while (i < c.length && (c[i].isDigit() || c[i] == '.')) i++; arr += (c.substring(st, i).toDoubleOrNull() ?: 0.0); i-- }
                         else -> {} }; i++ }
                     stack.add(arr) }
