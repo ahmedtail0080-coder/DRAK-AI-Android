@@ -31,8 +31,17 @@ object AudioFileRules {
         val canonical = mimeByExtension[ext] ?: return null
         val declared = declaredMime?.substringBefore(';')?.trim()?.lowercase()
         if (declared.isNullOrBlank() || declared == "application/octet-stream") return canonical
-        if (!declared.startsWith("audio/") && declared != "video/mp4") return null
-        // بعض مزودي SAF يعيدون audio/x-wav أو audio/x-m4a؛ امتداد الملف هو المرجع للصيغة.
+        val accepted = when (ext) {
+            "mp3", "mpeg", "mpga" -> setOf("audio/mpeg", "audio/mp3")
+            "m4a" -> setOf("audio/mp4", "audio/x-m4a", "video/mp4")
+            "mp4" -> setOf("audio/mp4", "video/mp4")
+            "wav" -> setOf("audio/wav", "audio/x-wav")
+            "flac" -> setOf("audio/flac", "audio/x-flac")
+            "ogg" -> setOf("audio/ogg", "application/ogg")
+            "webm" -> setOf("audio/webm", "video/webm")
+            else -> setOf(canonical)
+        }
+        if (declared !in accepted) return null
         return canonical
     }
 
@@ -41,7 +50,7 @@ object AudioFileRules {
     /** تقريب المدة لأعلى ثانية كاملة حتى لا نقلّل تقدير الميزانية. */
     fun billableSeconds(durationMs: Long?): Long? {
         if (durationMs == null || durationMs <= 0) return null
-        return (durationMs + 999L) / 1000L
+        return (durationMs - 1L) / 1000L + 1L
     }
 
     fun referenceEstimateMicroUsd(seconds: Long): Long? {
