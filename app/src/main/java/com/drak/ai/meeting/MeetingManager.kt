@@ -109,6 +109,11 @@ class MeetingManager(
     @Volatile var debate: Boolean = false
     /** Speak and listen with real audio. When false, messages pass as text. */
     @Volatile var voiceOn: Boolean = true
+    @Volatile var voiceVolume: Float = 0.85f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            voice?.setPlaybackVolume(field)
+        }
 
     private val ai get() = currentParticipants.filter { !it.isManager && _enabled.value[it.id] == true }
 

@@ -21,6 +21,9 @@ import kotlin.coroutines.resumeWithException
  */
 interface VoiceChannel {
     suspend fun speakAndHear(text: String, voice: String): String
+
+    /** Output level for the actual participant audio playback; normalized to 0..1. */
+    fun setPlaybackVolume(volume: Float) = Unit
 }
 
 class OpenAiVoiceChannel(
@@ -29,6 +32,15 @@ class OpenAiVoiceChannel(
     private val ttsModel: String = "gpt-4o-mini-tts",
     private val sttModel: String = "gpt-4o-mini-transcribe",
 ) : VoiceChannel {
+    @Volatile private var playbackVolume: Float = 0.85f
+    @Volatile private var activePlayer: MediaPlayer? = null
+
+    override fun setPlaybackVolume(volume: Float) {
+        val safe = volume.coerceIn(0f, 1f)
+        playbackVolume = safe
+        // Meeting UI invokes this on the main thread. MediaPlayer is created and used there too.
+        activePlayer?.setVolume(safe, safe)
+    }
 
     override suspend fun speakAndHear(text: String, voice: String): String =
         kotlinx.coroutines.coroutineScope {
@@ -62,16 +74,26 @@ class OpenAiVoiceChannel(
                 cont.invokeOnCancellation { runCatching { mp.stop() }; mp.release() }
                 try {
                     mp.setDataSource(f.absolutePath)
-                    mp.setOnCompletionListener { mp.release(); if (cont.isActive) cont.resume(Unit) }
+                    mp.setOnCompletionListener {
+                        mp.release()
+                        if (activePlayer === mp) activePlayer = null
+                        if (cont.isActive) cont.resume(Unit)
+                    }
                     mp.setOnErrorListener { _, w, e ->
                         mp.release()
+                        if (activePlayer === mp) activePlayer = null
                         if (cont.isActive) cont.resumeWithException(RuntimeException("MediaPlayer error $w/$e"))
                         true
                     }
-                    mp.setOnPreparedListener { it.start() }
+                    mp.setOnPreparedListener {
+                        it.setVolume(playbackVolume, playbackVolume)
+                        it.start()
+                    }
                     mp.prepareAsync()
                 } catch (t: Throwable) {
-                    mp.release(); if (cont.isActive) cont.resumeWithException(t)
+                    mp.release()
+                    if (activePlayer === mp) activePlayer = null
+                    if (cont.isActive) cont.resumeWithException(t)
                 }
             }
         } finally {

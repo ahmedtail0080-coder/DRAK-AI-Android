@@ -140,6 +140,23 @@ class MeetingTest {
         advanceUntilIdle()
     }
 
+    @Test fun participantVoiceVolumeIsClampedAndAppliedToVoiceChannel() = runTest {
+        var applied = -1f
+        val voice = object : VoiceChannel {
+            override suspend fun speakAndHear(text: String, voice: String) = "heard"
+            override fun setPlaybackVolume(volume: Float) { applied = volume }
+        }
+        val a = Fake(Ids.CHATGPT) { _, _ -> "reply" }
+        val b = Fake(Ids.CLAUDE) { _, _ -> "unused" }
+        val m = manager(this, a, b, voice)
+        m.voiceVolume = 1.4f
+        assertEquals(1f, m.voiceVolume)
+        assertEquals(1f, applied)
+        m.voiceVolume = -0.5f
+        assertEquals(0f, m.voiceVolume)
+        assertEquals(0f, applied)
+    }
+
     @Test fun laterParticipantsDoNotRemainWaitingAfterAnEarlierFailure() = runTest {
         val a = Fake(Ids.CHATGPT) { _, _ -> error("provider down") }
         val b = Fake(Ids.CLAUDE) { _, _ -> "should not run" }

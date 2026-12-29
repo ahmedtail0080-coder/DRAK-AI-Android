@@ -53,6 +53,9 @@ fun MeetingScreen(
     var topic by rememberSaveable { mutableStateOf("") }
     val voiceAvailable = vm.meetingVoiceAvailable
     var voiceOn by remember(voiceAvailable) { mutableStateOf(voiceAvailable) }
+    var voiceVolume by remember {
+        mutableStateOf(vm.db.getSetting("meeting.voiceVolume")?.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.85f)
+    }
     var debate by remember { mutableStateOf(false) }
     var directoryNotice by remember { mutableStateOf<String?>(null) }
     var target by remember { mutableStateOf<String?>(null) } // null = all
@@ -65,6 +68,10 @@ fun MeetingScreen(
 
     LaunchedEffect(Unit) { vm.refreshMeetingParticipants() }
     LaunchedEffect(voiceAvailable) { voiceOn = voiceAvailable; m.voiceOn = voiceAvailable }
+    LaunchedEffect(voiceVolume) {
+        m.voiceVolume = voiceVolume
+        vm.db.setSetting("meeting.voiceVolume", voiceVolume.toString())
+    }
     LaunchedEffect(dictated) { if (dictated != null) { input = dictated; onDictatedConsumed() } }
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.lastIndex) }
 
@@ -174,6 +181,22 @@ fun MeetingScreen(
                 )
                 AssistChip(onClick = { m.interrupt() }, label = { Text("⏸ مقاطعة") })
                 AssistChip(onClick = { m.stop() }, label = { Text("⏹ إنهاء") })
+            }
+        }
+        if (running && !composerFocused && voiceAvailable) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("مستوى صوت المشاركين", fontSize = 10.sp, modifier = Modifier.width(104.dp))
+                Slider(
+                    value = voiceVolume,
+                    onValueChange = { voiceVolume = it },
+                    valueRange = 0f..1f,
+                    modifier = Modifier.weight(1f).testTag("drak-meeting-voice-volume"),
+                )
+                Text("${(voiceVolume * 100).toInt()}%", fontSize = 10.sp)
             }
         }
 
