@@ -2,6 +2,16 @@ package com.drak.ai
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.setContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import com.drak.ai.ui.MessageBody
+import com.drak.ai.ui.openMessageLink
+import java.util.concurrent.atomic.AtomicReference
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -141,6 +151,70 @@ class ChatFlowUiTest {
             copied = clipboard.primaryClip?.getItemAt(0)?.coerceToText(activity)?.toString()
         }
         assertEquals(expected, copied)
+    }
+
+
+    private fun launchMessageForLinkTest(text: String, onOpen: (String) -> Unit) {
+        app.container.setPersona(true)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        scenario!!.onActivity { activity ->
+            activity.setContent {
+                MessageBody(
+                    text = text,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    lineHeight = 24.sp,
+                    onOpenLink = onOpen
+                )
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test fun markdownHttpsLinkIsClickableAndPassesTheExactSafeUrl() {
+        val opened = AtomicReference<String?>(null)
+        launchMessageForLinkTest("افتح [موقع دراك](https://example.com/help)", opened::set)
+
+        rule.onNodeWithText("موقع دراك")
+            .assertExists()
+            .assertHasClickAction()
+            .performClick()
+
+        assertEquals("https://example.com/help", opened.get())
+    }
+
+    @Test fun nonHttpTextDoesNotInvokeTheLinkHandler() {
+        val opened = AtomicReference<String?>(null)
+        launchMessageForLinkTest("javascript:alert(1)", opened::set)
+
+        rule.onNodeWithText("javascript:alert(1)")
+            .assertExists()
+            .performClick()
+
+        assertNull(opened.get())
+    }
+
+    private class RecordingLinkContext(base: Context) : ContextWrapper(base) {
+        var started: Intent? = null
+        override fun startActivity(intent: Intent) { started = intent }
+    }
+
+    @Test fun validLinkUsesAndroidViewChooser() {
+        val context = RecordingLinkContext(InstrumentationRegistry.getInstrumentation().targetContext)
+        openMessageLink(context, "https://example.com/help")
+
+        val chooser = context.started
+        assertEquals(Intent.ACTION_CHOOSER, chooser?.action)
+        @Suppress("DEPRECATION")
+        val viewIntent = chooser?.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+        assertEquals(Intent.ACTION_VIEW, viewIntent?.action)
+        assertEquals(Uri.parse("https://example.com/help"), viewIntent?.data)
+    }
+
+    @Test fun unsafeSchemeDoesNotLaunchAnAndroidIntent() {
+        val context = RecordingLinkContext(InstrumentationRegistry.getInstrumentation().targetContext)
+        openMessageLink(context, "javascript:alert(1)")
+        assertNull(context.started)
     }
 
 }
