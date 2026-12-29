@@ -121,6 +121,11 @@ object Migrations {
             "CREATE TABLE lessons(id TEXT PRIMARY KEY, skill TEXT NOT NULL, text TEXT NOT NULL, source_model TEXT NOT NULL, context TEXT NOT NULL, sensitive INTEGER NOT NULL DEFAULT 0, " +
                 "stage TEXT NOT NULL, reject_reason TEXT, checks TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)",
         ),
+        // v11: explicit media price per unit and unit identity on usage rows.
+        listOf(
+            "ALTER TABLE price_catalog ADD COLUMN media_micro_per_unit INTEGER",
+            "ALTER TABLE usage_log ADD COLUMN media_unit TEXT",
+        ),
     )
     val LATEST = steps.size
 }
