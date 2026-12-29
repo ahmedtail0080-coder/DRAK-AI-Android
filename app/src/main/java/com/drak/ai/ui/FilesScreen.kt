@@ -1,3 +1,12 @@
+import com.drak.ai.files.AudioFileRules
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.text.selection.SelectionContainer
+import android.content.Context
+import android.content.ClipboardManager
+import android.content.ClipData
 package com.drak.ai.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -40,6 +49,8 @@ fun FilesScreen(vm: MeetingViewModel) {
     var providerIdx by remember { mutableStateOf(0) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AudioTranscriptionPanel(vm)
+
         Text("مركز الملفات", style = MaterialTheme.typography.titleLarge)
         Text("يُستخرج النص محليًا على الجهاز ويُحفظ النص فقط (لا يُحفظ الملف الأصلي). لا يُرسل شيء لأي مزود إلا بعد تأكيدك. محتوى الملف يُعامل كبيانات لا كتعليمات.", fontSize = 11.sp)
         Button(onClick = { picker.launch(arrayOf("text/*", "application/pdf", "application/json", "text/csv", "*/*")) }) { Text("إضافة ملف") }
@@ -124,4 +135,73 @@ fun FilesScreen(vm: MeetingViewModel) {
     confirmDelete?.let { id -> AlertDialog(onDismissRequest = { confirmDelete = null }, title = { Text("حذف الملف؟") }, text = { Text("يُحذف النص المستخرج من التطبيق.") },
         confirmButton = { TextButton(onClick = { db.files.delete(id); if (open == id) open = null; confirmDelete = null; local++ }) { Text("حذف") } },
         dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("إلغاء") } }) }
+}
+
+@Composable
+private fun AudioTranscriptionPanel(vm: MeetingViewModel) {
+    val context = LocalContext.current
+    val pending by vm.pendingAudio.collectAsState()
+    val busy by vm.audioBusy.collectAsState()
+    val error by vm.audioError.collectAsState()
+    val warning by vm.audioWarning.collectAsState()
+    val overrideMessage by vm.audioBudgetOverrideMessage.collectAsState()
+    val transcript by vm.audioTranscript.collectAsState()
+    var confirmUpload by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.inspectAudio(uri)
+    }
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("تفريغ ملف صوتي", style = MaterialTheme.typography.titleMedium)
+            Text("اختر ملفًا صوتيًا. سيُفحص الحجم والمدة على الجهاز أولًا، ولن يُرفع الملف إلا بعد موافقتك الصريحة.", style = MaterialTheme.typography.bodySmall)
+            Button(onClick = { picker.launch(arrayOf("audio/*", "video/mp4")) }, enabled = !busy) { Text("اختيار ملف صوتي") }
+            pending?.let { audio ->
+                HorizontalDivider()
+                Text(audio.fileName, style = MaterialTheme.typography.titleSmall)
+                Text("المدة: ${AudioFileRules.formatDuration(audio.durationSeconds)} • الحجم: ${"%.2f".format(audio.sizeBytes / (1024.0 * 1024.0))} MB")
+                val estimate = audio.referenceEstimateMicroUsd(audio.durationSeconds)
+                Text("التكلفة المرجعية التقريبية: ${CostCalculator.format(estimate ?: 0L, "USD")}. السعر المرجعي فقط وليس سعرًا مضمونًا أو فاتورة.", style = MaterialTheme.typography.bodySmall)
+                Text("المزود: OpenAI • النموذج: ${AudioFileRules.MODEL}. عند الموافقة سيُرسل ملف الصوت نفسه إلى OpenAI لمعالجته. لا يُحفظ ملف الصوت أو التفريغ تلقائيًا.", style = MaterialTheme.typography.bodySmall)
+                warning?.let { Text(it, color = MaterialTheme.colorScheme.tertiary) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { confirmUpload = true }, enabled = !busy) { Text("مراجعة الموافقة والرفع") }
+                    TextButton(onClick = { vm.clearAudio() }, enabled = !busy) { Text("إلغاء الملف") }
+                }
+            }
+            if (busy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("جارٍ تفريغ الصوت بعد موافقتك…")
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            transcript?.let { result ->
+                HorizontalDivider()
+                Text("النص المفرغ", style = MaterialTheme.typography.titleSmall)
+                Text("${result.fileName} • ${AudioFileRules.formatDuration(result.durationSeconds)}")
+                if (result.truncated) Text("تم اختصار النص إلى الحد المسموح به.", color = MaterialTheme.colorScheme.tertiary)
+                SelectionContainer { Text(result.text, style = MaterialTheme.typography.bodyMedium) }
+                TextButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("DRAK audio transcript", result.text))
+                }) { Text("نسخ النص المفرغ") }
+            }
+        }
+    }
+    if (confirmUpload && pending != null) {
+        AlertDialog(
+            onDismissRequest = { confirmUpload = false },
+            title = { Text("موافقة على إرسال ملف صوتي") },
+            text = { Text("سيُرسل ملف ${pending!!.fileName} إلى OpenAI باستخدام ${AudioFileRules.MODEL}. المدة ${AudioFileRules.formatDuration(pending!!.durationSeconds)}، والتكلفة المرجعية ${CostCalculator.format(pending!!.referenceEstimateMicroUsd(pending!!.durationSeconds) ?: 0L, "USD")}. هذا تقدير تقريبي فقط. لا يبدأ الإرسال إلا بعد ضغطك على موافقة الرفع.") },
+            confirmButton = { TextButton(onClick = { confirmUpload = false; vm.transcribePendingAudio() }) { Text("أوافق وأرسل الملف") } },
+            dismissButton = { TextButton(onClick = { confirmUpload = false }) { Text("إلغاء") } },
+        )
+    }
+    if (overrideMessage != null) {
+        AlertDialog(
+            onDismissRequest = { vm.cancelAudioBudgetOverride() },
+            title = { Text("تأكيد تجاوز/تكلفة غير مقدّرة") },
+            text = { Text(overrideMessage!!) },
+            confirmButton = { TextButton(onClick = { vm.confirmAudioBudgetOverride() }) { Text("أوافق على المتابعة") } },
+            dismissButton = { TextButton(onClick = { vm.cancelAudioBudgetOverride() }) { Text("إلغاء") } },
+        )
+    }
 }
