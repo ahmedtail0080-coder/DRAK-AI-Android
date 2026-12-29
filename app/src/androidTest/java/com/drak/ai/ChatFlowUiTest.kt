@@ -133,6 +133,29 @@ class ChatFlowUiTest {
         }
     }
 
+    @Test fun userMessageCopyButtonCopiesTheFullQuestionToAndroidClipboard() {
+        val vm = launch()
+        rule.openPage("DRAK")
+        val question = "سؤال المستخدم الأصلي كاملًا للنسخ"
+        val answer = "رد دحروجة المقابل"
+        scenario!!.onActivity {
+            vm.agent.localExchange(question, answer)
+            vm.bump()
+        }
+        rule.waitUntil(10_000) {
+            rule.onAllNodes(hasText(question, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onAllNodesWithTag("drak-copy-message").assertCountEquals(2)
+        rule.onAllNodesWithTag("drak-copy-message")[0].performClick()
+        var copied: String? = null
+        scenario!!.onActivity { activity ->
+            val clipboard = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            copied = clipboard.primaryClip?.getItemAt(0)?.coerceToText(activity)?.toString()
+        }
+        assertEquals(question, copied)
+    }
+
     @Test fun assistantMessageCopyButtonCopiesTheFullMessageToAndroidClipboard() {
         val vm = launch()
         rule.openPage("DRAK")
