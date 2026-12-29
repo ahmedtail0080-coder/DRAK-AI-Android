@@ -18,10 +18,17 @@ internal object MessageLinkParser {
     fun parse(text: String): List<MessageTextSegment> {
         if (text.isEmpty()) return emptyList()
         val result = mutableListOf<MessageTextSegment>()
+        fun appendPlain(value: String) {
+            if (value.isEmpty()) return
+            val previous = result.lastOrNull() as? MessageTextSegment.Plain
+            if (previous == null) result += MessageTextSegment.Plain(value)
+            else result[result.lastIndex] = MessageTextSegment.Plain(previous.text + value)
+        }
+
         var cursor = 0
         for (match in token.findAll(text)) {
             if (match.range.first > cursor) {
-                result += MessageTextSegment.Plain(text.substring(cursor, match.range.first))
+                appendPlain(text.substring(cursor, match.range.first))
             }
             val markdownLabel = match.groups[1]?.value
             val rawUrl = match.groups[2]?.value ?: match.value
@@ -29,14 +36,14 @@ internal object MessageLinkParser {
             val suffix = rawUrl.removePrefix(candidate)
             val safe = safeHttpUrl(candidate)
             if (safe == null) {
-                result += MessageTextSegment.Plain(match.value)
+                appendPlain(match.value)
             } else {
                 result += MessageTextSegment.Link(markdownLabel ?: candidate, safe)
-                if (suffix.isNotEmpty()) result += MessageTextSegment.Plain(suffix)
+                appendPlain(suffix)
             }
             cursor = match.range.last + 1
         }
-        if (cursor < text.length) result += MessageTextSegment.Plain(text.substring(cursor))
+        if (cursor < text.length) appendPlain(text.substring(cursor))
         return result
     }
 
