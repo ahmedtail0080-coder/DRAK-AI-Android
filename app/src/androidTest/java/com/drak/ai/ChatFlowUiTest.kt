@@ -175,7 +175,7 @@ class ChatFlowUiTest {
         val opened = AtomicReference<String?>(null)
         launchMessageForLinkTest("افتح [موقع دراك](https://example.com/help)", opened::set)
 
-        rule.onNodeWithText("موقع دراك")
+        rule.onNodeWithText("افتح موقع دراك", substring = true)
             .assertExists()
             .assertHasClickAction()
             .performClick()
