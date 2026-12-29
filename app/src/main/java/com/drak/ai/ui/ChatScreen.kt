@@ -581,7 +581,8 @@ internal fun MessageBody(
     color: Color,
     fontSize: androidx.compose.ui.unit.TextUnit,
     lineHeight: androidx.compose.ui.unit.TextUnit,
-    onOpenLink: (String) -> Unit
+    onOpenLink: (String) -> Unit,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null
 ) {
     val segments = remember(text) { MessageLinkParser.parse(text) }
     val links = remember(segments) {
@@ -648,7 +649,10 @@ internal fun MessageBody(
                     }
                 }
             },
-        onTextLayout = { layoutResult = it },
+        onTextLayout = {
+            layoutResult = it
+            onTextLayout?.invoke(it)
+        },
         style = TextStyle(color = color, fontSize = fontSize, lineHeight = lineHeight)
     )
 }

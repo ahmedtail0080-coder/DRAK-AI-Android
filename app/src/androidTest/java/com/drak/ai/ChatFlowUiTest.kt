@@ -8,6 +8,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.sp
 import com.drak.ai.ui.MessageBody
 import com.drak.ai.ui.openMessageLink
@@ -154,7 +156,11 @@ class ChatFlowUiTest {
     }
 
 
-    private fun launchMessageForLinkTest(text: String, onOpen: (String) -> Unit) {
+    private fun launchMessageForLinkTest(
+        text: String,
+        onOpen: (String) -> Unit,
+        onLayout: ((TextLayoutResult) -> Unit)? = null
+    ) {
         app.container.setPersona(true)
         scenario = ActivityScenario.launch(MainActivity::class.java)
         scenario!!.onActivity { activity ->
@@ -164,7 +170,8 @@ class ChatFlowUiTest {
                     color = Color.White,
                     fontSize = 16.sp,
                     lineHeight = 24.sp,
-                    onOpenLink = onOpen
+                    onOpenLink = onOpen,
+                    onTextLayout = onLayout
                 )
             }
         }
@@ -185,11 +192,19 @@ class ChatFlowUiTest {
 
     @Test fun tappingTheVisibleLinkRangeOpensTheLink() {
         val opened = AtomicReference<String?>(null)
-        launchMessageForLinkTest("ابدأ [هنا](https://example.com/help) ثم اقرأ", opened::set)
+        val textLayout = AtomicReference<TextLayoutResult?>(null)
+        launchMessageForLinkTest(
+            "ابدأ [هنا](https://example.com/help) ثم اقرأ",
+            opened::set,
+            textLayout::set
+        )
 
         val message = rule.onNodeWithText("ابدأ هنا ثم اقرأ", substring = true)
         message.assertExists()
-        message.performTouchInput { click(center) }
+        val layout = requireNotNull(textLayout.get()) { "Text layout was not reported" }
+        // Visible text offsets: "ابدأ " is five UTF-16 characters; offset 6 lies inside "هنا".
+        val linkCharacter = layout.getBoundingBox(6).center
+        message.performTouchInput { click(Offset(linkCharacter.x, linkCharacter.y)) }
 
         assertEquals("https://example.com/help", opened.get())
     }
