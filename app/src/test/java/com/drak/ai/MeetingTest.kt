@@ -98,7 +98,7 @@ class MeetingTest {
         val m = manager(this, a, b)
         m.start("states")
         m.managerSays("question", listOf(Ids.CHATGPT))
-        kotlinx.coroutines.test.advanceUntilIdle()
+        advanceUntilIdle()
         assertEquals(com.drak.ai.meeting.MeetingMemberActivity.THINKING, m.memberActivity.value[Ids.CHATGPT])
         assertEquals(com.drak.ai.meeting.MeetingMemberActivity.READY, m.memberActivity.value[Ids.CLAUDE])
         gate.complete("actual provider response")
