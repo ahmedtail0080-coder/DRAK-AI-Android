@@ -3,6 +3,8 @@ package com.drak.ai.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.ClickableText
@@ -96,7 +98,9 @@ internal fun ChatCopyButton(text: String, testTag: String) {
         onClick = {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("DRAK AI message", text))
-            Toast.makeText(context, "تم نسخ النص", Toast.LENGTH_SHORT).show()
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(context.applicationContext, "تم نسخ النص", Toast.LENGTH_SHORT).show()
+            }
         },
         modifier = Modifier.testTag(testTag),
         contentPadding = PaddingValues(horizontal = 7.dp, vertical = 1.dp)
