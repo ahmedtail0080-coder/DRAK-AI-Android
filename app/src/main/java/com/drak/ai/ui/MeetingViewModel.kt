@@ -340,7 +340,16 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     fun restoreFrom(uri: Uri) = viewModelScope.launch {
         notice.value = try {
             val text = withContext(Dispatchers.IO) {
-                getApplication<Application>().contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) }
+                getApplication<Application>().contentResolver.openInputStream(uri)!!.use { ins ->
+                    // Bounded read: a huge or wrong file must be refused, not allowed to exhaust the 2 GB phone's memory.
+                    val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(16384); var total = 0L; var n: Int
+                    while (ins.read(buf).also { n = it } > 0) {
+                        total += n
+                        if (total > MAX_RESTORE_BYTES) throw BackupException("الملف أكبر من الحد المسموح للنسخة الاحتياطية (${MAX_RESTORE_BYTES / 1024 / 1024} ميغابايت)")
+                        out.write(buf, 0, n)
+                    }
+                    String(out.toByteArray(), Charsets.UTF_8)
+                }
             }
             withContext(Dispatchers.IO) { BackupManager(db).restore(text) }
             agent.reload(); bump(); "تمت الاستعادة بنجاح."
@@ -351,3 +360,4 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 const val FILE_SEND_LIMIT = 30_000
+const val MAX_RESTORE_BYTES = 64L * 1024 * 1024
