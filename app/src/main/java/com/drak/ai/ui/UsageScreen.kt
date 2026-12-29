@@ -172,8 +172,8 @@ fun UsageScreen(vm: MeetingViewModel) {
         OutlinedTextField(audioSource, { audioSource = it }, label = { Text("مصدر السعر الرسمي") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Button(onClick = {
             val rate = parseMicro(audioRate)
-            if (rate == null || rate < 0L || audioSource.isBlank()) {
-                audioPriceError = "أدخل سعرًا صحيحًا ومصدره؛ لم يتم حفظ أي سعر."
+            if (rate == null || rate <= 0L || audioSource.isBlank()) {
+                audioPriceError = "أدخل سعرًا أكبر من صفر ومصدره؛ لم يتم حفظ أي سعر."
             } else {
                 db.upsertPrice(
                     PriceEntry(
