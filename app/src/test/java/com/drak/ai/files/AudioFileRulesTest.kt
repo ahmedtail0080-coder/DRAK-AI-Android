@@ -9,6 +9,7 @@ class AudioFileRulesTest {
         assertEquals("audio/mp4", AudioFileRules.canonicalMime("meeting.m4a", "audio/x-m4a"))
         assertEquals("audio/wav", AudioFileRules.canonicalMime("meeting.wav", "audio/x-wav"))
         assertEquals("audio/flac", AudioFileRules.canonicalMime("meeting.flac", "application/octet-stream"))
+        assertEquals("audio/ogg", AudioFileRules.canonicalMime("meeting.oga", "audio/ogg"))
         assertNull(AudioFileRules.canonicalMime("meeting.exe", "audio/mpeg"))
         assertNull(AudioFileRules.canonicalMime("meeting.mp3", "image/png"))
         assertNull(AudioFileRules.canonicalMime("meeting.mp3", "audio/wav"))
@@ -17,8 +18,8 @@ class AudioFileRulesTest {
     @Test fun enforcesOpenAiTwentyFiveMiBLimitExactly() {
         assertFalse(AudioFileRules.validSize(0))
         assertTrue(AudioFileRules.validSize(1))
-        assertTrue(AudioFileRules.validSize(25L * 1024L * 1024L))
-        assertFalse(AudioFileRules.validSize(25L * 1024L * 1024L + 1L))
+        assertTrue(AudioFileRules.validSize(25_000_000L))
+        assertFalse(AudioFileRules.validSize(25_000_001L))
         assertFalse(AudioFileRules.validSize(-1))
     }
 
