@@ -16,7 +16,7 @@ Debug APK (artifact `drakai-debug-apk`, run 50052530702): `DRAKAI-debug-3778b23.
 | 7 | Agent Orchestrator (plan → approve → run → report; stop at first failure/unknown; no auto-rerun of unknown) | PASS (in-memory + SQLite store, fake executor) | `AgentOrchestratorTest`, `PlanRepoTest`. Real tool execution through a real provider: BLOCKED (no keys). |
 | 8 | Backup/restore v3 (meetings, conversations, projects, memory, usage; no keys; old versions restore) | PASS | `BackupCodecTest`, `MeetingBackupTest`, `WorkBackupTest`. **Not included:** imported file text, MCP tokens, provider keys (by design). |
 | 9 | File Center: TXT/MD/CSV/JSON/DOCX/XLSX extraction with limits (size, zip-bomb, rows/cols, XXE off), truncation disclosed | PASS (synthetic files built in tests) | `FileExtractTest`. Not tested against a corpus of real-world documents. |
-| 10 | PDF text extraction | PARTIAL — PASS only for simple PDFs | Handles plain/Flate content streams with simple fonts. Encrypted, object-stream (1.5+), embedded/CID fonts (typical of Arabic PDFs) and scans return an explicit "unsupported/approximate" note. No OCR. |
+| 10 | PDF text extraction | PARTIAL — PASS for simple fonts and compatible ToUnicode Type0/CID fonts | Handles plain/Flate content streams, `bfchar`, `bfrange` scalar/array mappings, UTF-16BE destinations, page/inherited font resources, and `Tj`/`TJ`. Verified with a synthetic Arabic Type0/Identity-H PDF. Encrypted PDFs, compressed object streams (`/ObjStm`), image-only scans, complex layout reconstruction and unsupported CMap filters remain unsupported/approximate. No OCR. |
 | 11 | File storage + search with snippets; delete removes text | PASS (real SQLite) | `FileRepoTest`. |
 | 12 | Ask about a file with explicit confirmation (provider named, chars sent, truncation stated); file text treated as data | PASS for logic/UI code compile; real provider answer BLOCKED | No automated UI test; needs a provider key. |
 | 13 | Image analysis: JPEG re-encode without EXIF, vision payload for OpenAI/Anthropic/Gemini | PASS for JSON shape (`VisionJsonTest`) / real vision call BLOCKED | `ImagePrep` (BitmapFactory) not exercised by a test; no real provider call. |
@@ -39,7 +39,7 @@ Debug APK (artifact `drakai-debug-apk`, run 50052530702): `DRAKAI-debug-3778b23.
 | 30 | CI on API 27 / 29 / 34 | PASS | Counts above. |
 | 31 | Debug APK + SHA-256 | PASS | Above. |
 
-**Verdict: DRAK AI 2.1 is NOT COMPLETE.** Remaining: screen sharing (not built), audio-file transcription (not built), PDF coverage beyond simple files, plus everything marked BLOCKED (needs real keys, a real device, or the owner's signing key).
+**Verdict: DRAK AI 2.1 is NOT COMPLETE.** Remaining: real MediaProjection consent/capture acceptance on a physical device; audio-file transcription (not implemented); unsupported PDF variants listed above; and every item marked BLOCKED (real keys, a real device, or owner signing/upgrade acceptance).
 
 ---
 ## First-stable-build order (2026-12-18) — status
@@ -60,7 +60,8 @@ Identity stays **DRAK AI** (no Dahrooga/Saadoun: the newer order forbids them; t
 | Meeting Room preserved | All meeting tests still in the suite and passing (unit 198/198; emulator 85/86 with the only failure being the new export test). No meeting logic/UI/data changed except the lint fix above. |
 | Dependency scan | PASS on 698aae8 (OSV.dev, 86 artifacts); 8 outdated-version lint warnings remain |
 | Screen sharing (MediaProjection) | Implemented; device test pending (see row 15) |
-| PDF Arabic / CID fonts, audio-file transcription | PLANNED |
+| PDF Arabic / CID fonts | PARTIAL — compatible ToUnicode maps covered by `FileExtractTest`; other embedded-font layouts and scans remain unsupported |
+| Audio-file transcription | NOT IMPLEMENTED — no audio file is uploaded to a provider |
 | Real providers, voice, camera, OPPO A3s, signing | BLOCKED (keys / device / owner keystore) |
 | Dahrooga face + expressions (2D) | PASS (JVM mapping + emulator wiring on 27/29/34); look/performance on OPPO A3s NOT TESTED |
 | Charter: local stop/forget, reply review, unverified-claim warning | PASS (deterministic JVM tests) |

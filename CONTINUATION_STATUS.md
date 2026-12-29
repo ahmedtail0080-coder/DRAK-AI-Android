@@ -12,7 +12,7 @@ Unit 198/198; emulator 86/86 on API 27/29/34; Lint 0 errors / 19 warnings / 17 i
 1. Read CI of the branch; fix failures.
 2. Screen sharing (MediaProjection) — implemented in this branch (consent via Android dialog, foreground service + notification, in-app banner with stop, one user-requested still frame attached as pending image; never auto-sent). Real-device/consent flow NOT yet tested; CI results recorded below once run.
 3. Audio-file transcription — not implemented.
-4. PDF Arabic (CID/embedded fonts) — not implemented; PDF extractor is best-effort for simple PDFs.
+4. PDF Arabic (CID/embedded fonts) — PARTIAL: compatible Type0/CID fonts with embedded ToUnicode CMaps are decoded (`bfchar`/`bfrange`, including Flate CMaps); encrypted PDFs, `/ObjStm`, scans/OCR and complex layout remain unsupported. See `docs/PDF_TOUNICODE_2026-12-29.md`.
 5. Workspace: diff/preview before write — DONE (see "Stage 0" below).
 6. Real-device (OPPO A3s), real-provider, Context7/MCP live, release signing: BLOCKED (owner keys/device).
 

@@ -43,7 +43,7 @@ fun FilesScreen(vm: MeetingViewModel) {
         Text("مركز الملفات", style = MaterialTheme.typography.titleLarge)
         Text("يُستخرج النص محليًا على الجهاز ويُحفظ النص فقط (لا يُحفظ الملف الأصلي). لا يُرسل شيء لأي مزود إلا بعد تأكيدك. محتوى الملف يُعامل كبيانات لا كتعليمات.", fontSize = 11.sp)
         Button(onClick = { picker.launch(arrayOf("text/*", "application/pdf", "application/json", "text/csv", "*/*")) }) { Text("إضافة ملف") }
-        Text("المدعوم: TXT, MD, CSV, JSON, DOCX, XLSX (القيم المخزنة فقط), PDF بسيط (تقريبي). الصور والصوت لا تُحوَّل لنص هنا.", fontSize = 11.sp)
+        Text("المدعوم: TXT, MD, CSV, JSON, DOCX, XLSX (القيم المخزنة فقط), PDF نصّي (تقريبي؛ يدعم خرائط ToUnicode المتوافقة). ملفات PDF الممسوحة ضوئيًا والصوت لا تُحوَّل لنص هنا.", fontSize = 11.sp)
         HorizontalDivider()
         Text("تحليل صورة", style = MaterialTheme.typography.titleMedium)
         Text("اختر صورة أو التقط واحدة بالكاميرا (بإذنك وبتطبيق الكاميرا الخاص بالنظام، لا يوجد تصوير خفي). تُصغَّر الصورة وتُزال بيانات الموقع منها، ولا تُرسل إلا بعد تأكيدك.", fontSize = 11.sp)
