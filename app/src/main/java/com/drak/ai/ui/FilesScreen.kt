@@ -163,7 +163,7 @@ private fun AudioTranscriptionPanel(vm: MeetingViewModel) {
     val transcript by vm.audioTranscript.collectAsState()
     var confirmUpload by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.inspectAudio(uri)
+        if (uri != null) vm.inspectAudio(uri, context.applicationContext)
     }
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
