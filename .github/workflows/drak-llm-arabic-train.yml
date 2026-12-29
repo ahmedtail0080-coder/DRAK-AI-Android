@@ -1,17 +1,16 @@
 name: DRAK LLM Arabic training (CPU)
 
 # FROZEN by owner decision on 2026-12-29.
-# Automatic push training is disabled. Manual dispatch is informational only.
-# No corpus preparation, model training, checkpoint writing or artifact upload is present.
-on:
-  workflow_dispatch:
+# Existing experimental weights, tokenizer, corpora and run reports are preserved.
+# Do not start another from-scratch training run until the owner explicitly resumes it.
+on: []
 
 permissions:
   contents: read
 
 jobs:
-  frozen-status:
+  train:
+    if: false
     runs-on: ubuntu-latest
     steps:
-      - name: Report frozen state
-        run: echo "DRAK LLM Arabic from-scratch training is frozen. No training is run."
+      - run: echo "DRAK LLM Arabic training is frozen by owner decision."
