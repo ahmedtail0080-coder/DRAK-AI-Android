@@ -65,7 +65,7 @@ class MeetingTest {
         assertTrue(a.seen.single().flatMap { it.images }.contains(image))
         assertTrue(b.seen.single().flatMap { it.images }.contains(image))
         assertTrue(m.messages.value.all { it.images.isEmpty() })
-        assertTrue(m.messages.value.any { it.isSystem && it.text.contains("لم تُحفظ بياناتها") })
+        assertTrue(m.messages.value.any { it.isSystem && it.text.contains("لم تُحفظ في سجل الاجتماع") })
     }
 
     @Test fun interruptPurgesPendingMeetingImageImmediately() = runTest {
@@ -83,7 +83,7 @@ class MeetingTest {
         assertTrue(m.messages.value.any { it.images.contains(image) })
         m.interrupt()
         assertTrue(m.messages.value.all { it.images.isEmpty() })
-        assertTrue(m.messages.value.any { it.isSystem && it.text.contains("حُذفت بيانات الصورة المؤقتة") })
+        assertTrue(m.messages.value.any { it.isSystem && it.text.contains("حُذفت بيانات المرفقات المؤقتة") })
         advanceUntilIdle()
     }
 

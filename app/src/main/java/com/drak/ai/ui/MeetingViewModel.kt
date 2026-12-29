@@ -255,9 +255,14 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
                     val resolver = getApplication<Application>().contentResolver
                     val mime = resolver.getType(uri)
                     var name = "document"
-                    resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                        if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
+                    // A few SAF providers omit DISPLAY_NAME or reject metadata queries; keep a safe fallback name.
+                    runCatching {
+                        resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                            val column = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                            if (column >= 0 && cursor.moveToFirst()) name = cursor.getString(column) ?: name
+                        }
                     }
+                    if (name.isBlank()) name = "document"
                     val limits = com.drak.ai.files.Limits(maxChars = MEETING_DOCUMENT_SEND_LIMIT)
                     val bytes = resolver.openInputStream(uri)!!.use { input ->
                         val out = java.io.ByteArrayOutputStream()
