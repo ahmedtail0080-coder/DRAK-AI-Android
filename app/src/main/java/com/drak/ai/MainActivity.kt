@@ -127,6 +127,16 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Declaring CAMERA in the manifest makes Android's camera intent require the permission too; launching it
+        // without the grant throws SecurityException (API 23+). Ask first, only after the user pressed the camera button.
+        val chatCameraPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+            if (ok) chatCamera.launch(null) else android.widget.Toast.makeText(this@MainActivity, "إذن الكاميرا مرفوض؛ يمكنك اختيار صورة من المعرض بدلًا من ذلك", android.widget.Toast.LENGTH_LONG).show()
+        }
+        val takeChatPhoto = {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) chatCamera.launch(null)
+            else chatCameraPerm.launch(Manifest.permission.CAMERA)
+        }
+
         // Deep links from the launcher
         LaunchedEffect(startTab) { if (startTab in Nav.pageLabels.indices) { tab = startTab; startTab = -1 } }
         LaunchedEffect(startCommand) { startCommand?.let { cmd -> tab = 1; vm.ask("auto", cmd); startCommand = null } }
@@ -266,7 +276,7 @@ class MainActivity : ComponentActivity() {
                 TAB_CHAT -> ChatScreen(vm, lite, dictated, { dictated = null }, dictate, onConversations = { tab = TAB_CONVS }, onVoiceChat = { toggleVoiceChat("chat") },
                     voiceChatOn = convUi.active && voiceTarget == "chat",
                     onPickImage = { chatImagePicker.launch("image/*") },
-                    onTakePhoto = { chatCamera.launch(null) })
+                    onTakePhoto = { takeChatPhoto() })
                 TAB_MODELS -> ModelsScreen(vm)
                 TAB_TASKS -> TasksScreen(vm)
                 TAB_TOOLS -> ToolsScreen(vm)
