@@ -27,6 +27,21 @@ class DahroogaMotionTest {
             }
         }
     }
+    @Test fun expressionTargetsAreStableAndDistinct() {
+        assertTrue(dahroogaEyeScale(Mood.CURIOUS) > dahroogaEyeScale(Mood.IDLE))
+        assertTrue(dahroogaEyeScale(Mood.OFFLINE) < dahroogaEyeScale(Mood.IDLE))
+        assertEquals(-9f, dahroogaTilt(Mood.CONFUSED), 0f)
+        assertEquals(7f, dahroogaTilt(Mood.CURIOUS), 0f)
+        assertEquals(0.07f, dahroogaEyeLook(Mood.THINKING).x, 0f)
+        assertEquals(-0.08f, dahroogaEyeLook(Mood.THINKING).y, 0f)
+    }
+
+    @Test fun normalExpressionsDoNotForceHeadTilt() {
+        assertEquals(0f, dahroogaTilt(Mood.IDLE), 0f)
+        assertEquals(0f, dahroogaTilt(Mood.LISTENING), 0f)
+        assertEquals(0f, dahroogaTilt(Mood.SPEAKING), 0f)
+    }
+
     @Test fun realWordBoundaryKeepsTheMouthVisiblyOpen() {
         assertTrue(dahroogaMouth(Mood.SPEAKING, 0f, true, 0f) >= 0.2f)
         assertEquals(1f, dahroogaMouth(Mood.SPEAKING, 1f, true, 0f), 0f)
