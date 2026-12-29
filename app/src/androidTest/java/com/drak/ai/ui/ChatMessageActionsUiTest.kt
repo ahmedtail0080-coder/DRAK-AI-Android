@@ -40,7 +40,13 @@ class ChatMessageActionsUiTest {
 
         rule.onNodeWithTag("chat-copy-button").performClick()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        assertEquals(fullText, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        var copiedText: String? = null
+        // ClipboardManager creates a Handler on API 27; read it on the main Looper,
+        // after the queued copy action has completed.
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            copiedText = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
+        }
+        assertEquals(fullText, copiedText)
     }
 }
