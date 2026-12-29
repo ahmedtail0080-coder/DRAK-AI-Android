@@ -116,3 +116,12 @@ Code check: a learning session requires a positive spend cap + currency before a
 ## 2026-12-27 (later)
 - `llm/drakllm/evaluate.py`; run 2 training on 6 dump parts / 18 MB / 12000 steps: val ppl 104.1, test ppl 101.5, top-1 20%; still not an assistant. Details: docs/DRAK_LLM_ARABIC_RUN.md.
 - CI on `06e1e89`: unit 412/412, engine 41 tests OK, OSV 0/105, Lint 0 errors, emulators 8.1: 123/123, 14: 122+1 skipped, 10: 122+1 skipped, API 27 install/upgrade PASS.
+
+
+## 2026-12-29 — Daghara holographic evolution (feature branch, in progress)
+- Created `feature/daghara-holographic-evolution-2026-12-29` from the verified `drak-ai-continue` baseline `8fddbe0` (0.4.1 / code 8). No changes to `main`, the base branch, `llm/`, training data, signing secrets, or frozen Claude work.
+- Confirmed Claude PR #20 had already been merged into the baseline; camera permission and meeting focus fixes were not reapplied.
+- Added a low-cost holographic stage to structured meeting detail: Dahrooga remains visible; participant cards use stored/actual engine statuses; timeline is built from persisted messages and provider-call ledger timestamps. The structured `AiProvider.reply` path is text-only, so original participant audio, generated images/files, and tool invocation events are explicitly labelled unavailable rather than fabricated.
+- Added an explicit local-device-only speech action for reading a participant's saved text. It bypasses cloud TTS even when cloud speech is enabled.
+- Added local `ImprovementAdvisor` analysis for recent redacted tool logs. It reports repeated failures/timeouts/unverified outcomes, excludes user denials as defects, and only recommends; it cannot run tools or change files.
+- Added JVM tests for timeline integrity and improvement-analysis rules. **These tests have not run yet.** Build, lint, OSV, API 27/29/34 emulator tests, signed Release artifact, and OPPO A3s measurements remain pending.

@@ -200,6 +200,23 @@ class ReplySpeaker(
         return ok
     }
 
+    /**
+     * Reads text using only the installed device TTS engine. It never calls a cloud
+     * provider, even when cloud speech is enabled for ordinary assistant replies.
+     */
+    fun speakLocalOnly(text: String, serious: Boolean = false): Boolean {
+        if (text.isBlank()) return false
+        val local = engine
+        if (local == null || _status.value !is SpeakerStatus.Ready) return false
+        val style = VoiceStyle.classify(text, serious)
+        local.setRateAndPitch((rate * style.rate).coerceIn(0.5f, 2f), style.pitch.coerceIn(0.5f, 2f))
+        val id = "drak-local-${counter++}"
+        currentId = id
+        val ok = local.speak(text.take(3000), volume.coerceIn(0f, 1f), id)
+        if (!ok) { currentId = null; finish() }
+        return ok
+    }
+
     /** Optional, explicitly enabled OpenAI TTS fallback. Text is sent to OpenAI and may incur API charges. */
     private fun speakCloud(text: String, serious: Boolean): Boolean {
         val context = cloudContext ?: return false
