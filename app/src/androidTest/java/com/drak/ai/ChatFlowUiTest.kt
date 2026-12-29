@@ -171,14 +171,25 @@ class ChatFlowUiTest {
         rule.waitForIdle()
     }
 
-    @Test fun markdownHttpsLinkIsClickableAndPassesTheExactSafeUrl() {
+    @Test fun markdownHttpsLinkExposesAnAccessibleActionAndOpensTheExactSafeUrl() {
         val opened = AtomicReference<String?>(null)
-        launchMessageForLinkTest("افتح [موقع دراك](https://example.com/help)", opened::set)
+        launchMessageForLinkTest("[موقع دراك](https://example.com/help)", opened::set)
 
-        rule.onNodeWithText("افتح موقع دراك", substring = true)
+        rule.onNodeWithText("موقع دراك", substring = true)
             .assertExists()
             .assertHasClickAction()
             .performClick()
+
+        assertEquals("https://example.com/help", opened.get())
+    }
+
+    @Test fun tappingTheVisibleLinkRangeOpensTheLink() {
+        val opened = AtomicReference<String?>(null)
+        launchMessageForLinkTest("ابدأ [هنا](https://example.com/help) ثم اقرأ", opened::set)
+
+        val message = rule.onNodeWithText("ابدأ هنا ثم اقرأ", substring = true)
+        message.assertExists()
+        message.performTouchInput { click(center) }
 
         assertEquals("https://example.com/help", opened.get())
     }

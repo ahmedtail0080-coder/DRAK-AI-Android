@@ -11,14 +11,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextDecoration
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -563,6 +569,13 @@ fun ChatScreen(
 }
 
 
+private data class PositionedMessageLink(
+    val start: Int,
+    val endExclusive: Int,
+    val label: String,
+    val url: String,
+)
+
 @Composable
 internal fun MessageBody(
     text: String,
@@ -571,30 +584,73 @@ internal fun MessageBody(
     lineHeight: androidx.compose.ui.unit.TextUnit,
     onOpenLink: (String) -> Unit
 ) {
-    val annotated = remember(text, color, onOpenLink) {
-        buildAnnotatedString {
-            MessageLinkParser.parse(text).forEach { segment ->
+    val segments = remember(text) { MessageLinkParser.parse(text) }
+    val links = remember(segments) {
+        buildList {
+            var offset = 0
+            segments.forEach { segment ->
                 when (segment) {
-                    is MessageTextSegment.Plain -> append(segment.text)
+                    is MessageTextSegment.Plain -> offset += segment.text.length
                     is MessageTextSegment.Link -> {
-                        val link = LinkAnnotation.Clickable(
-                            tag = segment.url,
-                            styles = TextLinkStyles(
-                                style = SpanStyle(
-                                    color = ChatAccent,
-                                    textDecoration = TextDecoration.Underline
-                                )
-                            ),
-                            linkInteractionListener = { onOpenLink(segment.url) }
+                        add(
+                            PositionedMessageLink(
+                                start = offset,
+                                endExclusive = offset + segment.label.length,
+                                label = segment.label,
+                                url = segment.url,
+                            )
                         )
-                        withLink(link) { append(segment.label) }
+                        offset += segment.label.length
                     }
                 }
             }
         }
     }
+    val annotated = remember(segments, color) {
+        buildAnnotatedString {
+            segments.forEach { segment ->
+                when (segment) {
+                    is MessageTextSegment.Plain -> append(segment.text)
+                    is MessageTextSegment.Link -> withStyle(
+                        SpanStyle(color = ChatAccent, textDecoration = TextDecoration.Underline)
+                    ) { append(segment.label) }
+                }
+            }
+        }
+    }
+    var layoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+    val latestLayout = rememberUpdatedState(layoutResult)
+    val latestOpen = rememberUpdatedState(onOpenLink)
+
     Text(
         text = annotated,
+        modifier = Modifier
+            .pointerInput(annotated, links) {
+                detectTapGestures { position ->
+                    val characterOffset = latestLayout.value?.getOffsetForPosition(position)
+                    val target = characterOffset?.let { offset ->
+                        links.firstOrNull { offset >= it.start && offset < it.endExclusive }
+                    }
+                    target?.let { latestOpen.value(it.url) }
+                }
+            }
+            .semantics {
+                if (links.size == 1) {
+                    role = Role.Link
+                    onClick(label = "فتح \${links.single().label}") {
+                        latestOpen.value(links.single().url)
+                        true
+                    }
+                } else if (links.isNotEmpty()) {
+                    customActions = links.map { link ->
+                        CustomAccessibilityAction("فتح \${link.label}") {
+                            latestOpen.value(link.url)
+                            true
+                        }
+                    }
+                }
+            },
+        onTextLayout = { layoutResult = it },
         style = TextStyle(color = color, fontSize = fontSize, lineHeight = lineHeight)
     )
 }
