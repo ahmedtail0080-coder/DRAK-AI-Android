@@ -24,7 +24,7 @@ class UsageTest {
         override fun insertUsage(r: UsageRecord): Long { rows += r.copy(id = rows.size + 1L); return rows.size.toLong() }
         override fun recentUsage(limit: Int, since: Long) = rows.filter { it.startedAt >= since }.reversed().take(limit)
         override fun sumCost(currency: String, since: Long, until: Long, providerId: String?, meetingId: String?, taskId: String?) =
-            rows.filter { it.currency == currency && it.costMicro != null && it.costBasis in listOf(CostBasis.COMPUTED, CostBasis.ACTUAL_PROVIDER) &&
+            rows.filter { it.currency == currency && it.costMicro != null && it.costBasis in listOf(CostBasis.COMPUTED, CostBasis.ACTUAL_PROVIDER, CostBasis.ESTIMATED) &&
                 it.startedAt >= since && it.startedAt < until && (providerId == null || it.providerId == providerId) &&
                 (meetingId == null || it.meetingId == meetingId) && (taskId == null || it.taskId == taskId) }.sumOf { it.costMicro!! }
         override fun upsertPrice(p: PriceEntry): Long { priceList += p; return priceList.size.toLong() }
@@ -92,6 +92,59 @@ class UsageTest {
         assertNull(CostCalculator.priceAt(l, "OPENAI", "other", 250))
     }
     @Test fun formatKeepsCurrencySeparate() { assertEquals("1.5000 USD", CostCalculator.format(1_500_000, "USD")); assertEquals("0.0030 EGP", CostCalculator.format(3000, "EGP")) }
+
+    // ---- media/audio cost ------------------------------------------------------------------------------
+    private val audioPrice = PriceEntry(
+        providerKind = "OPENAI", model = "gpt-transcribe", currency = "USD",
+        inputMicroPerMTok = 0, outputMicroPerMTok = 0, cachedMicroPerMTok = null,
+        effectiveFrom = 0, source = "owner-configured", verifiedAt = 0,
+        unit = "AUDIO_SECOND", mediaMicroPerUnit = 75,
+    )
+    private val audioCall = call.copy(model = "gpt-transcribe")
+    private fun audioSample(seconds: Long) = UsageSample(
+        mediaUnits = seconds, mediaUnit = "AUDIO_SECOND",
+        source = "openai.audio.transcriptions.duration_estimate",
+    )
+
+    @Test fun audioSecondCostUsesOnlyTheExplicitMediaRate() {
+        assertEquals(4_500L, CostCalculator.costMicro(audioSample(60), audioPrice))
+        assertEquals(9_000L, CostCalculator.costMicro(audioSample(120), audioPrice))
+        assertNull(CostCalculator.costMicro(audioSample(60), audioPrice.copy(mediaMicroPerUnit = null)))
+        assertNull(CostCalculator.costMicro(audioSample(60), audioPrice.copy(unit = "TOKENS_1M")))
+        assertNull(CostCalculator.costMicro(audioSample(60).copy(mediaUnit = null), audioPrice))
+    }
+
+    @Test fun audioBudgetReservesDurationCostBeforeUpload() {
+        val m = Mem().apply { priceList += audioPrice; budgetList += Budget(scope = BudgetScope.DAILY, scopeKey = "", currency = "USD", limitMicro = 5_000) }
+        val a = acc(m)
+        val first = a.precheckMedia(audioCall, 60, "AUDIO_SECOND") as BudgetDecision.Allow
+        assertNotNull(first.reservation)
+        assertTrue(a.precheckMedia(audioCall, 60, "AUDIO_SECOND") is BudgetDecision.NeedsOverride)
+        a.release(first.reservation)
+        assertTrue(a.precheckMedia(audioCall, 60, "AUDIO_SECOND") is BudgetDecision.Allow)
+    }
+
+    @Test fun audioWithBudgetAndUnknownRateIsBlockedOrAsksPerPolicy() {
+        val m = Mem().apply { budgetList += Budget(scope = BudgetScope.DAILY, scopeKey = "", currency = "USD", limitMicro = 50_000) }
+        assertTrue(acc(m, UnknownCostPolicy.BLOCK).precheckMedia(audioCall, 60, "AUDIO_SECOND") is BudgetDecision.Block)
+        assertTrue(acc(m, UnknownCostPolicy.ASK).precheckMedia(audioCall, 60, "AUDIO_SECOND") is BudgetDecision.NeedsOverride)
+    }
+
+    @Test fun audioDurationUsageIsRecordedAsEstimatedAndCountedInBudgetSpend() {
+        val m = Mem().apply { priceList += audioPrice }
+        acc(m).record(null, audioCall, "audio-1", now, "OK", listOf(audioSample(60)))
+        val row = m.rows.single()
+        assertEquals(CostBasis.ESTIMATED, row.costBasis)
+        assertEquals(4_500L, row.costMicro)
+        assertEquals(60L, row.mediaUnits)
+        assertEquals("AUDIO_SECOND", row.mediaUnit)
+        assertEquals(4_500L, m.sumCost("USD", 0, now + 1, null, null, null))
+    }
+
+    @Test fun audioBudgetBlocksWhenEstimatedCostWouldExceedLimit() {
+        val m = Mem().apply { priceList += audioPrice; budgetList += Budget(scope = BudgetScope.DAILY, scopeKey = "", currency = "USD", limitMicro = 4_499) }
+        assertTrue(acc(m).precheckMedia(audioCall, 60, "AUDIO_SECOND") is BudgetDecision.NeedsOverride)
+    }
 
     // ---- recording --------------------------------------------------------------------------------------
     @Test fun recordsComputedCostWithSourceAndIds() {
