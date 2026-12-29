@@ -98,6 +98,14 @@ fun MeetingScreen(
             TextButton(onClick = { vm.showExport() }) { Text("السجل") }
             TextButton(onClick = onSettings) { Text("الإعدادات") }
         }
+        if (!running) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(topic, { topic = it }, label = { Text("موضوع الاجتماع") }, singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("drak-meeting-topic").onFocusChanged { topicFocusRaw = it.isFocused || it.hasFocus })
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = { m.start(topic) }, modifier = Modifier.testTag("drak-meeting-start")) { Text("بدء الاجتماع") }
+            }
+
 
         if (!composerFocused && !topicFocused) {
             LiveHolographicMeetingPanel(
@@ -121,7 +129,7 @@ fun MeetingScreen(
                 Text("المشاركون والإعدادات", fontSize = 12.sp, modifier = Modifier.weight(1f))
                 TextButton(enabled = !running, onClick = {
                     directoryNotice = if (vm.refreshMeetingParticipants()) "تم تحديث قائمة المشاركين من إعدادات المزودين المحلية (لا يجلب نماذج جديدة من الإنترنت)." else "أنه الاجتماع أولًا لتغيير المشاركين."
-                }) { Text("تحديث القائمة") }
+                }) { Text("تحديث المشاركين") }
             }
             Text("تحديث المشاركين محليًا فقط؛ لا يجلب نماذج جديدة من الإنترنت.", fontSize = 10.sp)
             if (!voiceAvailable) Text("صوت تبادل النماذج يحتاج إعداد مزود OpenAI ومفتاحه؛ بدونه يعمل الاجتماع نصًا فقط.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
@@ -149,14 +157,7 @@ fun MeetingScreen(
         }
 
         // Meeting controls
-        if (!running) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(topic, { topic = it }, label = { Text("موضوع الاجتماع") }, singleLine = true,
-                    modifier = Modifier.weight(1f).testTag("drak-meeting-topic").onFocusChanged { topicFocusRaw = it.isFocused || it.hasFocus })
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = { m.start(topic) }, modifier = Modifier.testTag("drak-meeting-start")) { Text("بدء الاجتماع") }
-            }
-        } else if (!composerFocused) {
+        if (running && !composerFocused) {
             FlowRowCompat {
                 FilterChip(
                     selected = voiceOn,
@@ -267,7 +268,7 @@ private fun LiveHolographicMeetingPanel(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF091B2D)),
     ) {
-        Column(Modifier.fillMaxWidth().padding(9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Column(Modifier.fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CharacterFace(
                     c = container,
@@ -275,7 +276,7 @@ private fun LiveHolographicMeetingPanel(
                     level = level,
                     levelReal = levelReal,
                     animated = true,
-                    size = 78.dp,
+                    size = 54.dp,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("غرفة الاجتماع الهولوجرامية", color = Color(0xFF9FEAFF), fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -321,11 +322,11 @@ private fun LiveHolographicMeetingPanel(
                     }
                     Card(
                         onClick = { if (!participant.isManager) onSelectTarget(if (selected) null else participant.id) },
-                        modifier = Modifier.width(116.dp).border(1.dp, tone.copy(alpha = 0.8f), RoundedCornerShape(13.dp)),
+                        modifier = Modifier.width(104.dp).border(1.dp, tone.copy(alpha = 0.8f), RoundedCornerShape(13.dp)),
                         shape = RoundedCornerShape(13.dp),
                         colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFF143D57) else Color(0xFF102840)),
                     ) {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(participant.displayName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
                             Text(
                                 when {
@@ -340,7 +341,7 @@ private fun LiveHolographicMeetingPanel(
                             )
                             if (!participant.isManager) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(if (isOn) "مفعّل" else "موقوف", color = Color(0xFF9FB7CB), fontSize = 9.sp, modifier = Modifier.weight(1f))
+                                    Text(if (isOn) "مفعّل" else "موقوف", color = Color(0xFF9FB7CB), fontSize = 8.sp, modifier = Modifier.weight(1f))
                                     Switch(
                                         checked = isOn,
                                         enabled = ready && !participant.isManager,

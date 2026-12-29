@@ -229,7 +229,6 @@ private fun MeetingDetail(c: AppContainer, id: Long, onBack: () -> Unit, onEdit:
             if (mine && run.messages.isNotEmpty()) run.messages
             else c.db.loadMeetingMessages(id, 30, (total - 30).coerceAtLeast(0))
         }
-        HolographicMeetingStage(c, rec, members, calls, stageMessages, run, nameOf)
 
 
         // controls
@@ -243,6 +242,9 @@ private fun MeetingDetail(c: AppContainer, id: Long, onBack: () -> Unit, onEdit:
             if (mine && run.running) Button(onClick = { confirm = "stop" }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("إيقاف") }
             if (!run.running) OutlinedButton(onClick = { confirm = "delete" }) { Text("حذف") }
         }
+
+        // Holographic stage follows the primary actions so Resume/Delete stay accessible on short screens.
+        HolographicMeetingStage(c, rec, members, calls, stageMessages, run, nameOf)
 
         // budget & cost
         Card(Modifier.fillMaxWidth()) {
