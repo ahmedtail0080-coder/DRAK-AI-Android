@@ -559,6 +559,8 @@ fun ChatScreen(
             dismissButton = { TextButton(onClick = { vm.agent.decide(false) }) { Text("رفض") } }
         )
     }
+}
+
 
 @Composable
 private fun MessageBody(
@@ -603,4 +605,3 @@ private fun openMessageLink(context: android.content.Context, rawUrl: String) {
     }
 }
 
-}
