@@ -220,9 +220,10 @@ object FileExtract {
 }
 
 /**
- * Best-effort PDF text. Handles classic (non-encrypted) PDFs whose pages use simple fonts and Flate/uncompressed content streams.
- * It does NOT handle encrypted files, object streams (PDF 1.5+ compressed objects), embedded/CID fonts (Arabic documents usually) or scans.
- * It says so instead of returning garbage as if it were a full reading.
+ * Best-effort PDF text. Supports classic PDF objects, Flate/uncompressed content streams,
+ * simple fonts, and embedded ToUnicode CMaps (including common Type0/CID Arabic fonts).
+ * Encrypted PDFs, compressed object streams, image-only scans and complex layout reconstruction
+ * remain unsupported and are disclosed to the user.
  */
 object PdfText {
     private fun inflate(b: ByteArray, max: Long): ByteArray {
@@ -233,6 +234,163 @@ object PdfText {
     }
 
     private class Obj(val dict: String, val stream: ByteArray?)
+    private data class PdfName(val value: String)
+
+    /** Extract a balanced inline dictionary such as /Resources << ... >>. */
+    private fun dictionaryValue(source: String, key: String): String? {
+        val match = Regex("/\${Regex.escape(key)}\\\\s*<<").find(source) ?: return null
+        val start = match.range.last + 1
+        var i = start
+        var depth = 1
+        while (i + 1 < source.length) {
+            when {
+                source.startsWith("<<", i) -> { depth++; i += 2 }
+                source.startsWith(">>", i) -> {
+                    depth--
+                    if (depth == 0) return source.substring(start, i)
+                    i += 2
+                }
+                else -> i++
+            }
+        }
+        return null
+    }
+
+    /** Decode a Unicode destination from a ToUnicode CMap (normally UTF-16BE). */
+    private fun unicodeDestination(hex: String): String {
+        var clean = hex.filter { it.isLetterOrDigit() }
+        if (clean.length % 2 != 0) clean = "0$clean"
+        val bytes = ByteArray(clean.length / 2) { i ->
+            clean.substring(i * 2, i * 2 + 2).toIntOrNull(16)?.toByte() ?: 0
+        }
+        return String(bytes, Charsets.UTF_16BE)
+    }
+
+    /**
+     * Reads bfchar and bfrange mappings. Range expansion is capped to prevent hostile CMaps
+     * from consuming unbounded memory on low-RAM Android devices.
+     */
+    private fun parseToUnicodeCMap(source: String): Map<String, String> {
+        val result = LinkedHashMap<String, String>()
+        val hex = "[0-9A-Fa-f]+"
+        Regex("beginbfchar(.*?)endbfchar", RegexOption.DOT_MATCHES_ALL).findAll(source).forEach { block ->
+            Regex("<($hex)>\\\\s*<($hex)>").findAll(block.groupValues[1]).forEach { m ->
+                if (result.size < 65_536) result[m.groupValues[1].uppercase()] = unicodeDestination(m.groupValues[2])
+            }
+        }
+        Regex("beginbfrange(.*?)endbfrange", RegexOption.DOT_MATCHES_ALL).findAll(source).forEach { block ->
+            val body = block.groupValues[1]
+            val arrays = Regex("<($hex)>\\\\s*<($hex)>\\\\s*\\\\[(.*?)]", RegexOption.DOT_MATCHES_ALL)
+            arrays.findAll(body).forEach { m ->
+                val first = m.groupValues[1].toBigIntegerOrNull(16) ?: return@forEach
+                val last = m.groupValues[2].toBigIntegerOrNull(16) ?: return@forEach
+                val width = m.groupValues[1].length
+                val destinations = Regex("<($hex)>").findAll(m.groupValues[3]).map { it.groupValues[1] }.toList()
+                var sourceCode = first
+                var index = 0
+                while (sourceCode <= last && index < destinations.size && result.size < 65_536 && index < 4096) {
+                    result[sourceCode.toString(16).padStart(width, '0').uppercase()] = unicodeDestination(destinations[index])
+                    sourceCode = sourceCode.add(java.math.BigInteger.ONE)
+                    index++
+                }
+            }
+            val withoutArrays = arrays.replace(body, "")
+            Regex("<($hex)>\\\\s*<($hex)>\\\\s*<($hex)>").findAll(withoutArrays).forEach { m ->
+                val first = m.groupValues[1].toBigIntegerOrNull(16) ?: return@forEach
+                val last = m.groupValues[2].toBigIntegerOrNull(16) ?: return@forEach
+                val destination = m.groupValues[3].toBigIntegerOrNull(16) ?: return@forEach
+                val width = m.groupValues[1].length
+                val dstWidth = m.groupValues[3].length
+                var sourceCode = first
+                var targetCode = destination
+                var count = 0
+                while (sourceCode <= last && result.size < 65_536 && count < 4096) {
+                    result[sourceCode.toString(16).padStart(width, '0').uppercase()] =
+                        unicodeDestination(targetCode.toString(16).padStart(dstWidth, '0'))
+                    sourceCode = sourceCode.add(java.math.BigInteger.ONE)
+                    targetCode = targetCode.add(java.math.BigInteger.ONE)
+                    count++
+                }
+            }
+        }
+        return result
+    }
+
+    /** Resolve page-inherited resources and build resource-name -> ToUnicode map. */
+    private fun pageFontMaps(pageNum: Int, objs: Map<Int, Obj>, limits: Limits): Map<String, Map<String, String>> {
+        var current: Int? = pageNum
+        var resources: String? = null
+        val seen = HashSet<Int>()
+        while (current != null && seen.add(current) && seen.size <= 24) {
+            val d = objs[current]?.dict ?: break
+            resources = dictionaryValue(d, "Resources")
+            if (resources == null) {
+                val ref = Regex("/Resources\\\\s+(\\\\d+)\\\\s+\\\\d+\\\\s+R").find(d)?.groupValues?.get(1)?.toIntOrNull()
+                if (ref != null) resources = objs[ref]?.dict
+            }
+            if (resources != null) break
+            current = Regex("/Parent\\\\s+(\\\\d+)\\\\s+\\\\d+\\\\s+R").find(d)?.groupValues?.get(1)?.toIntOrNull()
+        }
+        val resourceText = resources ?: return emptyMap()
+        var fontDictionary = dictionaryValue(resourceText, "Font")
+        if (fontDictionary == null) {
+            val ref = Regex("/Font\\\\s+(\\\\d+)\\\\s+\\\\d+\\\\s+R").find(resourceText)?.groupValues?.get(1)?.toIntOrNull()
+            if (ref != null) fontDictionary = objs[ref]?.dict
+        }
+        val fonts = fontDictionary ?: return emptyMap()
+        val out = LinkedHashMap<String, Map<String, String>>()
+        Regex("/([A-Za-z0-9_.+\\\\-]+)\\\\s+(\\\\d+)\\\\s+\\\\d+\\\\s+R").findAll(fonts).forEach { fontRef ->
+            val name = fontRef.groupValues[1]
+            val fontObj = objs[fontRef.groupValues[2].toIntOrNull()] ?: return@forEach
+            val cmapRef = Regex("/ToUnicode\\\\s+(\\\\d+)\\\\s+\\\\d+\\\\s+R").find(fontObj.dict)?.groupValues?.get(1)?.toIntOrNull()
+                ?: return@forEach
+            val cmapObj = objs[cmapRef] ?: return@forEach
+            val stream = cmapObj.stream ?: return@forEach
+            val decoded = when {
+                cmapObj.dict.contains("/FlateDecode") -> runCatching { inflate(stream, limits.maxInflatedBytes) }.getOrNull()
+                cmapObj.dict.contains("/Filter") -> null
+                else -> stream
+            } ?: return@forEach
+            val map = parseToUnicodeCMap(String(decoded, Charsets.ISO_8859_1))
+            if (map.isNotEmpty()) out[name] = map
+        }
+        return out
+    }
+
+    private fun decodePdfText(raw: String, map: Map<String, String>): String {
+        if (raw.length >= 2 && raw[0] == '\\u00FE' && raw[1] == '\\u00FF') {
+            val bytes = raw.substring(2).map { it.code.toByte() }.toByteArray()
+            return String(bytes, Charsets.UTF_16BE)
+        }
+        if (map.isEmpty()) return raw
+        val bytes = raw.map { it.code.toByte() }.toByteArray()
+        val keys = map.keys.sortedByDescending { it.length }
+        val out = StringBuilder()
+        var i = 0
+        while (i < bytes.size) {
+            val matched = keys.firstOrNull { key ->
+                val byteCount = key.length / 2
+                if (byteCount == 0 || i + byteCount > bytes.size) false
+                else {
+                    var ok = true
+                    for (j in 0 until byteCount) {
+                        val actual = (bytes[i + j].toInt() and 0xff).toString(16).padStart(2, '0')
+                        if (!key.regionMatches(j * 2, actual, 0, 2, ignoreCase = true)) { ok = false; break }
+                    }
+                    ok
+                }
+            }
+            if (matched != null) {
+                out.append(map[matched].orEmpty())
+                i += matched.length / 2
+            } else {
+                val b = bytes[i].toInt() and 0xff
+                out.append(if (b in 32..126) b.toChar() else '\\uFFFD')
+                i++
+            }
+        }
+        return out.toString()
+    }
 
     fun extract(bytes: ByteArray, l: Limits): Extracted {
         val s = String(bytes, Charsets.ISO_8859_1)
@@ -255,12 +413,13 @@ object PdfText {
         val pages = mutableListOf<String>(); var unreadable = 0
         pageNums.forEach { pn ->
             val d = objs[pn]!!.dict; val refs = contentRefs(d)
+            val fontMaps = pageFontMaps(pn, objs, l)
             val sb = StringBuilder()
             refs.forEach { r -> objs[r]?.let { o ->
                 val data = o.stream ?: return@let
                 val dec = when { o.dict.contains("/FlateDecode") -> try { inflate(data, l.maxInflatedBytes) } catch (e: LimitExceeded) { throw e } catch (e: Exception) { null }
                     o.dict.contains("/Filter") -> null; else -> data }
-                if (dec == null) unreadable++ else sb.append(contentText(String(dec, Charsets.ISO_8859_1))).append('\n')
+                if (dec == null) unreadable++ else sb.append(contentText(String(dec, Charsets.ISO_8859_1), fontMaps)).append('\n')
             } }
             pages += sb.toString().trim()
         }
@@ -268,7 +427,7 @@ object PdfText {
         val letters = joined.count { it.isLetter() }; val weird = joined.count { it.code < 32 && it != '\n' && it != '\t' || it == '\uFFFD' }
         if (pages.all { it.isBlank() }) return Extracted(FileKind.PDF, false, "", emptyList(), "صفحة", emptyList(), false, "لم يُستخرج أي نص (قد يكون الملف ممسوحًا ضوئيًا أو يستخدم خطوطًا مضمّنة لا يدعمها المستخرج)")
         val warn = buildList {
-            add("استخراج تقريبي لملفات PDF البسيطة"); if (unreadable > 0) add("$unreadable جزء(أجزاء) محتوى بترميز غير مدعوم تم تخطيها")
+            add("استخراج PDF تقريبي؛ تُستخدم خرائط ToUnicode للخطوط المتوافقة عند توفرها"); if (unreadable > 0) add("$unreadable جزء(أجزاء) محتوى بترميز غير مدعوم تم تخطيها")
             if (weird > letters / 10 + 5) add("النص المستخرج قد يكون غير مقروء (خطوط مضمّنة)")
         }.joinToString(" — ")
         val cut = joined.length > l.maxChars
@@ -297,9 +456,9 @@ object PdfText {
         return out
     }
 
-    private fun contentText(c: String): String {
-        val out = StringBuilder(); var i = 0; var inText = false
-        val stack = ArrayList<Any>()   // String (text), Double, or List<Any> (array)
+    private fun contentText(c: String, fontMaps: Map<String, Map<String, String>> = emptyMap()): String {
+        val out = StringBuilder(); var i = 0; var inText = false; var activeFont: String? = null
+        val stack = ArrayList<Any>()   // String (raw PDF bytes), PdfName, Double, or List<Any> (array)
         fun readLiteral(): String {
             val sb = StringBuilder(); var depth = 1; i++
             while (i < c.length && depth > 0) {
@@ -317,10 +476,17 @@ object PdfText {
                 i++
             }
             i--   // leave i ON the closing ')' so callers' own i++ steps past it
-            val raw = sb.toString()
-            return if (raw.length >= 2 && raw[0] == '\u00FE' && raw[1] == '\u00FF') String(raw.substring(2).toByteArray(Charsets.ISO_8859_1), Charsets.UTF_16BE) else raw
+            return sb.toString()
         }
-        fun strings(a: Any): String = when (a) { is String -> a; is List<*> -> a.joinToString("") { x -> when (x) { is String -> x; is Double -> if (x < -200) " " else ""; else -> "" } }; else -> "" }
+        fun strings(a: Any): String = when (a) {
+            is String -> decodePdfText(a, activeFont?.let { fontMaps[it] }.orEmpty())
+            is List<*> -> a.joinToString("") { x -> when (x) {
+                is String -> decodePdfText(x, activeFont?.let { fontMaps[it] }.orEmpty())
+                is Double -> if (x < -200) " " else ""
+                else -> ""
+            } }
+            else -> ""
+        }
         while (i < c.length) {
             val ch = c[i]
             when {
@@ -332,15 +498,31 @@ object PdfText {
                         else -> {} }; i++ }
                     stack.add(arr) }
                 ch == '-' || ch == '.' || ch.isDigit() -> { val st = i; i++; while (i < c.length && (c[i].isDigit() || c[i] == '.')) i++; stack += (c.substring(st, i).toDoubleOrNull() ?: 0.0); i-- }
-                ch == '/' -> { i++; while (i < c.length && !c[i].isWhitespace() && c[i] !in "/[]()<>") i++; i-- }
+                ch == '/' -> {
+                    val start = i + 1
+                    i = start
+                    while (i < c.length && !c[i].isWhitespace() && c[i] !in "/[]()<>") i++
+                    stack += PdfName(c.substring(start, i))
+                    i--
+                }
                 ch == '<' && i + 1 < c.length && c[i + 1] == '<' -> { i++ }
-                ch == '<' -> { i = c.indexOf('>', i).let { if (it < 0) c.length else it } }
+                ch == '<' -> {
+                    val end = c.indexOf('>', i + 1)
+                    if (end < 0) i = c.length else {
+                        var hex = c.substring(i + 1, end).filterNot { it.isWhitespace() }
+                        if (hex.length % 2 != 0) hex += "0"
+                        val raw = ByteArray(hex.length / 2) { j -> hex.substring(j * 2, j * 2 + 2).toIntOrNull(16)?.toByte() ?: 0 }
+                        stack += String(raw, Charsets.ISO_8859_1)
+                        i = end
+                    }
+                }
                 ch.isLetter() || ch == '\'' || ch == '"' || ch == '*' -> {
                     val st = i; i++; while (i < c.length && (c[i].isLetter() || c[i] == '*')) i++
                     val op = c.substring(st, i); i--
                     when (op) {
                         "BT" -> inText = true
                         "ET" -> { inText = false; out.append('\n') }
+                        "Tf" -> activeFont = stack.filterIsInstance<PdfName>().lastOrNull()?.value
                         "Tj", "'", "\"" -> { if (inText && stack.isNotEmpty()) out.append(strings(stack.last())); if (op != "Tj") out.append('\n') }
                         "TJ" -> if (inText && stack.isNotEmpty()) out.append(strings(stack.last()))
                         "Td", "TD" -> if (inText) { val ty = (stack.getOrNull(stack.size - 1) as? Double) ?: 0.0; if (ty != 0.0) out.append('\n') else out.append(' ') }
