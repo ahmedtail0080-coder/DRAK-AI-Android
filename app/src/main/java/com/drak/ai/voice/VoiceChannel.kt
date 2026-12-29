@@ -39,7 +39,7 @@ class OpenAiVoiceChannel(
         val safe = volume.coerceIn(0f, 1f)
         playbackVolume = safe
         // Meeting UI invokes this on the main thread. MediaPlayer is created and used there too.
-        activePlayer?.setVolume(safe, safe)
+        runCatching { activePlayer?.setVolume(safe, safe) }
     }
 
     override suspend fun speakAndHear(text: String, voice: String): String =

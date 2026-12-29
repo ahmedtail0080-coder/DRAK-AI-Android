@@ -70,7 +70,6 @@ fun MeetingScreen(
     LaunchedEffect(voiceAvailable) { voiceOn = voiceAvailable; m.voiceOn = voiceAvailable }
     LaunchedEffect(voiceVolume) {
         m.voiceVolume = voiceVolume
-        vm.db.setSetting("meeting.voiceVolume", voiceVolume.toString())
     }
     LaunchedEffect(dictated) { if (dictated != null) { input = dictated; onDictatedConsumed() } }
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.lastIndex) }
@@ -192,8 +191,10 @@ fun MeetingScreen(
                 Text("مستوى صوت المشاركين", fontSize = 10.sp, modifier = Modifier.width(104.dp))
                 Slider(
                     value = voiceVolume,
-                    onValueChange = { voiceVolume = it },
+                    onValueChange = { voiceVolume = it; m.voiceVolume = it },
+                    onValueChangeFinished = { vm.db.setSetting("meeting.voiceVolume", voiceVolume.toString()) },
                     valueRange = 0f..1f,
+                    steps = 9,
                     modifier = Modifier.weight(1f).testTag("drak-meeting-voice-volume"),
                 )
                 Text("${(voiceVolume * 100).toInt()}%", fontSize = 10.sp)
