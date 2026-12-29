@@ -1,3 +1,5 @@
+import androidx.compose.material3.LinearProgressIndicator
+import com.drak.ai.usage.CostCalculator
 import com.drak.ai.files.AudioFileRules
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.TextButton
@@ -159,7 +161,7 @@ private fun AudioTranscriptionPanel(vm: MeetingViewModel) {
                 HorizontalDivider()
                 Text(audio.fileName, style = MaterialTheme.typography.titleSmall)
                 Text("المدة: ${AudioFileRules.formatDuration(audio.durationSeconds)} • الحجم: ${"%.2f".format(audio.sizeBytes / (1024.0 * 1024.0))} MB")
-                val estimate = audio.referenceEstimateMicroUsd(audio.durationSeconds)
+                val estimate = AudioFileRules.referenceEstimateMicroUsd(audio.durationSeconds)
                 Text("التكلفة المرجعية التقريبية: ${CostCalculator.format(estimate ?: 0L, "USD")}. السعر المرجعي فقط وليس سعرًا مضمونًا أو فاتورة.", style = MaterialTheme.typography.bodySmall)
                 Text("المزود: OpenAI • النموذج: ${AudioFileRules.MODEL}. عند الموافقة سيُرسل ملف الصوت نفسه إلى OpenAI لمعالجته. لا يُحفظ ملف الصوت أو التفريغ تلقائيًا.", style = MaterialTheme.typography.bodySmall)
                 warning?.let { Text(it, color = MaterialTheme.colorScheme.tertiary) }
@@ -190,7 +192,7 @@ private fun AudioTranscriptionPanel(vm: MeetingViewModel) {
         AlertDialog(
             onDismissRequest = { confirmUpload = false },
             title = { Text("موافقة على إرسال ملف صوتي") },
-            text = { Text("سيُرسل ملف ${pending!!.fileName} إلى OpenAI باستخدام ${AudioFileRules.MODEL}. المدة ${AudioFileRules.formatDuration(pending!!.durationSeconds)}، والتكلفة المرجعية ${CostCalculator.format(pending!!.referenceEstimateMicroUsd(pending!!.durationSeconds) ?: 0L, "USD")}. هذا تقدير تقريبي فقط. لا يبدأ الإرسال إلا بعد ضغطك على موافقة الرفع.") },
+            text = { Text("سيُرسل ملف ${pending!!.fileName} إلى OpenAI باستخدام ${AudioFileRules.MODEL}. المدة ${AudioFileRules.formatDuration(pending!!.durationSeconds)}، والتكلفة المرجعية ${CostCalculator.format(AudioFileRules.referenceEstimateMicroUsd(pending!!.durationSeconds) ?: 0L, "USD")}. هذا تقدير تقريبي فقط. لا يبدأ الإرسال إلا بعد ضغطك على موافقة الرفع.") },
             confirmButton = { TextButton(onClick = { confirmUpload = false; vm.transcribePendingAudio() }) { Text("أوافق وأرسل الملف") } },
             dismissButton = { TextButton(onClick = { confirmUpload = false }) { Text("إلغاء") } },
         )
