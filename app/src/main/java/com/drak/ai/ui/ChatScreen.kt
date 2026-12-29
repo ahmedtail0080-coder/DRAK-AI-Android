@@ -11,13 +11,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.ClickableText
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextDecoration
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -570,28 +571,31 @@ internal fun MessageBody(
     lineHeight: androidx.compose.ui.unit.TextUnit,
     onOpenLink: (String) -> Unit
 ) {
-    val annotated = remember(text, color) {
+    val annotated = remember(text, color, onOpenLink) {
         buildAnnotatedString {
             MessageLinkParser.parse(text).forEach { segment ->
                 when (segment) {
                     is MessageTextSegment.Plain -> append(segment.text)
                     is MessageTextSegment.Link -> {
-                        pushStringAnnotation(tag = "drak_url", annotation = segment.url)
-                        withStyle(SpanStyle(color = ChatAccent, textDecoration = TextDecoration.Underline)) {
-                            append(segment.label)
-                        }
-                        pop()
+                        val link = LinkAnnotation.Clickable(
+                            tag = segment.url,
+                            styles = TextLinkStyles(
+                                style = SpanStyle(
+                                    color = ChatAccent,
+                                    textDecoration = TextDecoration.Underline
+                                )
+                            ),
+                            linkInteractionListener = { onOpenLink(segment.url) }
+                        )
+                        withLink(link) { append(segment.label) }
                     }
                 }
             }
         }
     }
-    ClickableText(
+    Text(
         text = annotated,
-        style = TextStyle(color = color, fontSize = fontSize, lineHeight = lineHeight),
-        onClick = { offset ->
-            annotated.getStringAnnotations("drak_url", offset, offset).firstOrNull()?.item?.let(onOpenLink)
-        }
+        style = TextStyle(color = color, fontSize = fontSize, lineHeight = lineHeight)
     )
 }
 
