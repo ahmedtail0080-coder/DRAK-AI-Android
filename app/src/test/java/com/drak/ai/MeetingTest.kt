@@ -88,6 +88,58 @@ class MeetingTest {
         m.start("t"); m.managerSays("go", listOf(Ids.CHATGPT)); advanceUntilIdle()
         assertTrue(m.messages.value.any { it.isSystem && it.text.contains("401") })
     }
+    @Test fun memberActivityDistinguishesWaitingThinkingAndDone() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<String>()
+        val a = object : AiProvider {
+            override val id = Ids.CHATGPT
+            override suspend fun reply(system: String, turns: List<ChatTurn>, tools: ToolSession?): String = gate.await()
+        }
+        val b = Fake(Ids.CLAUDE) { _, _ -> "unused response" }
+        val m = manager(this, a, b)
+        m.start("states")
+        m.managerSays("question", listOf(Ids.CHATGPT))
+        kotlinx.coroutines.test.runCurrent()
+        assertEquals(com.drak.ai.meeting.MeetingMemberActivity.THINKING, m.memberActivity.value[Ids.CHATGPT])
+        assertEquals(com.drak.ai.meeting.MeetingMemberActivity.READY, m.memberActivity.value[Ids.CLAUDE])
+        gate.complete("actual provider response")
+        advanceUntilIdle()
+        assertEquals(com.drak.ai.meeting.MeetingMemberActivity.DONE, m.memberActivity.value[Ids.CHATGPT])
+    }
+
+    @Test fun memberActivityShowsSpeakingOnlyDuringRealVoicePlayback() = runTest {
+        val voiceGate = kotlinx.coroutines.CompletableDeferred<String>()
+        val voice = object : VoiceChannel {
+            override suspend fun speakAndHear(text: String, voice: String): String = voiceGate.await()
+        }
+        val a = Fake(Ids.CHATGPT) { _, _ -> "spoken response" }
+        val b = Fake(Ids.CLAUDE) { _, _ -> "unused" }
+        val m = manager(this, a, b, voice)
+        m.start("voice")
+        m.managerSays("question", listOf(Ids.CHATGPT))
+        kotlinx.coroutines.test.runCurrent()
+        assertEquals(com.drak.ai.meeting.MeetingMemberActivity.SPEAKING, m.memberActivity.value[Ids.CHATGPT])
+        voiceGate.complete("heard response")
+        advanceUntilIdle()
+        assertEquals(com.drak.ai.meeting.MeetingMemberActivity.DONE, m.memberActivity.value[Ids.CHATGPT])
+    }
+
+    @Test fun interruptedThinkingParticipantIsMarkedStopped() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<String>()
+        val a = object : AiProvider {
+            override val id = Ids.CHATGPT
+            override suspend fun reply(system: String, turns: List<ChatTurn>, tools: ToolSession?): String = gate.await()
+        }
+        val b = Fake(Ids.CLAUDE) { _, _ -> "unused" }
+        val m = manager(this, a, b)
+        m.start("interrupt")
+        m.managerSays("question", listOf(Ids.CHATGPT))
+        kotlinx.coroutines.test.runCurrent()
+        assertEquals(com.drak.ai.meeting.MeetingMemberActivity.THINKING, m.memberActivity.value[Ids.CHATGPT])
+        m.interrupt()
+        assertEquals(com.drak.ai.meeting.MeetingMemberActivity.STOPPED, m.memberActivity.value[Ids.CHATGPT])
+        advanceUntilIdle()
+    }
+
     @Test fun customProviderCanJoinAfterDirectoryRefresh() = runTest {
         val a = Fake(Ids.CHATGPT) { _, _ -> "gpt response" }
         val b = Fake(Ids.CLAUDE) { _, _ -> "claude response" }

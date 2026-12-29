@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drak.ai.model.Ids
+import com.drak.ai.meeting.MeetingMemberActivity
 import com.drak.ai.model.Message
 import com.drak.ai.model.Participant
 import com.drak.ai.orb.CoreState
@@ -45,6 +46,7 @@ fun MeetingScreen(
     val speaking by m.speaking.collectAsState()
     val running by m.running.collectAsState()
     val enabled by m.enabledMap.collectAsState()
+    val memberActivity by m.memberActivity.collectAsState()
     val participants by vm.meetingParticipants.collectAsState()
     val export by vm.exportText.collectAsState()
     var input by rememberSaveable { mutableStateOf("") }
@@ -117,6 +119,7 @@ fun MeetingScreen(
                 participants = participants,
                 enabled = enabled,
                 speaking = speaking,
+                memberActivity = memberActivity,
                 voiceOn = voiceOn,
                 readAloud = readAloud,
                 speechAvailable = speechAvailable,
@@ -255,6 +258,7 @@ private fun LiveHolographicMeetingPanel(
     participants: List<Participant>,
     enabled: Map<String, Boolean>,
     speaking: String?,
+    memberActivity: Map<String, MeetingMemberActivity>,
     voiceOn: Boolean,
     readAloud: Boolean,
     speechAvailable: Boolean,
@@ -281,13 +285,17 @@ private fun LiveHolographicMeetingPanel(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("غرفة الاجتماع الهولوجرامية", color = Color(0xFF9FEAFF), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text(if (running) "جلسة مباشرة • ${coreState.label}" else "المساحة جاهزة لبدء الاجتماع", color = Color(0xFFBDD3E2), fontSize = 10.sp)
+                    val activeParticipant = participants.firstOrNull { it.id == speaking }
+                    val liveActivity = activeParticipant?.let { memberActivity[it.id] }
                     Text(
                         when {
-                            speaking != null -> "المتحدث الحالي: ${participants.firstOrNull { it.id == speaking }?.displayName ?: speaking}"
-                            running -> "لا يوجد متحدث في هذه اللحظة"
+                            liveActivity == MeetingMemberActivity.SPEAKING -> "يتحدث الآن: ${activeParticipant?.displayName}"
+                            liveActivity == MeetingMemberActivity.THINKING -> "يفكر الآن: ${activeParticipant?.displayName}"
+                            liveActivity == MeetingMemberActivity.WAITING -> "ينتظر دوره: ${activeParticipant?.displayName}"
+                            running -> "لا يوجد مشارك يتحدث الآن"
                             else -> "دحروجة جاهزة مع قائمة المشاركين المضبوطة"
                         },
-                        color = if (speaking != null) Color(0xFF69DFA5) else Color(0xFFBDD3E2),
+                        color = if (liveActivity == MeetingMemberActivity.SPEAKING) Color(0xFF69DFA5) else Color(0xFFBDD3E2),
                         fontSize = 10.sp,
                     )
                     Text(
@@ -312,13 +320,25 @@ private fun LiveHolographicMeetingPanel(
                 participants.forEach { participant ->
                     val isOn = participant.isManager || enabled[participant.id] == true
                     val ready = participant.isManager || isReady(participant.id)
-                    val isSpeaker = speaking == participant.id
-                    val selected = !participant.isManager && target == participant.id
-                    val tone = when {
-                        isSpeaker -> Color(0xFF69DFA5)
-                        !ready -> Color(0xFFFF8A80)
-                        selected -> Color(0xFF62D6FF)
-                        else -> Color(0xFF58758D)
+                    val activity = memberActivity[participant.id] ?: if (isOn) MeetingMemberActivity.READY else MeetingMemberActivity.DISABLED
+                    val isSpeaker = activity == MeetingMemberActivity.SPEAKING
+                    val statusText = when {
+                        !ready -> "غير جاهز"
+                        activity == MeetingMemberActivity.DISABLED -> "موقوف"
+                        activity == MeetingMemberActivity.WAITING -> "ينتظر دوره"
+                        activity == MeetingMemberActivity.THINKING -> "يفكر الآن"
+                        activity == MeetingMemberActivity.SPEAKING -> "يتحدث الآن"
+                        activity == MeetingMemberActivity.DONE -> "أنهى الرد"
+                        activity == MeetingMemberActivity.FAILED -> "فشل الرد"
+                        activity == MeetingMemberActivity.STOPPED -> "توقف"
+                        else -> "جاهز"
+                    }
+                    val tone = when (activity) {
+                        MeetingMemberActivity.SPEAKING, MeetingMemberActivity.DONE -> Color(0xFF69DFA5)
+                        MeetingMemberActivity.THINKING, MeetingMemberActivity.WAITING -> Color(0xFF62D6FF)
+                        MeetingMemberActivity.FAILED -> Color(0xFFFF8A80)
+                        MeetingMemberActivity.STOPPED -> Color(0xFFFFB74D)
+                        else -> if (!ready) Color(0xFFFF8A80) else if (selected) Color(0xFF62D6FF) else Color(0xFF58758D)
                     }
                     Card(
                         onClick = { if (!participant.isManager) onSelectTarget(if (selected) null else participant.id) },
@@ -329,14 +349,7 @@ private fun LiveHolographicMeetingPanel(
                         Column(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 5.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(participant.displayName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1)
                             Text(
-                                when {
-                                    participant.isManager -> "مدير الاجتماع"
-                                    isSpeaker -> "يتحدث الآن"
-                                    !ready -> "غير جاهز"
-                                    !isOn -> "موقوف"
-                                    running -> "مشارك مفعّل"
-                                    else -> "جاهز"
-                                },
+                                if (participant.isManager) "مدير الاجتماع" else statusText,
                                 color = tone, fontSize = 9.sp, maxLines = 1,
                             )
                             if (!participant.isManager) {
