@@ -1,0 +1,60 @@
+package com.drak.ai.files
+
+/**
+ * قواعد ملفات التفريغ الصوتي. لا يُخزَّن ملف الصوت؛ هذه القواعد تتحقق من الحجم والنوع
+ * وتحوّل المدة إلى ثوانٍ كاملة لأغراض تقدير التكلفة والميزانية.
+ */
+object AudioFileRules {
+    const val MAX_BYTES: Int = 25 * 1024 * 1024
+    const val MAX_TRANSCRIPT_CHARS: Int = 200_000
+    const val MODEL: String = "gpt-transcribe"
+    const val AUDIO_SECOND: String = "AUDIO_SECOND"
+
+    // السعر المنشور المرجعي: 0.0045 USD/min = 0.000075 USD/sec = 75 micro-USD/sec.
+    // لا يُضاف تلقائيًا إلى كتالوج الأسعار أو ميزانية المستخدم.
+    private const val REFERENCE_MICRO_USD_PER_SECOND = 75L
+
+    private val mimeByExtension = mapOf(
+        "flac" to "audio/flac",
+        "mp3" to "audio/mpeg",
+        "mpeg" to "audio/mpeg",
+        "mpga" to "audio/mpeg",
+        "m4a" to "audio/mp4",
+        "mp4" to "video/mp4",
+        "ogg" to "audio/ogg",
+        "wav" to "audio/wav",
+        "webm" to "audio/webm",
+    )
+
+    fun canonicalMime(fileName: String, declaredMime: String?): String? {
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        val canonical = mimeByExtension[ext] ?: return null
+        val declared = declaredMime?.substringBefore(';')?.trim()?.lowercase()
+        if (declared.isNullOrBlank() || declared == "application/octet-stream") return canonical
+        if (!declared.startsWith("audio/") && declared != "video/mp4") return null
+        // بعض مزودي SAF يعيدون audio/x-wav أو audio/x-m4a؛ امتداد الملف هو المرجع للصيغة.
+        return canonical
+    }
+
+    fun validSize(bytes: Long): Boolean = bytes in 1..MAX_BYTES.toLong()
+
+    /** تقريب المدة لأعلى ثانية كاملة حتى لا نقلّل تقدير الميزانية. */
+    fun billableSeconds(durationMs: Long?): Long? {
+        if (durationMs == null || durationMs <= 0) return null
+        return (durationMs + 999L) / 1000L
+    }
+
+    fun referenceEstimateMicroUsd(seconds: Long): Long? {
+        if (seconds < 0) return null
+        return runCatching { Math.multiplyExact(seconds, REFERENCE_MICRO_USD_PER_SECOND) }.getOrNull()
+    }
+
+    fun formatDuration(seconds: Long): String {
+        val safe = seconds.coerceAtLeast(0)
+        val hours = safe / 3600
+        val minutes = (safe % 3600) / 60
+        val secs = safe % 60
+        return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, secs)
+        else "%d:%02d".format(minutes, secs)
+    }
+}
