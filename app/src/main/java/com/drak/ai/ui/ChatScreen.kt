@@ -11,6 +11,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.ClickableText
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextDecoration
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -82,6 +94,7 @@ fun ChatScreen(
     var advanced by remember { mutableStateOf(false) }
     val voiceNote by vm.speaker.voiceNote.collectAsState()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val persona = vm.container.persona.collectAsState().value
     val attachedImage by vm.pendingImage.collectAsState()
     val conv = remember(convId, busy, tick) { vm.db.conversations.get(convId) }
@@ -348,7 +361,16 @@ fun ChatScreen(
                             ) {
                                 Text("أنت", color = ChatAccent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
-                                Text(line.text, color = ChatText, fontSize = 14.sp, lineHeight = 21.sp)
+                                MessageBody(line.text, color = ChatText, fontSize = 14.sp, lineHeight = 21.sp, onOpenLink = { openMessageLink(ctx, it) })
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(
+                                        modifier = Modifier.testTag("drak-copy-message"),
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(line.text))
+                                            Toast.makeText(ctx, "تم نسخ نص الرسالة", Toast.LENGTH_SHORT).show()
+                                        }
+                                    ) { Text("نسخ", color = ChatMuted, fontSize = 11.sp) }
+                                }
                             }
                         }
                     } else {
@@ -363,7 +385,16 @@ fun ChatScreen(
                             Column(Modifier.weight(1f).padding(top = 3.dp)) {
                                 Text("دحروجة", color = ChatAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
-                                Text(line.text, color = ChatText, fontSize = 14.sp, lineHeight = 22.sp)
+                                MessageBody(line.text, color = ChatText, fontSize = 14.sp, lineHeight = 22.sp, onOpenLink = { openMessageLink(ctx, it) })
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                                    TextButton(
+                                        modifier = Modifier.testTag("drak-copy-message"),
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(line.text))
+                                            Toast.makeText(ctx, "تم نسخ نص الرسالة", Toast.LENGTH_SHORT).show()
+                                        }
+                                    ) { Text("نسخ النص", color = ChatMuted, fontSize = 11.sp) }
+                                }
                             }
                         }
                     }
@@ -528,4 +559,48 @@ fun ChatScreen(
             dismissButton = { TextButton(onClick = { vm.agent.decide(false) }) { Text("رفض") } }
         )
     }
+
+@Composable
+private fun MessageBody(
+    text: String,
+    color: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    lineHeight: androidx.compose.ui.unit.TextUnit,
+    onOpenLink: (String) -> Unit
+) {
+    val annotated = remember(text, color) {
+        buildAnnotatedString {
+            MessageLinkParser.parse(text).forEach { segment ->
+                when (segment) {
+                    is MessageTextSegment.Plain -> append(segment.text)
+                    is MessageTextSegment.Link -> {
+                        pushStringAnnotation(tag = "drak_url", annotation = segment.url)
+                        withStyle(SpanStyle(color = ChatAccent, textDecoration = TextDecoration.Underline)) {
+                            append(segment.label)
+                        }
+                        pop()
+                    }
+                }
+            }
+        }
+    }
+    ClickableText(
+        text = annotated,
+        style = TextStyle(color = color, fontSize = fontSize, lineHeight = lineHeight),
+        onClick = { offset ->
+            annotated.getStringAnnotations("drak_url", offset, offset).firstOrNull()?.item?.let(onOpenLink)
+        }
+    )
+}
+
+private fun openMessageLink(context: android.content.Context, rawUrl: String) {
+    val safeUrl = MessageLinkParser.safeHttpUrl(rawUrl) ?: return
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))
+    try {
+        context.startActivity(Intent.createChooser(intent, "فتح الرابط باستخدام"))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "لا يوجد تطبيق لفتح هذا الرابط", Toast.LENGTH_SHORT).show()
+    }
+}
+
 }
