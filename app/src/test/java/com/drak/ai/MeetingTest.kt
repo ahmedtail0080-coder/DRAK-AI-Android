@@ -13,7 +13,6 @@ import com.drak.ai.voice.VoiceChannel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
@@ -99,7 +98,7 @@ class MeetingTest {
         val m = manager(this, a, b)
         m.start("states")
         m.managerSays("question", listOf(Ids.CHATGPT))
-        kotlinx.coroutines.test.runCurrent()
+        kotlinx.coroutines.test.advanceUntilIdle()
         assertEquals(com.drak.ai.meeting.MeetingMemberActivity.THINKING, m.memberActivity.value[Ids.CHATGPT])
         assertEquals(com.drak.ai.meeting.MeetingMemberActivity.READY, m.memberActivity.value[Ids.CLAUDE])
         gate.complete("actual provider response")
@@ -117,7 +116,7 @@ class MeetingTest {
         val m = manager(this, a, b, voice)
         m.start("voice")
         m.managerSays("question", listOf(Ids.CHATGPT))
-        kotlinx.coroutines.test.runCurrent()
+        advanceUntilIdle()
         assertEquals(com.drak.ai.meeting.MeetingMemberActivity.SPEAKING, m.memberActivity.value[Ids.CHATGPT])
         voiceGate.complete("heard response")
         advanceUntilIdle()
@@ -134,11 +133,23 @@ class MeetingTest {
         val m = manager(this, a, b)
         m.start("interrupt")
         m.managerSays("question", listOf(Ids.CHATGPT))
-        kotlinx.coroutines.test.runCurrent()
+        advanceUntilIdle()
         assertEquals(com.drak.ai.meeting.MeetingMemberActivity.THINKING, m.memberActivity.value[Ids.CHATGPT])
         m.interrupt()
         assertEquals(com.drak.ai.meeting.MeetingMemberActivity.STOPPED, m.memberActivity.value[Ids.CHATGPT])
         advanceUntilIdle()
+    }
+
+    @Test fun laterParticipantsDoNotRemainWaitingAfterAnEarlierFailure() = runTest {
+        val a = Fake(Ids.CHATGPT) { _, _ -> error("provider down") }
+        val b = Fake(Ids.CLAUDE) { _, _ -> "should not run" }
+        val m = manager(this, a, b)
+        m.start("failure")
+        m.managerSays("question")
+        advanceUntilIdle()
+        assertEquals(com.drak.ai.meeting.MeetingMemberActivity.FAILED, m.memberActivity.value[Ids.CHATGPT])
+        assertEquals(com.drak.ai.meeting.MeetingMemberActivity.STOPPED, m.memberActivity.value[Ids.CLAUDE])
+        assertEquals(0, b.calls)
     }
 
     @Test fun customProviderCanJoinAfterDirectoryRefresh() = runTest {

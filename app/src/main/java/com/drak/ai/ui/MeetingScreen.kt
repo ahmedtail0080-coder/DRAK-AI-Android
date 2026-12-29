@@ -90,9 +90,6 @@ fun MeetingScreen(
         // the transcript absorbs the height change instead of pushing the focused editor off-screen.
         Column(Modifier.weight(1f).fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // Dahrooga stays on screen the whole meeting (never recreated per participant); her expression is the real core state.
-            CharacterFace(vm.container, if (running && coreState == com.drak.ai.orb.CoreState.IDLE) com.drak.ai.orb.CoreState.MEETING else coreState, coreLevel, coreReal, animated = true, size = 56.dp)
-            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text("غرفة اجتماع DRAK AI", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(if (running) "الاجتماع جارٍ · ${coreState.label}" else "لا يوجد اجتماع جارٍ", fontSize = 11.sp, color = Color(0xFF82B1FF))
@@ -109,7 +106,6 @@ fun MeetingScreen(
             }
         }
 
-        if (!composerFocused && !topicFocused) {
             LiveHolographicMeetingPanel(
                 container = vm.container,
                 running = running,
@@ -128,6 +124,8 @@ fun MeetingScreen(
                 isReady = { vm.isMeetingProviderReady(it) },
                 onSetEnabled = { id, on -> m.setEnabled(id, on) },
             )
+
+        if (!composerFocused && !topicFocused) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("المشاركون والإعدادات", fontSize = 12.sp, modifier = Modifier.weight(1f))
                 TextButton(enabled = !running, onClick = {

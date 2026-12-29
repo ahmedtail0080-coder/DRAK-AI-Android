@@ -25,7 +25,7 @@ fun ToolsScreen(vm: MeetingViewModel) {
             Text("قائمة مسموحة ومحددة. لا يوجد تنفيذ أوامر Shell أو كود عشوائي. الأدوات متوسطة/عالية الخطورة تطلب موافقتك دائمًا.", fontSize = 12.sp)
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("تغطية التدقيق الفعلي — آخر 30 يومًا", style = MaterialTheme.typography.titleMedium)
+                    Text("تغطية التدقيق الفعلي — آخر 30 يومًا (من آخر 1000 سجل متاح)", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "الأدوات المسجلة: ${coverage.registeredTools} • لها سجلات: ${coverage.toolsWithEvidence} • بلا سجلات: ${coverage.toolsWithoutEvidence}",
                         fontSize = 11.sp,
@@ -68,9 +68,13 @@ fun ToolsScreen(vm: MeetingViewModel) {
                     st?.lastError?.let { Text("آخر خطأ: $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.error) }
                     Text(
                         when {
-                            audit == null || audit.recordedRuns == 0 -> "سجل 30 يومًا: لم تُشغّل في الفترة"
+                            audit == null || audit.recordedRuns == 0 -> "سجل 30 يومًا: لا يوجد سجل ضمن آخر 1000 عملية"
                             audit.needsReview -> "سجل 30 يومًا: يحتاج مراجعة • عمليات ${audit.recordedRuns} • تحقق ${audit.verifiedRuns} • غير متحقق ${audit.unverifiedRuns} • فشل ${audit.failedRuns} • مهلة ${audit.timeoutRuns} • رفض ${audit.deniedRuns}"
-                            else -> "سجل 30 يومًا: لا يوجد فشل مسجل • عمليات ${audit.recordedRuns} • متحقق ${audit.verifiedRuns} • رفض ${audit.deniedRuns}"
+                            audit.executedRuns == 0 && audit.deniedRuns + audit.disabledRuns + audit.proposedRuns > 0 ->
+                                "سجل 30 يومًا: لم يثبت تنفيذ فعلي • رفض ${audit.deniedRuns} • تعطيل ${audit.disabledRuns} • مقترح ${audit.proposedRuns}"
+                            audit.verifiedRuns > 0 ->
+                                "سجل 30 يومًا: تحقق مستقل من ${audit.verifiedRuns} عملية • رفض ${audit.deniedRuns} • لا فشل مسجل"
+                            else -> "سجل 30 يومًا: لا يوجد نجاح متحقق • عمليات ${audit.recordedRuns} • نتائج أخرى ${audit.otherRuns} • رفض ${audit.deniedRuns}"
                         },
                         fontSize = 10.sp,
                         color = if (audit?.needsReview == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,

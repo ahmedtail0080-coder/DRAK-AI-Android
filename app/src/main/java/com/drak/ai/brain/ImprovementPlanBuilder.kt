@@ -82,6 +82,12 @@ object ImprovementPlanBuilder {
                 true,
             ),
             Stage(
+                "github_dispatch_workflow",
+                "اختبار التثبيت والواجهة على API 27 و29 و34",
+                "repository=$REPOSITORY; workflowId=drakai-emulator.yml; ref=$branchName. هذه الاختبارات تستهلك موارد CI؛ لا تطلقها إلا بعد موافقة المالك من شاشة موافقة الأداة. لا تدّعِ اختبار هاتف OPPO الحقيقي.",
+                true,
+            ),
+            Stage(
                 "github_open_drak_pull_request",
                 "فتح طلب مراجعة مسودة فقط",
                 "repository=$REPOSITORY; branch=$branchName. افتح Draft PR باتجاه $BASE_BRANCH مع ملخص التغييرات وأرقام الاختبارات والفشل المعروف. لا تدمج PR ولا تنشر Release.",

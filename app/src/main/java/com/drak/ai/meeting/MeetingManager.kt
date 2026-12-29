@@ -186,7 +186,17 @@ class MeetingManager(
 
     private suspend fun runRound(first: List<Participant>) {
         var last: Participant? = null
-        for (p in first) { if (!speak(p)) return; last = p }
+        for ((index, participant) in first.withIndex()) {
+            if (!speak(participant)) {
+                // Do not leave later members showing "waiting" after this round has actually stopped.
+                first.drop(index + 1).forEach { pending ->
+                    if (_memberActivity.value[pending.id] == MeetingMemberActivity.WAITING)
+                        setMemberActivity(pending.id, MeetingMemberActivity.STOPPED)
+                }
+                return
+            }
+            last = participant
+        }
         var turns = 0
         while (debate && turns < maxAutoTurns) {
             val next = nextAfter(last) ?: break
