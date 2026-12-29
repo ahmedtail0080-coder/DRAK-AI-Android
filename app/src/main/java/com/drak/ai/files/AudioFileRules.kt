@@ -24,7 +24,7 @@ data class AudioTranscriptionResult(
 )
 
 object AudioFileRules {
-    const val MAX_BYTES: Int = 25 * 1024 * 1024
+    const val MAX_BYTES: Int = 25_000_000
     const val MAX_TRANSCRIPT_CHARS: Int = 200_000
     const val MODEL: String = "gpt-transcribe"
     const val AUDIO_SECOND: String = "AUDIO_SECOND"
@@ -41,6 +41,7 @@ object AudioFileRules {
         "m4a" to "audio/mp4",
         "mp4" to "video/mp4",
         "ogg" to "audio/ogg",
+        "oga" to "audio/ogg",
         "wav" to "audio/wav",
         "webm" to "audio/webm",
     )
@@ -56,7 +57,7 @@ object AudioFileRules {
             "mp4" -> setOf("audio/mp4", "video/mp4")
             "wav" -> setOf("audio/wav", "audio/x-wav")
             "flac" -> setOf("audio/flac", "audio/x-flac")
-            "ogg" -> setOf("audio/ogg", "application/ogg")
+            "ogg", "oga" -> setOf("audio/ogg", "application/ogg")
             "webm" -> setOf("audio/webm", "video/webm")
             else -> setOf(canonical)
         }
