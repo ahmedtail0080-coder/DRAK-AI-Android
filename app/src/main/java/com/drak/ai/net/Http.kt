@@ -65,7 +65,7 @@ object Http {
         mimeType: String = "audio/mpeg",
     ): String = withContext(Dispatchers.IO) {
         require(audio.isNotEmpty()) { "ملف الصوت فارغ" }
-        require(audio.size <= 25 * 1024 * 1024) { "الحد الأقصى لملف الصوت 25 ميجابايت" }
+        require(audio.size <= 25_000_000) { "الحد الأقصى لملف الصوت 25 MB" }
         val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').filterNot { it.isISOControl() }.take(120)
         require(safeName.isNotBlank()) { "اسم ملف الصوت غير صالح" }
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
