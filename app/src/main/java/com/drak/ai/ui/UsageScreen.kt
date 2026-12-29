@@ -117,7 +117,12 @@ fun UsageScreen(vm: MeetingViewModel) {
         Text("أدخل الأسعار من صفحة المزود الرسمية مع المصدر. لا أسعار مضمّنة في التطبيق.", fontSize = 12.sp)
         prices.forEach { p ->
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("${p.providerKind}/${p.model}: دخل ${CostCalculator.format(p.inputMicroPerMTok, p.currency)} • خرج ${CostCalculator.format(p.outputMicroPerMTok, p.currency)} لكل مليون • من ${fmt.format(Date(p.effectiveFrom))} • المصدر: ${p.source}", fontSize = 11.sp, modifier = Modifier.weight(1f))
+                val priceLabel = if (p.unit == "AUDIO_SECOND") {
+                    "${p.providerKind}/${p.model}: ${CostCalculator.format(p.mediaMicroPerUnit ?: 0L, p.currency)} لكل ثانية صوتية"
+                } else {
+                    "${p.providerKind}/${p.model}: دخل ${CostCalculator.format(p.inputMicroPerMTok, p.currency)} • خرج ${CostCalculator.format(p.outputMicroPerMTok, p.currency)} لكل مليون"
+                }
+                Text("$priceLabel • من ${fmt.format(Date(p.effectiveFrom))} • المصدر: ${p.source}", fontSize = 11.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = { db.deletePrice(p.id); local++ }) { Text("حذف") }
             }
         }
@@ -155,5 +160,32 @@ fun UsageScreen(vm: MeetingViewModel) {
         }) { Text("حفظ السعر") }
         Text("الوحدة: لكل مليون توكن. تاريخ السريان يحفظ حساب الطلبات القديمة بسعرها وقتها.", fontSize = 11.sp)
         perr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+
+        HorizontalDivider()
+        Text("سعر تفريغ الصوت — OpenAI gpt-transcribe", style = MaterialTheme.typography.titleSmall)
+        Text("أدخل السعر لكل ثانية من صفحة التسعير الرسمية. السعر المرجعي المعروض (0.000075 USD/ثانية) = 0.0045 USD/دقيقة؛ لا يُضاف تلقائيًا إلى ميزانيتك ولا يُعتبر فاتورة.", fontSize = 11.sp)
+        var audioRate by remember { mutableStateOf("") }
+        var audioSource by remember { mutableStateOf("") }
+        var audioPriceError by remember { mutableStateOf<String?>(null) }
+        OutlinedTextField(audioRate, { audioRate = it }, label = { Text("USD لكل ثانية صوتية (مثال 0.000075)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(audioSource, { audioSource = it }, label = { Text("مصدر السعر الرسمي") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            val rate = parseMicro(audioRate)
+            if (rate == null || rate < 0L || audioSource.isBlank()) {
+                audioPriceError = "أدخل سعرًا صحيحًا ومصدره؛ لم يتم حفظ أي سعر."
+            } else {
+                db.upsertPrice(
+                    PriceEntry(
+                        providerKind = "OPENAI", model = "gpt-transcribe", currency = "USD",
+                        inputMicroPerMTok = 0L, outputMicroPerMTok = 0L, cachedMicroPerMTok = null,
+                        effectiveFrom = System.currentTimeMillis(), source = audioSource.trim(),
+                        verifiedAt = System.currentTimeMillis(), unit = "AUDIO_SECOND", mediaMicroPerUnit = rate,
+                    )
+                )
+                audioPriceError = null
+                local++
+            }
+        }) { Text("حفظ سعر الثانية الصوتية") }
+        audioPriceError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
     }
 }
