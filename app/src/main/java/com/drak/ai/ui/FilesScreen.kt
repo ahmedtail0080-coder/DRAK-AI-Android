@@ -176,7 +176,7 @@ private fun AudioTranscriptionPanel(vm: MeetingViewModel) {
                 Text("المدة: ${AudioFileRules.formatDuration(audio.durationSeconds)} • الحجم: ${"%.2f".format(audio.sizeBytes / (1024.0 * 1024.0))} MB")
                 val estimate = AudioFileRules.referenceEstimateMicroUsd(audio.durationSeconds)
                 Text("التكلفة المرجعية التقريبية: ${CostCalculator.format(estimate ?: 0L, "USD")}. السعر المرجعي فقط وليس سعرًا مضمونًا أو فاتورة.", style = MaterialTheme.typography.bodySmall)
-                Text("المزود: OpenAI • النموذج: ${AudioFileRules.MODEL}. عند الموافقة سيُرسل ملف الصوت نفسه إلى OpenAI لمعالجته. لا يُحفظ ملف الصوت أو التفريغ تلقائيًا.", style = MaterialTheme.typography.bodySmall)
+                Text("المزود: OpenAI • النموذج: ${AudioFileRules.MODEL}. عند الموافقة سيُرسل ملف الصوت نفسه إلى OpenAI لمعالجته. قبل الإرسال احفظ سعر الثانية ومصدره في قسم الاستخدام والتكلفة؛ لا يُرفع ملف بسعر مجهول. لا يُحفظ ملف الصوت أو التفريغ تلقائيًا.", style = MaterialTheme.typography.bodySmall)
                 warning?.let { Text(it, color = MaterialTheme.colorScheme.tertiary) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { confirmUpload = true }, enabled = !busy) { Text("مراجعة الموافقة والرفع") }
