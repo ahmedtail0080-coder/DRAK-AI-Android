@@ -106,6 +106,7 @@ class ChatFlowUiTest {
         rule.onNodeWithText("بدء الاجتماع").assertExists().performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("drak-meeting-composer").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("drak-meeting-attach-image").assertExists().assertHasClickAction()
+        rule.onNodeWithTag("drak-meeting-attach-document").assertExists().assertHasClickAction()
         rule.onAllNodes(hasText("صوت الاجتماع يحتاج", substring = true)).assertCountEquals(if (vm.meetingVoiceAvailable) 0 else 1)
     }
 

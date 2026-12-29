@@ -244,6 +244,55 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
         "${it.config.displayName} (${it.kind.label})"
     } ?: providerId
     fun clearMeetingImageForRoom() { pendingMeetingImage.value = null }
+    /** Document extraction is local-only; only the bounded extracted text may be sent after a separate confirmation. */
+    val pendingMeetingDocument = MutableStateFlow<com.drak.ai.model.MeetingDocumentPart?>(null)
+    fun clearMeetingDocumentForRoom() { pendingMeetingDocument.value = null }
+
+    fun loadMeetingDocumentForRoom(uri: Uri) {
+        viewModelScope.launch {
+            val prepared = withContext(Dispatchers.IO) {
+                runCatching {
+                    val resolver = getApplication<Application>().contentResolver
+                    val mime = resolver.getType(uri)
+                    var name = "document"
+                    resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
+                    }
+                    val limits = com.drak.ai.files.Limits(maxChars = MEETING_DOCUMENT_SEND_LIMIT)
+                    val bytes = resolver.openInputStream(uri)!!.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(16 * 1024)
+                        var total = 0L
+                        var count: Int
+                        while (input.read(buffer).also { count = it } > 0) {
+                            total += count
+                            require(total <= limits.maxBytes) {
+                                "الملف يتجاوز حد غرفة الاجتماع البالغ ${limits.maxBytes / 1024 / 1024} ميغابايت"
+                            }
+                            out.write(buffer, 0, count)
+                        }
+                        out.toByteArray()
+                    }
+                    val extracted = com.drak.ai.files.FileExtract.extract(name, mime, bytes, limits)
+                    require(extracted.supported && extracted.text.isNotBlank()) {
+                        extracted.note ?: "لم يُستخرج نص قابل للاستخدام من الملف"
+                    }
+                    com.drak.ai.model.MeetingDocumentPart(
+                        name = name.take(160),
+                        text = extracted.text.take(MEETING_DOCUMENT_SEND_LIMIT),
+                        truncated = extracted.truncated || extracted.text.length > MEETING_DOCUMENT_SEND_LIMIT,
+                        note = extracted.note,
+                    )
+                }
+            }
+            prepared.onSuccess {
+                pendingMeetingDocument.value = it
+                notice.value = "اُستخرج نص الملف محليًا؛ لن يُرسل إلا بعد موافقتك."
+            }.onFailure {
+                notice.value = "تعذّر تجهيز ملف الاجتماع: ${it.message?.take(140)}"
+            }
+        }
+    }
     fun loadMeetingImageForRoom(uri: Uri) {
         viewModelScope.launch {
             val prepared = withContext(Dispatchers.IO) {
@@ -392,5 +441,6 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
+const val MEETING_DOCUMENT_SEND_LIMIT = 20_000
 const val FILE_SEND_LIMIT = 30_000
 const val MAX_RESTORE_BYTES = 64L * 1024 * 1024

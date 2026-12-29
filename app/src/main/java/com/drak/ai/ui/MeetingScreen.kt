@@ -50,6 +50,7 @@ fun MeetingScreen(
     val m = vm.manager
     val messages by m.messages.collectAsState()
     val pendingMeetingImage by vm.pendingMeetingImage.collectAsState()
+    val pendingMeetingDocument by vm.pendingMeetingDocument.collectAsState()
     val speaking by m.speaking.collectAsState()
     val running by m.running.collectAsState()
     val enabled by m.enabledMap.collectAsState()
@@ -66,10 +67,13 @@ fun MeetingScreen(
     var debate by remember { mutableStateOf(false) }
     var directoryNotice by remember { mutableStateOf<String?>(null) }
     var target by remember { mutableStateOf<String?>(null) } // null = all
-    var confirmImageSend by remember { mutableStateOf(false) }
+    var confirmAttachmentSend by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.loadMeetingImageForRoom(uri)
+    }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.loadMeetingDocumentForRoom(uri)
     }
     val imageCandidates = participants.filter { participant ->
         !participant.isManager && enabled[participant.id] == true &&
@@ -79,6 +83,11 @@ fun MeetingScreen(
         !participant.isManager && enabled[participant.id] == true &&
             (target == null || target == participant.id) && !vm.supportsMeetingImages(participant.id)
     }
+    val documentCandidates = participants.filter { participant ->
+        !participant.isManager && enabled[participant.id] == true &&
+            (target == null || target == participant.id)
+    }
+    val attachmentCandidates = if (pendingMeetingImage != null) imageCandidates else documentCandidates
     val imagePreview by produceState<android.graphics.Bitmap?>(null, pendingMeetingImage?.base64) {
         val image = pendingMeetingImage
         value = if (image == null) null else withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -247,7 +256,7 @@ fun MeetingScreen(
         }
         } // End the flexible transcript/controls region; keep the active editor outside it.
         if (running) {
-            if (pendingMeetingImage != null) {
+            if (pendingMeetingImage != null || pendingMeetingDocument != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     imagePreview?.let { bitmap ->
                         Image(
@@ -257,18 +266,45 @@ fun MeetingScreen(
                             modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),
                         )
                     }
-                    Text("📎 صورة جاهزة — راجعها قبل الإرسال", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { vm.clearMeetingImageForRoom() }) { Text("إزالة") }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        pendingMeetingImage?.let {
+                            Text("صورة جاهزة — راجعها قبل الإرسال", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                        pendingMeetingDocument?.let { document ->
+                            Text("ملف: ${document.name} • ${document.text.length} حرفًا مستخرجًا", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                            if (document.truncated) Text("النص جزئي؛ قد تكون صفحات أو أسطر غير موجودة.", fontSize = 9.sp, color = MaterialTheme.colorScheme.error)
+                            document.note?.let { note -> Text(note, fontSize = 9.sp, color = MaterialTheme.colorScheme.secondary, maxLines = 2) }
+                        }
+                    }
+                    TextButton(onClick = { vm.clearMeetingImageForRoom(); vm.clearMeetingDocumentForRoom() }) { Text("إزالة") }
                 }
             }
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(input, { input = it }, placeholder = { Text("اكتب أمرًا أو سؤالًا…") },
                     modifier = Modifier.weight(1f).testTag("drak-meeting-composer").onFocusChanged { composerFocusRaw = it.isFocused || it.hasFocus }, maxLines = 3)
                 IconButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.testTag("drak-meeting-attach-image")) { Text("📎") }
+                IconButton(
+                    onClick = {
+                        documentPicker.launch(arrayOf(
+                            "application/pdf",
+                            "text/plain",
+                            "text/markdown",
+                            "text/csv",
+                            "application/json",
+                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        ))
+                    },
+                    modifier = Modifier.testTag("drak-meeting-attach-document"),
+                ) { Text("📄") }
                 OutlinedButton(onClick = onDictate) { Text("🎤 إملاء") }
-                Button(enabled = input.isNotBlank() || pendingMeetingImage != null, modifier = Modifier.testTag("drak-meeting-send"), onClick = {
-                    if (pendingMeetingImage != null) {
-                        confirmImageSend = true
+                Button(
+                    enabled = input.isNotBlank() || pendingMeetingImage != null || pendingMeetingDocument != null,
+                    modifier = Modifier.testTag("drak-meeting-send"),
+                    onClick = {
+                    if (pendingMeetingImage != null || pendingMeetingDocument != null) {
+                        confirmAttachmentSend = true
                     } else {
                         val message = input.trim()
                         if (message.isNotEmpty()) { m.managerSays(message, target?.let { listOf(it) }); input = "" }
@@ -278,36 +314,58 @@ fun MeetingScreen(
         }
     }
 
-    if (confirmImageSend && pendingMeetingImage != null) {
+    if (confirmAttachmentSend && (pendingMeetingImage != null || pendingMeetingDocument != null)) {
         AlertDialog(
-            onDismissRequest = { confirmImageSend = false },
-            title = { Text("تأكيد إرسال صورة الاجتماع") },
+            onDismissRequest = { confirmAttachmentSend = false },
+            title = { Text("تأكيد إرسال مرفقات الاجتماع") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("ستُرسل الصورة إلى خوادم: ${imageCandidates.joinToString { vm.meetingImageDestination(it.id) }.ifBlank { "لا يوجد مزود متوافق" }}.")
-                    if (imageExcluded.isNotEmpty()) {
-                        Text("لن تصل الصورة إلى: ${imageExcluded.joinToString { it.displayName }}؛ واجهة مزودهم لا تعلن دعم الصور.", color = MaterialTheme.colorScheme.error)
+                    Text("سيصل المرفق إلى: ${attachmentCandidates.joinToString { vm.meetingImageDestination(it.id) }.ifBlank { "لا يوجد مشارك متوافق" }}.")
+                    if (pendingMeetingImage != null && imageExcluded.isNotEmpty()) {
+                        Text("لن تصل الصورة إلى: ${imageExcluded.joinToString { it.displayName }}؛ مزودهم لا يعلن دعم الصور.", color = MaterialTheme.colorScheme.error)
                     }
-                    Text("ستغادر الصورة الهاتف إلى خوادم المزودين المذكورين وقد تخضع لسياسات الاحتفاظ لديهم؛ لا ترفق بيانات حساسة. قد تُرسل الصورة في طلب مستقل لكل مشارك، مع تطبيق حدود الميزانية وتسجيل الاستهلاك.")
-                    Text("تُجهّز الصورة دون بيانات EXIF/GPS، وتُحذف بياناتها المؤقتة من ذاكرة الاجتماع بعد انتهاء الجولة أو مقاطعتها. لا تُحفظ الصورة في سجل الاجتماع. طراز محدد قد يرفض الصورة حتى لو كان نوع اتصال مزوده يدعم الصور.")
+                    if (pendingMeetingImage != null) {
+                        Text("ستغادر الصورة الهاتف إلى خوادم المزودين وقد تخضع لسياسات الاحتفاظ لديهم؛ لا ترفق بيانات حساسة.")
+                        Text("الصورة مصغرة بعد إزالة بيانات EXIF/GPS، ولا تُحفظ في سجل الاجتماع.")
+                    }
+                    pendingMeetingDocument?.let { document ->
+                        Text("سيُرسل النص المستخرج محليًا من «${document.name}» إلى المشاركين. لن يُرفع الملف الخام.")
+                        if (document.truncated) Text("تحذير: النص جزئي وقد لا يشمل كامل المستند.", color = MaterialTheme.colorScheme.error)
+                        document.note?.let { Text("ملاحظة المستخرج: $it", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary) }
+                        Text("النص المرسل: ${document.text.length} حرفًا كحد أقصى. سيغادر الهاتف إلى خوادم المزودين وقد يخضع لسياسات الاحتفاظ لديهم. لا ترسل ملفًا حساسًا.")
+                        Text("الصيغ المدعومة هنا: PDF وTXT وMD وCSV وJSON وDOCX وXLSX. قد لا يُستخرج نص PDF العربي إذا استخدم خطوط CID مضمنة أو كان صورة ممسوحة.")
+                        Text("مقتطف من النص المستخرج: ${document.text.take(420)}", fontSize = 10.sp, maxLines = 6)
+                    }
+                    Text("تُحذف المرفقات المؤقتة من ذاكرة الاجتماع بعد انتهاء الجولة أو مقاطعتها. لا تُخزّن بايتات الصور أو نص المستند في سجل الاجتماع.")
                 }
             },
             confirmButton = {
                 TextButton(
-                    enabled = imageCandidates.isNotEmpty(),
+                    enabled = attachmentCandidates.isNotEmpty(),
                     onClick = {
                         val image = pendingMeetingImage
-                        if (image != null && imageCandidates.isNotEmpty()) {
-                            val message = input.trim().ifBlank { "حلّل الصورة المرفقة واشرح ما يظهر فيها في سياق موضوع الاجتماع." }
-                            m.managerSays(message, imageCandidates.map { it.id }, listOf(image))
+                        val document = pendingMeetingDocument
+                        if ((image != null || document != null) && attachmentCandidates.isNotEmpty()) {
+                            val defaultPrompt = when {
+                                image != null && document != null -> "حلّل الصورة ونص المستند المرفقين واربطهما بموضوع الاجتماع."
+                                image != null -> "حلّل الصورة المرفقة واشرح ما يظهر فيها في سياق موضوع الاجتماع."
+                                else -> "حلّل نص المستند المرفق وقدّم أهم النقاط المرتبطة بموضوع الاجتماع."
+                            }
+                            m.managerSays(
+                                input.trim().ifBlank { defaultPrompt },
+                                attachmentCandidates.map { it.id },
+                                listOfNotNull(image),
+                                document,
+                            )
                             input = ""
                             vm.clearMeetingImageForRoom()
+                            vm.clearMeetingDocumentForRoom()
                         }
-                        confirmImageSend = false
+                        confirmAttachmentSend = false
                     },
                 ) { Text("تأكيد الإرسال للمشاركين") }
             },
-            dismissButton = { TextButton(onClick = { confirmImageSend = false }) { Text("إلغاء") } },
+            dismissButton = { TextButton(onClick = { confirmAttachmentSend = false }) { Text("إلغاء") } },
         )
     }
 
@@ -344,6 +402,7 @@ private fun MessageBubble(msg: Message) {
             Text(android.text.format.DateFormat.format("HH:mm:ss", msg.timestamp).toString(), fontSize = 9.sp, color = Color(0xFFB0BEC5))
             Text(msg.text, fontSize = 14.sp)
             if (msg.images.isNotEmpty()) Text("📎 صورة مرفقة لهذه الجولة", fontSize = 10.sp, color = Color(0xFFB0BEC5))
+            if (msg.document != null) Text("📄 ملف مرفق لهذه الجولة", fontSize = 10.sp, color = Color(0xFFB0BEC5))
             msg.heardText?.let { Text("سُمع صوتيًا: $it", fontSize = 11.sp, color = Color(0xFFB0BEC5)) }
         }
     }
