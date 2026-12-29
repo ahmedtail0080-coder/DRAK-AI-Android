@@ -85,7 +85,7 @@ class FileExtractTest {
     }
 
 
-    private fun pdfWithArabicToUnicode(): ByteArray {
+    private fun pdfWithArabicToUnicode(useTjArray: Boolean = false, inheritResources: Boolean = false): ByteArray {
         val cmapText = """
             /CIDInit /ProcSet findresource begin
             12 dict begin
@@ -113,8 +113,12 @@ class FileExtractTest {
         val cmapCompressed = ByteArrayOutputStream().also { b ->
             DeflaterOutputStream(b, Deflater()).use { it.write(cmapText) }
         }.toByteArray()
-        val content = "BT /F1 12 Tf <00010002000300040005000600070008> Tj ET"
-            .toByteArray(Charsets.ISO_8859_1)
+        val contentText = if (useTjArray) {
+            "BT /F1 12 Tf [<0001> -250 <0002>] TJ ET"
+        } else {
+            "BT /F1 12 Tf <00010002000300040005000600070008> Tj ET"
+        }
+        val content = contentText.toByteArray(Charsets.ISO_8859_1)
         val out = ByteArrayOutputStream()
         fun w(s: String) = out.write(s.toByteArray(Charsets.ISO_8859_1))
         fun streamObj(id: Int, dictionary: String, data: ByteArray) {
@@ -124,8 +128,10 @@ class FileExtractTest {
         }
         w("%PDF-1.4\n")
         w("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
-        w("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n")
-        w("3 0 obj\n<< /Type /Page /Parent 2 0 R /Resources 8 0 R /Contents 4 0 R >>\nendobj\n")
+        val parentResources = if (inheritResources) "/Resources 8 0 R " else ""
+        val pageResources = if (inheritResources) "" else "/Resources 8 0 R "
+        w("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 $parentResources>>\nendobj\n")
+        w("3 0 obj\n<< /Type /Page /Parent 2 0 R $pageResources/Contents 4 0 R >>\nendobj\n")
         streamObj(4, "", content)
         w("5 0 obj\n<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /ToUnicode 6 0 R >>\nendobj\n")
         streamObj(6, "/Filter /FlateDecode", cmapCompressed)
@@ -134,6 +140,18 @@ class FileExtractTest {
         return out.toByteArray()
     }
 
+
+
+    @Test fun pdfType0ArabicToUnicodeWorksWithInheritedResourcesAndTJ() {
+        val result = FileExtract.extract(
+            "arabic-tj.pdf",
+            "application/pdf",
+            pdfWithArabicToUnicode(useTjArray = true, inheritResources = true)
+        )
+        assertTrue("supported=${result.supported}; note=${result.note}; text=${result.text}", result.supported)
+        assertTrue(result.text, result.text.contains("س ل"))
+        assertFalse(result.text, result.text.contains("\\uFFFD"))
+    }
 
     @Test fun pdfType0ArabicToUnicodeCMapBfcharAndBfrange() {
         val result = FileExtract.extract("arabic.pdf", "application/pdf", pdfWithArabicToUnicode())
