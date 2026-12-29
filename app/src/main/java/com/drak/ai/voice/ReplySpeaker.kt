@@ -1,6 +1,7 @@
 package com.drak.ai.voice
 
 import android.content.Context
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -10,7 +11,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.drak.ai.ai.VoiceStyle
+import com.drak.ai.net.Http
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 sealed interface SpeakerStatus {
     object Starting : SpeakerStatus
@@ -81,8 +96,22 @@ class AndroidTts(context: Context, onInit: (Int) -> Unit, private val events: Tt
  * current utterance id, so a late callback from an old/stopped utterance can never flip the state back.
  * Arabic text is only ever spoken with an Arabic voice; without one the reply stays text.
  */
-class ReplySpeaker(private val core: CoreController, private val factory: TtsFactory) {
-    constructor(context: Context, core: CoreController) : this(core, { init, ev -> AndroidTts(context.applicationContext, init, ev) })
+class ReplySpeaker(
+    private val core: CoreController,
+    private val cloudContext: Context? = null,
+    private val cloudApiKey: () -> String = { "" },
+    private val cloudEnabled: () -> Boolean = { false },
+    private val factory: TtsFactory,
+) {
+    constructor(context: Context, core: CoreController) :
+        this(core, context.applicationContext, { "" }, { false }, { init, ev -> AndroidTts(context.applicationContext, init, ev) })
+
+    constructor(context: Context, core: CoreController, apiKey: () -> String, cloudEnabled: () -> Boolean) :
+        this(core, context.applicationContext, apiKey, cloudEnabled, { init, ev -> AndroidTts(context.applicationContext, init, ev) })
+
+    private val cloudScopeDelegate = lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+    private val cloudScope by cloudScopeDelegate
+    private var cloudJob: Job? = null
 
     private val _status = MutableStateFlow<SpeakerStatus>(SpeakerStatus.Starting)
     val status: StateFlow<SpeakerStatus> = _status.asStateFlow()
@@ -157,17 +186,105 @@ class ReplySpeaker(private val core: CoreController, private val factory: TtsFac
 
     /** @return true if the utterance was queued. */
     fun speak(text: String, serious: Boolean = false): Boolean {
-        val t = engine ?: return false
-        if (_status.value !is SpeakerStatus.Ready || text.isBlank()) return false
-        val style = VoiceStyle.classify(text, serious) // delivery follows the situation: greeting / explaining / joke / serious / alert
-        t.setRateAndPitch((rate * style.rate).coerceIn(0.5f, 2f), style.pitch.coerceIn(0.5f, 2f))
+        if (text.isBlank()) return false
+        val local = engine
+        val useCloud = cloudEnabled() && cloudApiKey().isNotBlank() && cloudContext != null
+        if (useCloud) return speakCloud(text, serious)
+        if (local == null || _status.value !is SpeakerStatus.Ready) return false
+        val style = VoiceStyle.classify(text, serious)
+        local.setRateAndPitch((rate * style.rate).coerceIn(0.5f, 2f), style.pitch.coerceIn(0.5f, 2f))
         val id = "drak-${counter++}"
-        currentId = id   // from now on only this utterance may change the speaking state; older callbacks are ignored
-        val ok = t.speak(text.take(3000), volume.coerceIn(0f, 1f), id)
+        currentId = id
+        val ok = local.speak(text.take(3000), volume.coerceIn(0f, 1f), id)
         if (!ok) { currentId = null; finish() }
         return ok
     }
 
-    fun stop() { currentId = null; runCatching { engine?.stop() }; finish() }
-    fun shutdown() { currentId = null; runCatching { engine?.stop(); engine?.shutdown() }; engine = null; finish() }
+    /** Optional, explicitly enabled OpenAI TTS fallback. Text is sent to OpenAI and may incur API charges. */
+    private fun speakCloud(text: String, serious: Boolean): Boolean {
+        val context = cloudContext ?: return false
+        val key = cloudApiKey().trim()
+        if (key.isBlank()) return false
+        val id = "drak-cloud-${counter++}"
+        cloudJob?.cancel()
+        currentId = id
+        _speaking.value = true
+        core.resetSpeech()
+        core.begin("tts", CoreState.SPEAKING)
+        val style = VoiceStyle.classify(text, serious)
+        cloudJob = cloudScope.launch {
+            try {
+                val payload = JSONObject()
+                    .put("model", "gpt-4o-mini-tts")
+                    .put("voice", "nova")
+                    .put("input", text.take(3000))
+                    .put("response_format", "mp3")
+                    .put("speed", (rate * style.rate).coerceIn(0.75f, 1.25f))
+                val audio = Http.postJsonBytes(
+                    "https://api.openai.com/v1/audio/speech",
+                    mapOf("Authorization" to "Bearer $key"),
+                    payload.toString(),
+                )
+                if (currentId != id) return@launch
+                playCloudAudio(context, audio)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (currentId == id) _voiceNote.value = "تعذّر النطق السحابي: ${e.message?.take(120)}"
+            } finally {
+                if (currentId == id) { currentId = null; finish() }
+            }
+        }
+        return true
+    }
+
+    private suspend fun playCloudAudio(context: Context, audio: ByteArray) {
+        require(audio.isNotEmpty() && audio.size <= 12 * 1024 * 1024) { "ملف الصوت فارغ أو أكبر من الحد المسموح" }
+        val file = withContext(Dispatchers.IO) {
+            File.createTempFile("drak_tts_", ".mp3", context.cacheDir).also { it.writeBytes(audio) }
+        }
+        try {
+            suspendCancellableCoroutine<Unit> { cont ->
+                val player = MediaPlayer()
+                cont.invokeOnCancellation {
+                    runCatching { if (player.isPlaying) player.stop() }
+                    runCatching { player.release() }
+                }
+                try {
+                    player.setDataSource(file.absolutePath)
+                    player.setOnPreparedListener { it.start() }
+                    player.setOnCompletionListener {
+                        runCatching { it.release() }
+                        if (cont.isActive) cont.resume(Unit)
+                    }
+                    player.setOnErrorListener { mp, what, extra ->
+                        runCatching { mp.release() }
+                        if (cont.isActive) cont.resumeWithException(IllegalStateException("MediaPlayer $what/$extra"))
+                        true
+                    }
+                    player.prepareAsync()
+                } catch (e: Exception) {
+                    runCatching { player.release() }
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    fun stop() {
+        currentId = null
+        cloudJob?.cancel(); cloudJob = null
+        runCatching { engine?.stop() }
+        finish()
+    }
+    fun shutdown() {
+        currentId = null
+        cloudJob?.cancel(); cloudJob = null
+        runCatching { engine?.stop(); engine?.shutdown() }
+        engine = null
+        finish()
+        if (cloudScopeDelegate.isInitialized()) cloudScope.cancel()
+    }
 }

@@ -44,6 +44,10 @@ class ChatFlowUiTest {
     @Test fun chatShowsMicSendAndAdvancedOptionsAreHiddenByDefault() {
         launch(); rule.openPage("DRAK")
         rule.waitUntil(10_000) { rule.onAllNodes(hasText("🎤")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("صورة").assertExists().assertHasClickAction()
+        rule.onNodeWithText("كاميرا").assertExists().assertHasClickAction()
+        rule.onNodeWithText("إملاء صوتي").assertExists().assertHasClickAction()
+        rule.onNodeWithText("محادثة صوتية").assertExists().assertHasClickAction()
         send().assertIsNotEnabled() // empty message cannot be sent
         rule.onAllNodes(hasText("جرّب الصوت")).assertCountEquals(0) // advanced controls are collapsed
         rule.onNodeWithText("خيارات ▼").performClick()
@@ -52,8 +56,37 @@ class ChatFlowUiTest {
 
     @Test fun typingEnablesSendAndItStaysVisibleWithTheKeyboard() {
         launch(); rule.openPage("DRAK")
-        rule.waitUntil(10_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
-        input().performClick(); input().performTextInput("إزيك")
+        // Prove navigation really opened Dahrooga chat before interacting with the editor.
+        rule.onNodeWithTag("drak-root-page-${MainActivity.TAB_CHAT}").assertExists()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("drak-chat-composer").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("اكتب رسالة لدحروجة…").assertExists()
+        val editorNode = rule.onNodeWithTag("drak-chat-composer")
+        val editorBounds = editorNode.fetchSemanticsNode().boundsInRoot
+        val rootBounds = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        android.util.Log.i("DRAK_TEST", "before IME: editorBounds=$editorBounds rootBounds=$rootBounds")
+        editorNode.assertExists().performClick()
+        rule.waitForIdle()
+        val pageAfterTap = (0..19).firstOrNull { page ->
+            rule.onAllNodesWithTag("drak-root-page-$page").fetchSemanticsNodes().isNotEmpty()
+        }
+        android.util.Log.i("DRAK_TEST", "after composer tap: activePage=$pageAfterTap expected=${MainActivity.TAB_CHAT}")
+        org.junit.Assert.assertEquals("Tapping the Dahrooga composer must not navigate away from chat", MainActivity.TAB_CHAT, pageAfterTap)
+        // Opening the Android IME resizes the activity asynchronously; verify this exact editor remains editable.
+        val imeDeadline = android.os.SystemClock.elapsedRealtime() + 5_000
+        var editorCount = 0
+        while (editorCount != 1 && android.os.SystemClock.elapsedRealtime() < imeDeadline) {
+            rule.waitForIdle()
+            editorCount = rule.onAllNodesWithTag("drak-chat-composer").fetchSemanticsNodes().size
+            if (editorCount != 1) Thread.sleep(40)
+        }
+        if (editorCount != 1) {
+            val activePage = (0..19).firstOrNull { page -> rule.onAllNodesWithTag("drak-root-page-$page").fetchSemanticsNodes().isNotEmpty() }
+            android.util.Log.e("DRAK_TEST", "activePage=$activePage expected=${MainActivity.TAB_CHAT}")
+            val tree = runCatching { rule.onRoot().printToString(maxDepth = 18) }.getOrDefault("unavailable")
+            android.util.Log.e("DRAK_TEST", "Dahrooga composer missing after IME resize; tagNodes=$editorCount\\n$tree")
+        }
+        org.junit.Assert.assertEquals("Dahrooga chat composer must remain in the Compose tree after opening the keyboard", 1, editorCount)
+        rule.onNodeWithTag("drak-chat-composer").performTextInput("إزيك")
         send().assertIsEnabled().assertIsDisplayed()
     }
 

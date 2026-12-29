@@ -31,10 +31,15 @@ class GazeTracker(private val smoothing: Float = 0.35f, private val lostAfterMs:
     fun reset() { _gaze.value = null; lastSeen = 0 }
 }
 
-/** Tracking may run only when every condition holds; otherwise the camera must be off. */
+/** Tracking may run only when every privacy/lifecycle condition holds; Lite mode changes cadence and resolution, not permission. */
 object GazePolicy {
-    fun shouldRun(enabledByUser: Boolean, cameraPermission: Boolean, frontCamera: Boolean, visible: Boolean, visionCameraBusy: Boolean, lite: Boolean) =
-        enabledByUser && cameraPermission && frontCamera && visible && !visionCameraBusy && !lite
+    fun shouldRun(enabledByUser: Boolean, cameraPermission: Boolean, frontCamera: Boolean, visible: Boolean, visionCameraBusy: Boolean) =
+        enabledByUser && cameraPermission && frontCamera && visible && !visionCameraBusy
+
+    /** Keep optional tracking responsive on normal devices but reduce camera work on 2GB/Lite devices. */
+    fun analysisIntervalMs(lite: Boolean): Long = if (lite) 1000L else 250L
+    fun analysisWidth(lite: Boolean): Int = if (lite) 160 else 320
+    fun analysisHeight(lite: Boolean): Int = if (lite) 120 else 240
 
     /** Source pixel for output pixel (x,y) of an ow×oh upright image, from a W×H sensor frame rotated by [rot] degrees clockwise (nearest sample). */
     fun source(x: Int, y: Int, ow: Int, oh: Int, w: Int, h: Int, rot: Int): Pair<Int, Int> = when (((rot % 360) + 360) % 360) {

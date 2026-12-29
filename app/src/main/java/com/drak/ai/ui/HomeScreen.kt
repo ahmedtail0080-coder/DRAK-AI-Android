@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,16 +32,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drak.ai.orb.CoreState
 
-private val Navy0 = Color(0xFF030814)
-private val Navy1 = Color(0xFF081334)
-private val Violet = Color(0xFF3A1A78)
-private val Cyan = Color(0xFF3FD0FF)
-private val Blue = Color(0xFF3C6BFF)
-private val Purple = Color(0xFF9B6BFF)
+private val Navy0 = Color(0xFF070E12)
+private val Navy1 = Color(0xFF0E1B22)
+private val Violet = Color(0xFF174545)
+private val Cyan = Color(0xFF72DCC0)
+private val Blue = Color(0xFF2C7280)
+private val Purple = Color(0xFF8C9CFF)
 
 /**
  * Calm home: Dahrooga centred over a holographic portal, one status line, one greeting card,
- * one primary action (meeting) and a bottom bar with three small controls. Everything else lives in the other
+ * one primary action (chat) and one secondary meeting action and a bottom bar with three small controls. Everything else lives in the other
  * sections. Animation is skipped in lite mode; the mic never starts by itself (it asks through the normal flow).
  */
 @Composable
@@ -62,15 +64,17 @@ fun HomeScreen(
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("DRAK AI", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("مساعدك الذكي الشخصي", color = Color(0xFFB9D4FF), fontSize = 13.sp)
+                    Text("مساعدك الذكي الشخصي", color = Color(0xFFA6BDC3), fontSize = 13.sp)
                 }
                 RoundIcon("الإعدادات", onSettings, 44.dp) { GearIcon(it) }
             }
             Spacer(Modifier.weight(0.35f))
             // character + portal
-            Box(Modifier.fillMaxWidth().weight(3f), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(3f), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) { drawPortal(pulse, lite) }
-                CharacterFace(vm.container, state, level, levelReal, animated = !lite, size = 230.dp)
+                // Size is constrained by both the available width and height, so the orb cannot spill off small phones.
+                val orbSize = minOf(maxWidth * 0.60f, maxHeight * 0.72f, 180.dp)
+                CharacterFace(vm.container, state, level, levelReal, animated = !lite, size = orbSize)
             }
             // status chip
             Row(
@@ -83,24 +87,33 @@ fun HomeScreen(
                 Text(hs.label, color = Color.White, fontSize = 14.sp)
             }
             Spacer(Modifier.height(12.dp))
-            // greeting card (opens the chat)
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0x22183A9C))
-                    .border(1.dp, Blue.copy(alpha = 0.45f), RoundedCornerShape(22.dp)).clickable(onClick = onChat).padding(16.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .background(Color(0x22183A9C))
+                    .border(1.dp, Blue.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("مرحبًا بك 👋", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("أنا دحروجة.. دائمًا هنا من أجلك. اضغط هنا لنتحدث.", color = Color(0xFFCFE0FF), fontSize = 14.sp)
+                Text("مرحبًا، أنا دحروجة 👋", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("تحدث معي كتابةً أو بالصوت، أو افتح غرفة الاجتماعات.", color = Color(0xFFE1F3F0), fontSize = 12.sp)
             }
-            Spacer(Modifier.height(14.dp))
-            // primary action
-            Box(
-                Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(30.dp))
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF0C2A7A), Color(0xFF1A3FB0), Color(0xFF3A2A9C))))
-                    .border(1.5.dp, Cyan.copy(alpha = 0.7f), RoundedCornerShape(30.dp))
-                    .semantics { role = Role.Button; contentDescription = "اجتمع" }.clickable(onClick = onMeeting),
-                contentAlignment = Alignment.Center,
-            ) { Text("اجتمع", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = onChat,
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = RoundedCornerShape(24.dp)
+            ) {
+                Text("ابدأ محادثة مع دحروجة", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(
+                onClick = onMeeting,
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+                    .semantics { role = Role.Button; contentDescription = "اجتمع" },
+                shape = RoundedCornerShape(22.dp)
+            ) {
+                Text("غرفة الاجتماعات", fontSize = 15.sp)
+            }
+            Spacer(Modifier.height(8.dp))
             // bottom bar: files · waveform · mic
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon("الملفات", onFiles, 52.dp) { FolderIcon(it) }
@@ -114,7 +127,7 @@ fun HomeScreen(
                             drawLine(Brush.verticalGradient(listOf(Cyan, Purple)), Offset(x, (size.height - hh) / 2), Offset(x, (size.height + hh) / 2), strokeWidth = w, cap = StrokeCap.Round)
                         }
                     }
-                    Text(if (state == CoreState.LISTENING) "في وضع الاستماع…" else "اضغط الميكروفون وتحدث", color = Color(0xFFB9D4FF), fontSize = 12.sp)
+                    Text(if (state == CoreState.LISTENING) "في وضع الاستماع…" else "اضغط الميكروفون وتحدث", color = Color(0xFFA6BDC3), fontSize = 12.sp)
                 }
                 RoundIcon("الميكروفون", onMic, 62.dp, Purple) { MicIcon(it) }
             }

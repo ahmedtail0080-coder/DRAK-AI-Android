@@ -55,7 +55,7 @@ class ToolsIntegrationTest {
     @Test fun deviceInfoReportsRealValues() {
         val r = run("device_info", JSONObject())
         assertEquals(ToolStatus.VERIFIED, r.status)
-        assertTrue(r.text, r.text.contains("android=") && r.text.contains("storage_free="))
+        assertTrue(r.text, r.text.contains("android=") && r.text.contains("storage_free=") && r.text.contains("ram_free=") && r.text.contains("sd_storage="))
     }
 
     @Test fun settingsPageOpensButIsNotClaimedVerified() {
@@ -74,6 +74,28 @@ class ToolsIntegrationTest {
     @Test fun unknownToolAndShellAreRefused() {
         assertEquals(ToolStatus.FAILED, run("shell", JSONObject().put("cmd", "ls")).status)
         assertTrue(registry.all.none { it.spec.name.contains("shell") || it.spec.name.contains("exec") })
+    }
+
+
+    @Test fun publicPageReaderIsRegisteredReadOnlyAndRejectsPlainHttp() {
+        val reader = registry.all.firstOrNull { it.spec.name == "read_web_page" }
+        val spec = reader?.spec ?: error("public page reader must be wired into the default app registry")
+        assertTrue(spec.readOnly)
+        assertFalse(spec.requiresApproval)
+        val rejected = run("read_web_page", JSONObject().put("url", "http://example.com"))
+        assertEquals(ToolStatus.FAILED, rejected.status)
+        assertTrue(rejected.text.contains("HTTPS"))
+    }
+
+
+    @Test fun alarmToolRequiresApprovalAndRejectsInvalidTime() {
+        val spec = registry.all.firstOrNull { it.spec.name == "set_alarm" }?.spec
+            ?: error("alarm tool must be wired into the default app registry")
+        assertEquals(Risk.MEDIUM, spec.risk)
+        assertTrue(spec.requiresApproval)
+        val invalid = run("set_alarm", JSONObject().put("hour", 24).put("minute", 0))
+        assertEquals(ToolStatus.FAILED, invalid.status)
+        assertTrue(invalid.text.contains("وقت المنبّه"))
     }
 
     @Test fun appCatalogListsLauncherApps() {

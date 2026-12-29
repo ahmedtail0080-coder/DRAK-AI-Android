@@ -16,7 +16,7 @@ import com.drak.ai.core.AppContainer
 /**
  * Runs the opt-in face-position tracking only while this composable is on screen AND the app is RESUMED, and shows a visible
  * indicator whenever the front camera is on. Leaving the screen, pausing the app, Lite mode, the user's switch, a missing permission
- * or the Vision screen using the camera all stop it.
+ * or the Vision screen using the camera all stop it. Lite mode uses lower resolution and one analysis frame/second.
  */
 @Composable
 fun FaceTrackingEffect(c: AppContainer, lite: Boolean, characterVisible: Boolean) {
@@ -32,11 +32,15 @@ fun FaceTrackingEffect(c: AppContainer, lite: Boolean, characterVisible: Boolean
         owner.lifecycle.addObserver(ob); onDispose { owner.lifecycle.removeObserver(ob) }
     }
     val perm = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    val run = persona && GazePolicy.shouldRun(enabled, perm, c.faceGaze.hasFrontCamera(), resumed && characterVisible, cam.mustShowIndicator, lite)
-    DisposableEffect(run) {
-        if (run) c.faceGaze.start(owner) { error = it; c.setGaze(false) }
+    val run = persona && GazePolicy.shouldRun(enabled, perm, c.faceGaze.hasFrontCamera(), resumed && characterVisible, cam.mustShowIndicator)
+    DisposableEffect(run, lite) {
+        if (run) c.faceGaze.start(owner, onError = { error = it; c.setGaze(false) }, lowPower = lite)
         onDispose { c.faceGaze.stop() }
     }
-    if (run) Text("📷 تتبّع الوجه شغّال (الكاميرا الأمامية، محلي، بدون حفظ)", fontSize = 11.sp)
+    if (run) Text(
+        if (lite) "📷 تتبّع الوجه شغّال بوضع خفيف (إطار/ثانية، محلي، بدون حفظ)"
+        else "📷 تتبّع الوجه شغّال (الكاميرا الأمامية، محلي، بدون حفظ)",
+        fontSize = 11.sp
+    )
     error?.let { Text(it, fontSize = 11.sp) }
 }

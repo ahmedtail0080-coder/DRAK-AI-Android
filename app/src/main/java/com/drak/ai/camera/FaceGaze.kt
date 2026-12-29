@@ -28,12 +28,15 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
     private var analyzer: ImageAnalysis? = null
     private var executor: ThreadPoolExecutor? = null
     private var lastAnalysis = 0L
+    @Volatile private var analysisIntervalMs = 250L
 
     fun hasFrontCamera(): Boolean = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_FRONT)
 
-    fun start(owner: LifecycleOwner, onError: (String) -> Unit) {
+    fun start(owner: LifecycleOwner, onError: (String) -> Unit, lowPower: Boolean = false) {
         // A permission/screen transition may stop tracking before CameraX finishes initializing.
         // The generation token prevents that late callback from turning the camera back on.
+        analysisIntervalMs = GazePolicy.analysisIntervalMs(lowPower)
+        val resolution = Size(GazePolicy.analysisWidth(lowPower), GazePolicy.analysisHeight(lowPower))
         val ticket = synchronized(lock) { ++generation }
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
@@ -44,7 +47,7 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
                 // Do not discard executor tasks: every ImageProxy must reach its finally { close() } block.
                 val worker = ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, LinkedBlockingQueue())
                 exec = worker
-                val useCase = ImageAnalysis.Builder().setTargetResolution(Size(320, 240))
+                val useCase = ImageAnalysis.Builder().setTargetResolution(resolution)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
                 useCase.setAnalyzer(worker) { img -> try { analyse(img) } finally { img.close() } }
                 val bound = synchronized(lock) {
@@ -95,7 +98,7 @@ class FaceGaze(private val context: Context, private val tracker: GazeTracker) {
 
     private fun analyse(img: ImageProxy) {
         val now = System.currentTimeMillis()
-        if (now - lastAnalysis < 250) return
+        if (now - lastAnalysis < analysisIntervalMs) return
         lastAnalysis = now
         val plane = img.planes[0]; val buf = plane.buffer; val rowStride = plane.rowStride
         val w = img.width; val h = img.height; val rot = img.imageInfo.rotationDegrees

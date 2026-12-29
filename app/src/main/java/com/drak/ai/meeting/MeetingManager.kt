@@ -79,6 +79,9 @@ class MeetingManager(
     val speaking: StateFlow<String?> = _speaking.asStateFlow()
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
+    private val _roundActive = MutableStateFlow(false)
+    /** True while the current user prompt is being answered by the selected meeting participants. */
+    val roundActive: StateFlow<Boolean> = _roundActive.asStateFlow()
     private val _topic = MutableStateFlow("")
     val topic: StateFlow<String> = _topic.asStateFlow()
     private val _enabled = MutableStateFlow(currentParticipants.filter { !it.isManager }.associate { it.id to it.enabled })
@@ -112,11 +115,15 @@ class MeetingManager(
         add(Message(ids.getAndIncrement(), Ids.MANAGER, "المدير", text.trim()))
         val order = (targets?.mapNotNull { t -> ai.firstOrNull { it.id == t } } ?: ai)
         if (order.isEmpty()) { system("لا يوجد نموذج مفعّل للرد."); return }
-        job = scope.launch { runRound(order) }
+        _roundActive.value = true
+        job = scope.launch {
+            try { runRound(order) }
+            finally { _roundActive.value = false; _speaking.value = null }
+        }
     }
 
     /** Stop whoever is speaking now; the meeting stays open. */
-    fun interrupt() { job?.cancel(); job = null; _speaking.value = null }
+    fun interrupt() { job?.cancel(); job = null; _speaking.value = null; _roundActive.value = false }
 
     fun stop() {
         interrupt()

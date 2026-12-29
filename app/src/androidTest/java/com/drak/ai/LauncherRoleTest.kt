@@ -41,7 +41,9 @@ class LauncherRoleTest {
         // androidx.activity.ComponentActivity is exported by debug-only ui-test-manifest (Compose tests); it is not in release builds
         val exported = info.activities.orEmpty().filter { it.exported && !it.name.startsWith("androidx.") }.map { it.name.substringAfterLast('.') }.toSet()
         // QaActivity (DRAK Device QA Bridge) exists ONLY in debug builds (src/debug manifest), has its own launcher entry, does nothing until the user taps "ابدأ الفحص" and reads no user content.
-        assertTrue("HomeActivity must stay exported", "HomeActivity" in exported); assertTrue("unexpected exported: $exported", exported.all { it in setOf("HomeActivity", "HomeLauncherAlias", "QaActivity") })
+        assertTrue("HomeActivity must stay exported", "HomeActivity" in exported)
+        assertTrue("MainActivity is the standard public app launcher", "MainActivity" in exported)
+        assertTrue("unexpected exported: $exported", exported.all { it in setOf("MainActivity", "HomeActivity", "HomeLauncherAlias", "QaActivity") })
         // library components (androidx.*, e.g. ProfileInstallReceiver, which is protected by the system DUMP permission) are not app code
         assertEquals("exported services", emptyList<String>(), info.services.orEmpty().filter { it.exported && !it.name.startsWith("androidx.") }.map { it.name })
         assertEquals("exported receivers", emptyList<String>(), info.receivers.orEmpty().filter { it.exported && !it.name.startsWith("androidx.") }.map { it.name })

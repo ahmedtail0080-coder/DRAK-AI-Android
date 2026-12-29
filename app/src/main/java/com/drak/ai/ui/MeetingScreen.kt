@@ -14,6 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -30,7 +32,10 @@ fun MeetingScreen(
     onDictatedConsumed: () -> Unit,
     onDictate: () -> Unit,
     onSettings: () -> Unit,
+    onVoiceChat: () -> Unit = {},
+    voiceChatOn: Boolean = false,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val m = vm.manager
     val messages by m.messages.collectAsState()
     val speaking by m.speaking.collectAsState()
@@ -46,6 +51,8 @@ fun MeetingScreen(
     var directoryNotice by remember { mutableStateOf<String?>(null) }
     var target by remember { mutableStateOf<String?>(null) } // null = all
     val list = rememberLazyListState()
+    var composerFocused by remember { mutableStateOf(false) }
+    var topicFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { vm.refreshMeetingParticipants() }
     LaunchedEffect(voiceAvailable) { voiceOn = voiceAvailable; m.voiceOn = voiceAvailable }
@@ -53,9 +60,26 @@ fun MeetingScreen(
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.lastIndex) }
 
     val coreState by vm.core.state.collectAsState()
+    val speakerStatus by vm.speaker.status.collectAsState()
+    val cloudVoice = vm.db.getSetting("voice.cloud") == "1" && vm.keys.openAiKey.isNotBlank()
+    val speechAvailable = speakerStatus is com.drak.ai.voice.SpeakerStatus.Ready || cloudVoice
+    var readAloud by remember(speakerStatus, cloudVoice) {
+        mutableStateOf(vm.db.getSetting("meeting.readAloud")?.let { it == "1" } ?: speechAvailable)
+    }
+    var lastSpokenMessageId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(messages.lastOrNull()?.id, readAloud, speakerStatus, voiceOn, cloudVoice) {
+        val latest = messages.lastOrNull()
+        if (readAloud && !voiceOn && speechAvailable &&
+            latest != null && !latest.isSystem && latest.speakerId != Ids.MANAGER && latest.id != lastSpokenMessageId) {
+            if (vm.speaker.speak(latest.text)) lastSpokenMessageId = latest.id
+        }
+    }
     val coreLevel by vm.core.level.collectAsState()
     val coreReal by vm.core.levelReal.collectAsState()
-    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(12.dp)) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding().padding(12.dp)) {
+        // Reserve the bottom composer independently from the transcript. With adjustResize,
+        // the transcript absorbs the height change instead of pushing the focused editor off-screen.
+        Column(Modifier.weight(1f).fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Dahrooga stays on screen the whole meeting (never recreated per participant); her expression is the real core state.
             CharacterFace(vm.container, if (running && coreState == com.drak.ai.orb.CoreState.IDLE) com.drak.ai.orb.CoreState.MEETING else coreState, coreLevel, coreReal, animated = true, size = 56.dp)
@@ -68,6 +92,7 @@ fun MeetingScreen(
             TextButton(onClick = onSettings) { Text("الإعدادات") }
         }
 
+        if (!composerFocused && !topicFocused) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("المشاركون", fontSize = 12.sp, modifier = Modifier.weight(1f))
             TextButton(enabled = !running, onClick = {
@@ -99,23 +124,53 @@ fun MeetingScreen(
             }
         }
 
+        // Local Arabic speech for the human: works without an OpenAI audio key when Android has Arabic TTS data installed.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("قراءة ردود المشاركين بصوت دحروجة", fontSize = 11.sp, modifier = Modifier.weight(1f))
+            if (speechAvailable) {
+                Switch(
+                    checked = readAloud,
+                    onCheckedChange = {
+                        readAloud = it
+                        vm.db.setSetting("meeting.readAloud", if (it) "1" else "0")
+                        if (!it) vm.speaker.stop()
+                    }
+                )
+            } else {
+                TextButton(onClick = { com.drak.ai.voice.VoiceSetup.open(context) }) {
+                    Text("إعداد صوت العربية")
+                }
+            }
+        }
+        if (speakerStatus is com.drak.ai.voice.SpeakerStatus.Unavailable && !cloudVoice) {
+            Text("الصوت المحلي غير جاهز: ثبّت بيانات الصوت العربي أو فعّل الصوت السحابي من محادثة دحروجة. سيظل نص الاجتماع يعمل.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+        }
+        if (cloudVoice) Text("النطق السحابي عبر OpenAI مفعّل؛ قد تُحتسب رسوم API على الردود الصوتية.", fontSize = 10.sp, color = MaterialTheme.colorScheme.tertiary)
+
+        }
+
         // Meeting controls
         if (!running) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(topic, { topic = it }, label = { Text("موضوع الاجتماع") }, singleLine = true,
-                    modifier = Modifier.weight(1f))
+                    modifier = Modifier.weight(1f).testTag("drak-meeting-topic").onFocusChanged { topicFocused = it.isFocused || it.hasFocus })
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = { m.start(topic) }) { Text("بدء الاجتماع") }
+                Button(onClick = { m.start(topic) }, modifier = Modifier.testTag("drak-meeting-start")) { Text("بدء الاجتماع") }
             }
-        } else {
+        } else if (!composerFocused) {
             FlowRowCompat {
                 FilterChip(
                     selected = voiceOn,
                     onClick = { voiceOn = !voiceOn; m.voiceOn = voiceOn },
                     enabled = voiceAvailable,
-                    label = { Text(if (!voiceAvailable) "🔇 الصوت يحتاج مفتاح OpenAI API" else if (voiceOn) "🔊 الصوت يعمل" else "🔇 الصوت متوقف") },
+                    label = { Text(if (!voiceAvailable) "🔇 صوت تبادل النماذج يحتاج مفتاح OpenAI" else if (voiceOn) "🔊 صوت متبادل بين النماذج" else "🔇 صوت تبادل النماذج متوقف") },
                 )
                 FilterChip(debate, { debate = !debate; m.debate = debate }, label = { Text("السماح بالرد على بعضهم") })
+                FilterChip(
+                    selected = voiceChatOn,
+                    onClick = onVoiceChat,
+                    label = { Text(if (voiceChatOn) "⏹ إيقاف المحادثة الصوتية" else "🎙 تحدث مع المشاركين صوتيًا") },
+                )
                 AssistChip(onClick = { m.interrupt() }, label = { Text("⏸ مقاطعة") })
                 AssistChip(onClick = { m.stop() }, label = { Text("⏹ إنهاء") })
             }
@@ -125,21 +180,24 @@ fun MeetingScreen(
             items(messages, key = { it.id }) { MessageBubble(it) }
         }
 
-        if (running) {
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (running && !composerFocused) {
+            Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(target == null, { target = null }, label = { Text("للجميع") })
                 participants.filter { !it.isManager }.forEach { p ->
                     FilterChip(target == p.id, { target = p.id }, label = { Text(p.displayName) })
                 }
-                Spacer(Modifier.weight(1f))
                 TextButton(onClick = { if (input.isNotBlank()) { m.approve(input); input = "" } }) { Text("اعتماد قرار") }
             }
+        }
+        } // End the flexible transcript/controls region; keep the active editor outside it.
+        if (running) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(input, { input = it }, placeholder = { Text("اكتب أمرًا أو سؤالًا…") },
-                    modifier = Modifier.weight(1f), maxLines = 3)
-                TextButton(onClick = onDictate) { Text("🎤") }
-                Button(onClick = {
-                    m.managerSays(input, target?.let { listOf(it) }); input = ""
+                    modifier = Modifier.weight(1f).testTag("drak-meeting-composer").onFocusChanged { composerFocused = it.isFocused || it.hasFocus }, maxLines = 3)
+                OutlinedButton(onClick = onDictate) { Text("🎤 إملاء صوتي") }
+                Button(enabled = input.isNotBlank(), modifier = Modifier.testTag("drak-meeting-send"), onClick = {
+                    val message = input.trim()
+                    if (message.isNotEmpty()) { m.managerSays(message, target?.let { listOf(it) }); input = "" }
                 }) { Text("إرسال") }
             }
         }
