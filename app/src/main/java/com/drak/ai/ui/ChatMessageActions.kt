@@ -3,15 +3,15 @@ package com.drak.ai.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
-import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -94,17 +94,20 @@ internal fun ChatMessageBody(
 @Composable
 internal fun ChatCopyButton(text: String, testTag: String) {
     val context = LocalContext.current
+    var copied by remember(text) { mutableStateOf(false) }
     TextButton(
         onClick = {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("DRAK AI message", text))
-            Handler(Looper.getMainLooper()).post {
-                Toast.makeText(context.applicationContext, "تم نسخ النص", Toast.LENGTH_SHORT).show()
-            }
+            copied = true
         },
         modifier = Modifier.testTag(testTag),
         contentPadding = PaddingValues(horizontal = 7.dp, vertical = 1.dp)
     ) {
-        Text("⧉ نسخ", fontSize = 10.sp, fontWeight = FontWeight.Medium)
+        Text(
+            if (copied) "✓ تم النسخ" else "⧉ نسخ",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
