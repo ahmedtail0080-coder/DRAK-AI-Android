@@ -121,7 +121,7 @@ Code check: a learning session requires a positive spend cap + currency before a
 ## Owner order 2026-12-29 — pause DRAK LLM training, finish Android features
 - Starting point: `drak-ai-continue` at `8fddbe0`, DRAK AI 0.4.1 / versionCode 8.
 - Owner explicitly requested freezing the from-scratch model work while the Android app is completed.
-- The previous model experiment and its run reports are preserved. The Arabic training Actions workflow is disabled; no training job is running or scheduled by this work.
+- The previous model experiment and its run reports are preserved. Automatic push-triggered training is removed; manual dispatch only reports the frozen state and executes no corpus/model/checkpoint steps.
 - Verified baseline workflows on `8fddbe0`: build/APK/API 27 install-upgrade run 52520330619 SUCCESS; emulator API 27/29/34 run 52520330719 SUCCESS; signing self-test run 52520330706 SUCCESS. These are baseline results only.
 - Chat copy and tap-to-open HTTP/HTTPS links are being implemented in a separate work branch. Do not call them verified until the new branch CI passes.
 - Physical OPPO A3s tests, real provider calls, Arabic TTS installation and any model inference on-device remain separate acceptance items; emulator results do not prove them.
