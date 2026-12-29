@@ -21,6 +21,8 @@ data class Message(
     val heardText: String? = null,
     val isSystem: Boolean = false,
     val timestamp: Long = System.currentTimeMillis(),
+    /** Ephemeral, user-approved image payloads; the SQLite meeting log deliberately never persists image bytes. */
+    val images: List<ImagePart> = emptyList(),
 ) {
     /** The text other participants get as input. */
     val deliveredText: String get() = heardText ?: text

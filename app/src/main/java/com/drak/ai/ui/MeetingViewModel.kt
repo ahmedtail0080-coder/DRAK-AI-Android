@@ -237,6 +237,36 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Images (picked or photographed by the user; sent only after the screen's confirmation) ----
     val pendingImage = MutableStateFlow<com.drak.ai.model.ImagePart?>(null)
     val imageAnswer = MutableStateFlow<FileAnswer?>(null)
+    /** Meeting image is one-shot and memory-only; it is never persisted into the meeting database. */
+    val pendingMeetingImage = MutableStateFlow<com.drak.ai.model.ImagePart?>(null)
+    fun supportsMeetingImages(providerId: String): Boolean = providers.info(providerId)?.caps?.images == true
+    fun clearMeetingImageForRoom() { pendingMeetingImage.value = null }
+    fun loadMeetingImageForRoom(uri: Uri) {
+        viewModelScope.launch {
+            val prepared = withContext(Dispatchers.IO) {
+                try {
+                    getApplication<Application>().contentResolver.openInputStream(uri)!!.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(16 * 1024)
+                        var total = 0
+                        var count: Int
+                        while (input.read(buffer).also { count = it } > 0) {
+                            total += count
+                            require(total <= com.drak.ai.files.ImagePrep.MAX_INPUT) { "الصورة أكبر من الحد المسموح" }
+                            out.write(buffer, 0, count)
+                        }
+                        com.drak.ai.files.ImagePrep.prepare(out.toByteArray())
+                    }
+                } catch (e: Exception) { Result.failure(e) }
+            }
+            prepared.onSuccess {
+                pendingMeetingImage.value = it
+                notice.value = "الصورة جاهزة لغرفة الاجتماع؛ لن تُرسل قبل تأكيدك."
+            }.onFailure {
+                notice.value = "تعذّر تجهيز صورة الاجتماع: ${it.message?.take(100)}"
+            }
+        }
+    }
     val screenShare get() = c.screenShare
     /** Takes one still frame from the active screen-share session and queues it as the pending image (nothing is sent). */
     fun attachScreenFrame() {

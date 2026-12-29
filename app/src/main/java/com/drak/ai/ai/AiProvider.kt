@@ -42,8 +42,12 @@ fun buildTurns(self: Participant, transcript: List<Message>): List<ChatTurn> {
         val role = if (mine) "assistant" else "user"
         val content = if (mine) m.text else "${m.speakerName}: ${m.deliveredText}"
         if (out.isNotEmpty() && out.last().role == role) {
-            out[out.lastIndex] = ChatTurn(role, out.last().content + "\n" + content)
-        } else out += ChatTurn(role, content)
+            val previous = out.last()
+            out[out.lastIndex] = previous.copy(
+                content = previous.content + "\n" + content,
+                images = previous.images + m.images,
+            )
+        } else out += ChatTurn(role, content, m.images)
     }
     while (out.isNotEmpty() && out.first().role != "user") out.removeAt(0)
     if (out.isEmpty() || out.last().role != "user") out += ChatTurn("user", "(Your turn to speak.)")

@@ -103,7 +103,9 @@ class ChatFlowUiTest {
         rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription("دحروجة:", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("تحديث المشاركين").assertExists().performClick()
         rule.waitUntil(10_000) { rule.onAllNodes(hasText("تم تحديث قائمة المشاركين", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("بدء الاجتماع").assertExists()
+        rule.onNodeWithText("بدء الاجتماع").assertExists().performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("drak-meeting-composer").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("drak-meeting-attach-image").assertExists().assertHasClickAction()
         rule.onAllNodes(hasText("صوت الاجتماع يحتاج", substring = true)).assertCountEquals(if (vm.meetingVoiceAvailable) 0 else 1)
     }
 

@@ -51,6 +51,54 @@ class MeetingTest {
         assertTrue(buildTurns(gpt, t).last().content.contains("hey there"))
     }
 
+    @Test fun managerImageIsDeliveredToSelectedParticipantsThenPurgedFromMemory() = runTest {
+        val image = com.drak.ai.model.ImagePart("image/jpeg", "c2FtcGxlLWJhc2U2NA==")
+        val a = Fake(Ids.CHATGPT) { _, _ -> "I can see the first object." }
+        val b = Fake(Ids.CLAUDE) { _, _ -> "I can see the second object." }
+        val m = manager(this, a, b)
+        m.start("image review")
+        m.managerSays("Describe this", images = listOf(image))
+        advanceUntilIdle()
+
+        assertEquals(1, a.seen.single().sumOf { it.images.size })
+        assertEquals(1, b.seen.single().sumOf { it.images.size })
+        assertTrue(a.seen.single().flatMap { it.images }.contains(image))
+        assertTrue(b.seen.single().flatMap { it.images }.contains(image))
+        assertTrue(m.messages.value.all { it.images.isEmpty() })
+        assertTrue(m.messages.value.any { it.isSystem && it.text.contains("لم تُحفظ بياناتها") })
+    }
+
+    @Test fun interruptPurgesPendingMeetingImageImmediately() = runTest {
+        val image = com.drak.ai.model.ImagePart("image/jpeg", "eA==")
+        val gate = kotlinx.coroutines.CompletableDeferred<String>()
+        val a = object : AiProvider {
+            override val id = Ids.CHATGPT
+            override suspend fun reply(system: String, turns: List<ChatTurn>, tools: ToolSession?): String = gate.await()
+        }
+        val b = Fake(Ids.CLAUDE) { _, _ -> "unused" }
+        val m = manager(this, a, b)
+        m.start("interrupt image")
+        m.managerSays("Inspect", listOf(Ids.CHATGPT), listOf(image))
+        advanceUntilIdle()
+        assertTrue(m.messages.value.any { it.images.contains(image) })
+        m.interrupt()
+        assertTrue(m.messages.value.all { it.images.isEmpty() })
+        assertTrue(m.messages.value.any { it.isSystem && it.text.contains("حُذفت بيانات الصورة المؤقتة") })
+        advanceUntilIdle()
+    }
+
+    @Test fun imageIsOnlySentToExplicitlySelectedParticipant() = runTest {
+        val image = com.drak.ai.model.ImagePart("image/jpeg", "eA==")
+        val a = Fake(Ids.CHATGPT) { _, _ -> "I see it." }
+        val b = Fake(Ids.CLAUDE) { _, _ -> "I should not receive it." }
+        val m = manager(this, a, b)
+        m.start("private image")
+        m.managerSays("Look", listOf(Ids.CHATGPT), listOf(image))
+        advanceUntilIdle()
+        assertTrue(a.seen.single().flatMap { it.images }.contains(image))
+        assertTrue(b.seen.isEmpty())
+    }
+
     @Test fun debateStopsAtMaxTurns() = runTest {
         val a = Fake(Ids.CHATGPT) { i, _ -> "unique ChatGPT point number $i about topic${i * 7}" }
         val b = Fake(Ids.CLAUDE) { i, _ -> "distinct Claude reply $i regarding subject${i * 13}" }

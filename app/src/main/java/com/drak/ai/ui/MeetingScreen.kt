@@ -1,5 +1,7 @@
 package com.drak.ai.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -43,6 +45,7 @@ fun MeetingScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val m = vm.manager
     val messages by m.messages.collectAsState()
+    val pendingMeetingImage by vm.pendingMeetingImage.collectAsState()
     val speaking by m.speaking.collectAsState()
     val running by m.running.collectAsState()
     val enabled by m.enabledMap.collectAsState()
@@ -59,7 +62,19 @@ fun MeetingScreen(
     var debate by remember { mutableStateOf(false) }
     var directoryNotice by remember { mutableStateOf<String?>(null) }
     var target by remember { mutableStateOf<String?>(null) } // null = all
+    var confirmImageSend by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) vm.loadMeetingImageForRoom(uri)
+    }
+    val imageCandidates = participants.filter { participant ->
+        !participant.isManager && enabled[participant.id] == true &&
+            (target == null || target == participant.id) && vm.supportsMeetingImages(participant.id)
+    }
+    val imageExcluded = participants.filter { participant ->
+        !participant.isManager && enabled[participant.id] == true &&
+            (target == null || target == participant.id) && !vm.supportsMeetingImages(participant.id)
+    }
     // A field that leaves the composition (meeting ended / started) may never report focus loss; only count focus while its field exists.
     var composerFocusRaw by remember { mutableStateOf(false) }
     var topicFocusRaw by remember { mutableStateOf(false) }
@@ -216,16 +231,60 @@ fun MeetingScreen(
         }
         } // End the flexible transcript/controls region; keep the active editor outside it.
         if (running) {
+            if (pendingMeetingImage != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("📎 صورة جاهزة — لم تُرسل بعد", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { vm.clearMeetingImageForRoom() }) { Text("إزالة") }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(input, { input = it }, placeholder = { Text("اكتب أمرًا أو سؤالًا…") },
                     modifier = Modifier.weight(1f).testTag("drak-meeting-composer").onFocusChanged { composerFocusRaw = it.isFocused || it.hasFocus }, maxLines = 3)
-                OutlinedButton(onClick = onDictate) { Text("🎤 إملاء صوتي") }
-                Button(enabled = input.isNotBlank(), modifier = Modifier.testTag("drak-meeting-send"), onClick = {
-                    val message = input.trim()
-                    if (message.isNotEmpty()) { m.managerSays(message, target?.let { listOf(it) }); input = "" }
+                IconButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.testTag("drak-meeting-attach-image")) { Text("📎") }
+                OutlinedButton(onClick = onDictate) { Text("🎤 إملاء") }
+                Button(enabled = input.isNotBlank() || pendingMeetingImage != null, modifier = Modifier.testTag("drak-meeting-send"), onClick = {
+                    if (pendingMeetingImage != null) {
+                        confirmImageSend = true
+                    } else {
+                        val message = input.trim()
+                        if (message.isNotEmpty()) { m.managerSays(message, target?.let { listOf(it) }); input = "" }
+                    }
                 }) { Text("إرسال") }
             }
         }
+    }
+
+    if (confirmImageSend && pendingMeetingImage != null) {
+        AlertDialog(
+            onDismissRequest = { confirmImageSend = false },
+            title = { Text("تأكيد إرسال صورة الاجتماع") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("سيتم إرسال الصورة إلى: ${imageCandidates.joinToString { it.displayName }.ifBlank { "لا يوجد مزود متوافق" }}.")
+                    if (imageExcluded.isNotEmpty()) {
+                        Text("لن تصل الصورة إلى: ${imageExcluded.joinToString { it.displayName }}؛ واجهة مزودهم لا تعلن دعم الصور.", color = MaterialTheme.colorScheme.error)
+                    }
+                    Text("قد تُرسل الصورة نفسها في طلب مستقل لكل مشارك مختار. حدود الميزانية وتسجيل استهلاك المزود تظل مطبقة.")
+                    Text("تُجهّز الصورة دون بيانات EXIF/GPS، وتُحذف بياناتها المؤقتة من ذاكرة الاجتماع بعد انتهاء الجولة أو مقاطعتها. لا تُحفظ الصورة في سجل الاجتماع. طراز محدد قد يرفض الصورة حتى لو كان نوع اتصال مزوده يدعم الصور.")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = imageCandidates.isNotEmpty(),
+                    onClick = {
+                        val image = pendingMeetingImage
+                        if (image != null && imageCandidates.isNotEmpty()) {
+                            val message = input.trim().ifBlank { "حلّل الصورة المرفقة واشرح ما يظهر فيها في سياق موضوع الاجتماع." }
+                            m.managerSays(message, imageCandidates.map { it.id }, listOf(image))
+                            input = ""
+                            vm.clearMeetingImageForRoom()
+                        }
+                        confirmImageSend = false
+                    },
+                ) { Text("تأكيد الإرسال للمشاركين") }
+            },
+            dismissButton = { TextButton(onClick = { confirmImageSend = false }) { Text("إلغاء") } },
+        )
     }
 
     export?.let { t ->
@@ -260,6 +319,7 @@ private fun MessageBubble(msg: Message) {
             if (!msg.isSystem) Text(msg.speakerName, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text(android.text.format.DateFormat.format("HH:mm:ss", msg.timestamp).toString(), fontSize = 9.sp, color = Color(0xFFB0BEC5))
             Text(msg.text, fontSize = 14.sp)
+            if (msg.images.isNotEmpty()) Text("📎 صورة مرفقة لهذه الجولة", fontSize = 10.sp, color = Color(0xFFB0BEC5))
             msg.heardText?.let { Text("سُمع صوتيًا: $it", fontSize = 11.sp, color = Color(0xFFB0BEC5)) }
         }
     }

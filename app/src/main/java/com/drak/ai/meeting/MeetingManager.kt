@@ -5,6 +5,7 @@ import com.drak.ai.ai.Prompts
 import com.drak.ai.ai.buildTurns
 import com.drak.ai.model.Ids
 import com.drak.ai.model.Message
+import com.drak.ai.model.ImagePart
 import com.drak.ai.model.Participant
 import com.drak.ai.voice.VoiceChannel
 import kotlinx.coroutines.CancellationException
@@ -138,12 +139,16 @@ class MeetingManager(
     }
 
     /** Manager message. [targets]=null → every enabled AI answers in turn (ask all). */
-    fun managerSays(text: String, targets: List<String>? = null) {
+    fun managerSays(text: String, targets: List<String>? = null, images: List<ImagePart> = emptyList()) {
         if (!_running.value || text.isBlank()) return
         interrupt()
-        add(Message(ids.getAndIncrement(), Ids.MANAGER, "المدير", text.trim()))
+        add(Message(ids.getAndIncrement(), Ids.MANAGER, "المدير", text.trim(), images = images))
         val order = (targets?.mapNotNull { t -> ai.firstOrNull { it.id == t } } ?: ai)
-        if (order.isEmpty()) { system("لا يوجد نموذج مفعّل للرد."); return }
+        if (order.isEmpty()) {
+            expireTransientImages("لم يوجد مشارك مفعّل لمعالجة الصورة.")
+            system("لا يوجد نموذج مفعّل للرد.")
+            return
+        }
         val selected = order.mapTo(HashSet()) { it.id }
         _memberActivity.update { current ->
             currentParticipants.filterNot { it.isManager }.associate { participant ->
@@ -157,7 +162,11 @@ class MeetingManager(
         _roundActive.value = true
         job = scope.launch {
             try { runRound(order) }
-            finally { _roundActive.value = false; _speaking.value = null }
+            finally {
+                _roundActive.value = false
+                _speaking.value = null
+                expireTransientImages("انتهت محاولة معالجة الصورة؛ لم تُحفظ بياناتها في سجل الاجتماع.")
+            }
         }
     }
 
@@ -173,6 +182,21 @@ class MeetingManager(
         }
         _speaking.value = null
         _roundActive.value = false
+        expireTransientImages("أُوقفت الجولة؛ حُذفت بيانات الصورة المؤقتة من ذاكرة الاجتماع.")
+    }
+
+    /** Remove image bytes once the live round no longer needs them. The database never stores these payloads. */
+    private fun expireTransientImages(note: String) {
+        var removed = false
+        _messages.update { messages ->
+            messages.map { message ->
+                if (message.images.isNotEmpty()) {
+                    removed = true
+                    message.copy(images = emptyList())
+                } else message
+            }
+        }
+        if (removed) system(note)
     }
 
     fun stop() {
