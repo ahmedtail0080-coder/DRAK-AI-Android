@@ -1,7 +1,8 @@
 # Arabic PDF extraction — ToUnicode support
 
 **Implementation branch:** `work/pdf-tounicode-2026-12-29`  
-**Code baseline:** `f14795c526f21d080dfe0c841b7782e11f2df786`  
+**Merged into:** `drak-ai-continue` as `3b0d3161f0e712d77831ffa82bbbc74ee33213ce`  
+**Validated PR head:** `7549f85c4bb78741860e55107bcaf32febabee84` (PR merge-ref build `6fa322dc8164a395362ac2614aa1300f4d116703`)  
 **Owner scope:** lightweight on-device extraction; no OCR engine, network service, or large runtime dependency.
 
 ## What was added
@@ -18,26 +19,28 @@ To limit memory use, CMap expansion is capped at 65,536 entries and each expande
 
 ## Regression fixture
 
-`FileExtractTest.pdfType0ArabicToUnicodeCMapBfcharAndBfrange` builds a small synthetic PDF in the test itself. It includes a Type0 font using `Identity-H`, a Flate-compressed ToUnicode CMap, `bfchar`, scalar `bfrange` and array-form `bfrange`. The expected extracted Arabic sequence is `سلامابتث`, with no Unicode replacement characters.
+`FileExtractTest.pdfType0ArabicToUnicodeCMapBfcharAndBfrange` builds a synthetic PDF using a Type0/Identity-H font and a Flate-compressed ToUnicode CMap with `bfchar`, scalar `bfrange` and array-form `bfrange`; it asserts `سلامابتث` and no replacement characters. `FileExtractTest.pdfType0ArabicToUnicodeWorksWithInheritedResourcesAndTJ` places the font resources on the parent Pages node and uses a `TJ` array; it verifies that the inherited map is applied and the extracted fragments are separated correctly.
 
 ## Verified evidence
 
-On code baseline `f14795c526f21d080dfe0c841b7782e11f2df786`:
+On validated PR head `7549f85c4bb78741860e55107bcaf32febabee84` (merge-ref commit `6fa322dc8164a395362ac2614aa1300f4d116703`), subsequently merged as `3b0d3161f0e712d77831ffa82bbbc74ee33213ce`:
 
-- JVM/unit tests: **423/423 passed**.
-- DRAK LLM engine fixture tests: **41/41 passed** (no model training was run).
+- JVM/unit tests: **427/427 passed**.
+- DRAK LLM engine fixture tests: **41/41 passed** (no training job was run).
 - Lint: passed its CI gate.
 - OSV dependency audit: **105 resolved artifacts; 0 with known vulnerabilities**.
-- Emulator API 27: **139/139 passed**.
-- Emulator API 29: **138 passed, 1 skipped, 0 failed**.
-- Emulator API 34: **139/139 passed**.
-- Release APK built; signing verification matched the configured certificate (`CERT_MATCH=OK`); published artifact re-verification passed.
-- Release artifact: `DRAKAI-release-f14795c.apk`, package `com.drak.ai`, versionName `0.4.1`, minSdk `27`.
-- APK SHA-256: `58bc576d15bee5066d8abc591c16476a2032d81395bde0db5b0236c0f19ecfa8`.
-- CI run: [52622594268](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/52622594268).
+- Emulator API 27: **140/140 passed**.
+- Emulator API 29: **139 passed, 1 skipped, 0 failed**.
+- Emulator API 34: **140/140 passed**.
+- Release APK built; persistent signing certificate matched (`CERT_MATCH=OK`); published artifact re-verification passed.
+- API 27 in-place install/upgrade passed: `INSTALL_TEST_UPGRADE=OK`, `INSTALL_TEST_DATA_KEPT=OK`, `INSTALL_TEST_FRESH=OK`, `INSTALL_TEST_RESULT=PASS`.
+- Release artifact: `DRAKAI-release-6fa322d.apk`, package `com.drak.ai`, versionName `0.4.1`, versionCode `8`, minSdk `27`.
+- APK SHA-256: `49b7d799f600cfb3038b4a4dabfdc48582c318c58190245a1e00871ac78af948`.
+- Signer certificate SHA-256: `cee0b95e91a8c5bfad58a6d6409cb443768c867047b5b6bab5972d2dfa754d23`.
+- Build and signed APK / install verification: [run 52626068474](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/52626068474).
+- Emulator matrix: [run 52626068524](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/52626068524).
 
-At the time this document was written, the workflow's separate **API 27 install/upgrade** job was still running. The APK has **not** been installed on the physical OPPO A3s. A signed CI artifact is not proof of real-device acceptance and is not a public GitHub Release.
-
+The API 27 emulator successfully installed the APK over the previous baseline and confirmed that existing app data was preserved. This is **not** proof of installation on the physical OPPO A3s. The artifact is a GitHub Actions test-signed artifact, not a public GitHub Release.
 ## Explicit limitations
 
 This support applies only when the PDF contains a compatible ToUnicode map and the current parser can reach the relevant font and content objects. It does **not** mean all Arabic PDFs will extract correctly.
