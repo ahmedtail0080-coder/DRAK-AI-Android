@@ -107,7 +107,7 @@ fun MeetingScreen(
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = { m.start(topic) }, modifier = Modifier.testTag("drak-meeting-start")) { Text("بدء الاجتماع") }
             }
-
+        }
 
         if (!composerFocused && !topicFocused) {
             LiveHolographicMeetingPanel(
