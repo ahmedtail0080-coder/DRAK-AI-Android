@@ -43,7 +43,12 @@ fun PlansScreen(vm: MeetingViewModel) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(p.goal.take(100), style = MaterialTheme.typography.titleSmall)
-                    Text("الحالة: ${label(p.status)}" + if (p.fallback) " • خطة احتياطية (تعذّر فهم رد النموذج)" else "", fontSize = 12.sp)
+                    Text("الحالة: ${label(p.status)}" + if (p.fallback) " • خطة محدودة/يدوية" else "", fontSize = 12.sp)
+                    if (p.fallback) Text(
+                        "لا تتوفر كل الأدوات المطلوبة أو لا تحمل بوابات الموافقة اللازمة. هذه الخطة للقراءة اليدوية فقط ولا يمكن تشغيلها آليًا.",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                     if (p.summary.isNotBlank()) Text(p.summary, fontSize = 11.sp)
                     steps.forEach { s ->
                         Text("${s.ord + 1}. ${s.title} [${label(s.status)}]" + (s.tool?.let { " • أداة: $it (${s.risk})" } ?: "") + if (s.needsApproval) " • تطلب موافقتك عند التنفيذ" else "", fontSize = 12.sp)
@@ -57,7 +62,7 @@ fun PlansScreen(vm: MeetingViewModel) {
                     p.report?.takeIf { open == p.id }?.let { Text("التقرير:\n$it", fontSize = 11.sp) }
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
                         TextButton(onClick = { open = if (open == p.id) null else p.id }) { Text(if (open == p.id) "إخفاء" else "تفاصيل") }
-                        if (!st.running && p.status in listOf(PlanStatus.PROPOSED, PlanStatus.APPROVAL_REQUIRED, PlanStatus.FAILED, PlanStatus.INTERRUPTED, PlanStatus.OUTCOME_UNKNOWN))
+                        if (!st.running && !p.fallback && p.status in listOf(PlanStatus.PROPOSED, PlanStatus.APPROVAL_REQUIRED, PlanStatus.FAILED, PlanStatus.INTERRUPTED, PlanStatus.OUTCOME_UNKNOWN))
                             Button(onClick = { confirmExecute = p.id }) {
                                 Text(if (p.status == PlanStatus.PROPOSED || p.status == PlanStatus.APPROVAL_REQUIRED) "مراجعة ثم موافقة وتنفيذ" else "مراجعة ثم إكمال المتبقي")
                             }

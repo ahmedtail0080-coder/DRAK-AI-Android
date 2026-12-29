@@ -37,7 +37,7 @@ class ImprovementPlanBuilderTest {
         assertEquals(listOf("github_list_workflow_runs", "github_run_details", "github_create_drak_branch",
             "github_read_file", "github_write_drak_file", "github_dispatch_workflow", "github_open_drak_pull_request"),
             draft.steps.mapNotNull { it.tool })
-        assertTrue(draft.steps.filter { it.tool in setOf("github_create_drak_branch", "github_write_drak_file",
+        assertTrue(draft.steps.filter { it.tool != null && it.tool in setOf("github_create_drak_branch", "github_write_drak_file",
             "github_dispatch_workflow", "github_open_drak_pull_request") }.all { it.needsApproval && it.risk != Risk.LOW })
         assertTrue(draft.summary.contains("9 سجلًا"))
         assertTrue(draft.summary.contains("read_web_page"))
