@@ -84,6 +84,64 @@ class FileExtractTest {
         return b.toByteArray()
     }
 
+
+    private fun pdfWithArabicToUnicode(): ByteArray {
+        val cmapText = """
+            /CIDInit /ProcSet findresource begin
+            12 dict begin
+            begincmap
+            /CMapName /DRAK-Test-UCS def
+            /CMapType 2 def
+            1 begincodespacerange
+            <0000> <FFFF>
+            endcodespacerange
+            4 beginbfchar
+            <0001> <0633>
+            <0002> <0644>
+            <0003> <0627>
+            <0004> <0645>
+            endbfchar
+            2 beginbfrange
+            <0005> <0006> <0627>
+            <0007> <0008> [<062A> <062B>]
+            endbfrange
+            endcmap
+            CMapName currentdict /CMap defineresource pop
+            end
+            end
+        """.trimIndent().toByteArray(Charsets.ISO_8859_1)
+        val cmapCompressed = ByteArrayOutputStream().also { b ->
+            DeflaterOutputStream(b, Deflater()).use { it.write(cmapText) }
+        }.toByteArray()
+        val content = "BT /F1 12 Tf <00010002000300040005000600070008> Tj ET"
+            .toByteArray(Charsets.ISO_8859_1)
+        val out = ByteArrayOutputStream()
+        fun w(s: String) = out.write(s.toByteArray(Charsets.ISO_8859_1))
+        fun streamObj(id: Int, dictionary: String, data: ByteArray) {
+            w(id.toString() + " 0 obj\n<< " + dictionary + " /Length " + data.size + " >>\nstream\n")
+            out.write(data)
+            w("\nendstream\nendobj\n")
+        }
+        w("%PDF-1.4\n")
+        w("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+        w("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n")
+        w("3 0 obj\n<< /Type /Page /Parent 2 0 R /Resources 8 0 R /Contents 4 0 R >>\nendobj\n")
+        streamObj(4, "", content)
+        w("5 0 obj\n<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /ToUnicode 6 0 R >>\nendobj\n")
+        streamObj(6, "/Filter /FlateDecode", cmapCompressed)
+        w("8 0 obj\n<< /Font << /F1 5 0 R >> >>\nendobj\n")
+        w("trailer\n<< /Root 1 0 R >>\n%%EOF")
+        return out.toByteArray()
+    }
+
+
+    @Test fun pdfType0ArabicToUnicodeCMapBfcharAndBfrange() {
+        val result = FileExtract.extract("arabic.pdf", "application/pdf", pdfWithArabicToUnicode())
+        assertTrue("supported=${result.supported}; note=${result.note}; text=${result.text}", result.supported)
+        assertTrue(result.text, result.text.contains("سلامابتث"))
+        assertFalse(result.text, result.text.contains("\uFFFD"))
+    }
+
     @Test fun pdfSimpleBothEncodings() {
         for (c in listOf(false, true)) {
             val r = FileExtract.extract("a.pdf", null, pdf("BT /F1 12 Tf 72 700 Td (Hello \\(PDF\\)) Tj 0 -14 Td [(Wor)-20(ld)] TJ ET", c))
