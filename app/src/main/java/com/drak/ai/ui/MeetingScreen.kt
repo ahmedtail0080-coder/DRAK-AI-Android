@@ -320,8 +320,8 @@ private fun LiveHolographicMeetingPanel(
                 participants.forEach { participant ->
                     val isOn = participant.isManager || enabled[participant.id] == true
                     val ready = participant.isManager || isReady(participant.id)
+                    val selected = !participant.isManager && target == participant.id
                     val activity = memberActivity[participant.id] ?: if (isOn) MeetingMemberActivity.READY else MeetingMemberActivity.DISABLED
-                    val isSpeaker = activity == MeetingMemberActivity.SPEAKING
                     val statusText = when {
                         !ready -> "غير جاهز"
                         activity == MeetingMemberActivity.DISABLED -> "موقوف"
