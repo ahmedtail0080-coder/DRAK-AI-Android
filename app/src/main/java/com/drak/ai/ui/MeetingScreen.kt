@@ -284,11 +284,11 @@ fun MeetingScreen(
             title = { Text("تأكيد إرسال صورة الاجتماع") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("سيتم إرسال الصورة إلى: ${imageCandidates.joinToString { it.displayName }.ifBlank { "لا يوجد مزود متوافق" }}.")
+                    Text("ستُرسل الصورة إلى خوادم: ${imageCandidates.joinToString { vm.meetingImageDestination(it.id) }.ifBlank { "لا يوجد مزود متوافق" }}.")
                     if (imageExcluded.isNotEmpty()) {
                         Text("لن تصل الصورة إلى: ${imageExcluded.joinToString { it.displayName }}؛ واجهة مزودهم لا تعلن دعم الصور.", color = MaterialTheme.colorScheme.error)
                     }
-                    Text("قد تُرسل الصورة نفسها في طلب مستقل لكل مشارك مختار. حدود الميزانية وتسجيل استهلاك المزود تظل مطبقة.")
+                    Text("ستغادر الصورة الهاتف إلى خوادم المزودين المذكورين وقد تخضع لسياسات الاحتفاظ لديهم؛ لا ترفق بيانات حساسة. قد تُرسل الصورة في طلب مستقل لكل مشارك، مع تطبيق حدود الميزانية وتسجيل الاستهلاك.")
                     Text("تُجهّز الصورة دون بيانات EXIF/GPS، وتُحذف بياناتها المؤقتة من ذاكرة الاجتماع بعد انتهاء الجولة أو مقاطعتها. لا تُحفظ الصورة في سجل الاجتماع. طراز محدد قد يرفض الصورة حتى لو كان نوع اتصال مزوده يدعم الصور.")
                 }
             },
