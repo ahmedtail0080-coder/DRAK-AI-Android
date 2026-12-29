@@ -1,9 +1,27 @@
+import android.net.Uri
+
 package com.drak.ai.files
 
 /**
  * قواعد ملفات التفريغ الصوتي. لا يُخزَّن ملف الصوت؛ هذه القواعد تتحقق من الحجم والنوع
  * وتحوّل المدة إلى ثوانٍ كاملة لأغراض تقدير التكلفة والميزانية.
  */
+data class PendingAudioFile(
+    val uri: Uri,
+    val fileName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val durationSeconds: Long,
+)
+
+data class AudioTranscriptionResult(
+    val fileName: String,
+    val durationSeconds: Long,
+    val text: String,
+    val truncated: Boolean,
+    val referenceEstimateMicroUsd: Long?,
+)
+
 object AudioFileRules {
     const val MAX_BYTES: Int = 25 * 1024 * 1024
     const val MAX_TRANSCRIPT_CHARS: Int = 200_000
