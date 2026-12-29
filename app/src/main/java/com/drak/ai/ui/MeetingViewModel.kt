@@ -240,6 +240,9 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     /** Meeting image is one-shot and memory-only; it is never persisted into the meeting database. */
     val pendingMeetingImage = MutableStateFlow<com.drak.ai.model.ImagePart?>(null)
     fun supportsMeetingImages(providerId: String): Boolean = providers.info(providerId)?.caps?.images == true
+    fun meetingImageDestination(providerId: String): String = providers.info(providerId)?.let {
+        "${it.config.displayName} (${it.kind.label})"
+    } ?: providerId
     fun clearMeetingImageForRoom() { pendingMeetingImage.value = null }
     fun loadMeetingImageForRoom(uri: Uri) {
         viewModelScope.launch {

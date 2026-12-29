@@ -2,6 +2,7 @@ package com.drak.ai.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -21,6 +22,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,6 +33,7 @@ import com.drak.ai.model.Message
 import com.drak.ai.model.Participant
 import com.drak.ai.orb.CoreState
 import com.drak.ai.core.AppContainer
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +78,18 @@ fun MeetingScreen(
     val imageExcluded = participants.filter { participant ->
         !participant.isManager && enabled[participant.id] == true &&
             (target == null || target == participant.id) && !vm.supportsMeetingImages(participant.id)
+    }
+    val imagePreview by produceState<android.graphics.Bitmap?>(null, pendingMeetingImage?.base64) {
+        val image = pendingMeetingImage
+        value = if (image == null) null else withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching {
+                val bytes = android.util.Base64.decode(image.base64, android.util.Base64.NO_WRAP)
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }.getOrNull()
+        }
+    }
+    DisposableEffect(imagePreview) {
+        onDispose { runCatching { imagePreview?.recycle() } }
     }
     // A field that leaves the composition (meeting ended / started) may never report focus loss; only count focus while its field exists.
     var composerFocusRaw by remember { mutableStateOf(false) }
@@ -232,8 +248,16 @@ fun MeetingScreen(
         } // End the flexible transcript/controls region; keep the active editor outside it.
         if (running) {
             if (pendingMeetingImage != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("📎 صورة جاهزة — لم تُرسل بعد", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    imagePreview?.let { bitmap ->
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "معاينة الصورة المرفقة",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),
+                        )
+                    }
+                    Text("📎 صورة جاهزة — راجعها قبل الإرسال", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                     TextButton(onClick = { vm.clearMeetingImageForRoom() }) { Text("إزالة") }
                 }
             }
