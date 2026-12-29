@@ -139,7 +139,7 @@ fun MeetingScreen(
                 }) { Text("تحديث المشاركين") }
             }
             Text("تحديث المشاركين محليًا فقط؛ لا يجلب نماذج جديدة من الإنترنت.", fontSize = 10.sp)
-            if (!voiceAvailable) Text("صوت تبادل النماذج يحتاج إعداد مزود OpenAI ومفتاحه؛ بدونه يعمل الاجتماع نصًا فقط.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+            if (!voiceAvailable) Text("صوت الاجتماع يحتاج إعداد مزود OpenAI ومفتاحه لتبادل الصوت بين النماذج؛ بدونه يعمل الاجتماع نصًا فقط.", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
             directoryNotice?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) }
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

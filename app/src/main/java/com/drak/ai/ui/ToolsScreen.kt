@@ -19,6 +19,9 @@ fun ToolsScreen(vm: MeetingViewModel) {
         com.drak.ai.brain.ToolAuditCoverage.build(vm.registry.all.map { it.spec }, vm.db.recentTools(1000), System.currentTimeMillis())
     }
     val coverageByName = remember(coverage) { coverage.rows.associateBy { it.tool } }
+    val specAudit = remember(refresh, states) {
+        com.drak.ai.brain.ToolSpecAuditor.inspect(vm.registry.all.map { it.spec })
+    }
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text("مركز الأدوات", style = MaterialTheme.typography.titleLarge)
@@ -40,6 +43,31 @@ fun ToolsScreen(vm: MeetingViewModel) {
                         color = MaterialTheme.colorScheme.secondary,
                     )
                     TextButton(onClick = { refresh++ }) { Text("تحديث سجل التغطية") }
+                }
+            }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("تدقيق تعريفات الأدوات والموافقات", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "التعريفات: ${specAudit.totalTools} • مخططات صحيحة: ${specAudit.validSchemas} • خطورة متوسطة/عالية: ${specAudit.elevatedRiskTools} • بموافقة: ${specAudit.elevatedRiskWithApproval} • عقود تحقق: ${specAudit.toolsWithVerification}",
+                        fontSize = 10.sp,
+                    )
+                    Text(
+                        if (specAudit.passed) "لا توجد مخالفة بنيوية أو أداة متوسطة/عالية الخطورة بلا موافقة." else "توجد مخالفات تمنع اعتبار تعريفات الأدوات سليمة.",
+                        color = if (specAudit.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        fontSize = 11.sp,
+                    )
+                    if (specAudit.warnings > 0 || specAudit.errors > 0) {
+                        Text("أخطاء: ${specAudit.errors} • ملاحظات: ${specAudit.warnings}", fontSize = 10.sp)
+                        specAudit.findings.take(8).forEach { finding ->
+                            Text(
+                                "${finding.tool} • ${finding.code}: ${finding.detail}",
+                                color = if (finding.severity == com.drak.ai.brain.ToolSpecAuditSeverity.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                                fontSize = 10.sp,
+                            )
+                        }
+                    }
+                    Text("فحص المواصفات لا يشغّل الأدوات؛ التحقق من التنفيذ الفعلي يظهر في سجل التغطية أعلاه.", fontSize = 10.sp, color = MaterialTheme.colorScheme.secondary)
                 }
             }
         }
