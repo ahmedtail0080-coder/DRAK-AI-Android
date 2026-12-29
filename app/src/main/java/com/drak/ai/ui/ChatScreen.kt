@@ -563,7 +563,7 @@ fun ChatScreen(
 
 
 @Composable
-private fun MessageBody(
+internal fun MessageBody(
     text: String,
     color: Color,
     fontSize: androidx.compose.ui.unit.TextUnit,
@@ -595,7 +595,7 @@ private fun MessageBody(
     )
 }
 
-private fun openMessageLink(context: android.content.Context, rawUrl: String) {
+internal fun openMessageLink(context: android.content.Context, rawUrl: String) {
     val safeUrl = MessageLinkParser.safeHttpUrl(rawUrl) ?: return
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))
     try {

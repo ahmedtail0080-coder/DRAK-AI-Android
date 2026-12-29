@@ -133,20 +133,14 @@ class ChatFlowUiTest {
             rule.onAllNodes(hasText(expected, substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
         rule.onAllNodesWithTag("drak-copy-message").assertCountEquals(2)
-        val clipboard = InstrumentationRegistry.getInstrumentation().targetContext
-            .getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         rule.onAllNodesWithTag("drak-copy-message")[1].performClick()
-        rule.waitUntil(3_000) {
-            clipboard.primaryClip?.getItemAt(0)?.coerceToText(
-                InstrumentationRegistry.getInstrumentation().targetContext
-            )?.toString() == expected
+        var copied: String? = null
+        scenario!!.onActivity { activity ->
+            val clipboard = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            copied = clipboard.primaryClip?.getItemAt(0)?.coerceToText(activity)?.toString()
         }
-        assertEquals(
-            expected,
-            clipboard.primaryClip?.getItemAt(0)?.coerceToText(
-                InstrumentationRegistry.getInstrumentation().targetContext
-            )?.toString()
-        )
+        assertEquals(expected, copied)
     }
 
 }
