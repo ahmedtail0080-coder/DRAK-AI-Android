@@ -169,7 +169,7 @@ class UsageAccountant(
                 providerKind = call.providerKind, model = call.model, conversationId = call.conversationId, meetingId = call.meetingId,
                 taskId = call.taskId, status = status, inputTokens = s?.inputTokens, outputTokens = s?.outputTokens,
                 cachedTokens = s?.cachedTokens, mediaUnits = s?.mediaUnits, currency = currency, costMicro = cost, costBasis = basis,
-                usageSource = s?.source ?: "none", unavailableReason = reason,
+                usageSource = s?.source ?: "none", unavailableReason = reason, mediaUnit = s?.mediaUnit,
             ))
         }
     }
