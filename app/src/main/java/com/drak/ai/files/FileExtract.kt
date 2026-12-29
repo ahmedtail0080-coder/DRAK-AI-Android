@@ -339,18 +339,19 @@ object PdfText {
         }
         val fonts = fontDictionary ?: return emptyMap()
         val out = LinkedHashMap<String, Map<String, String>>()
-        Regex("/([A-Za-z0-9_.+\\-]+)\\s+(\\d+)\\s+\\d+\\s+R").findAll(fonts).forEach { fontRef ->
+        Regex("/([A-Za-z0-9_.+\\-]+)\\s+(\\d+)\\s+\\d+\\s+R").findAll(fonts).forEach fontResource@ { fontRef ->
             val name = fontRef.groupValues[1]
-            val fontObj = objs[fontRef.groupValues[2].toIntOrNull()] ?: return@forEach
+            val fontId = fontRef.groupValues[2].toIntOrNull() ?: return@fontResource
+            val fontObj = objs[fontId] ?: return@fontResource
             val cmapRef = Regex("/ToUnicode\\s+(\\d+)\\s+\\d+\\s+R").find(fontObj.dict)?.groupValues?.get(1)?.toIntOrNull()
-                ?: return@forEach
-            val cmapObj = objs[cmapRef] ?: return@forEach
-            val stream = cmapObj.stream ?: return@forEach
+                ?: return@fontResource
+            val cmapObj = objs[cmapRef] ?: return@fontResource
+            val stream = cmapObj.stream ?: return@fontResource
             val decoded = when {
                 cmapObj.dict.contains("/FlateDecode") -> runCatching { inflate(stream, limits.maxInflatedBytes) }.getOrNull()
                 cmapObj.dict.contains("/Filter") -> null
                 else -> stream
-            } ?: return@forEach
+            } ?: return@fontResource
             val map = parseToUnicodeCMap(String(decoded, Charsets.ISO_8859_1))
             if (map.isNotEmpty()) out[name] = map
         }
