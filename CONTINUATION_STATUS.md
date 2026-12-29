@@ -12,7 +12,7 @@ Unit 198/198; emulator 86/86 on API 27/29/34; Lint 0 errors / 19 warnings / 17 i
 1. Read CI of the branch; fix failures.
 2. Screen sharing (MediaProjection) — implemented in this branch (consent via Android dialog, foreground service + notification, in-app banner with stop, one user-requested still frame attached as pending image; never auto-sent). Real-device/consent flow NOT yet tested; CI results recorded below once run.
 3. Audio-file transcription — not implemented.
-4. PDF Arabic (CID/embedded fonts) — not implemented; PDF extractor is best-effort for simple PDFs.
+4. PDF Arabic (CID/embedded fonts) — PARTIAL: compatible Type0/CID fonts with embedded ToUnicode CMaps are decoded (`bfchar`/`bfrange`, including Flate CMaps); encrypted PDFs, `/ObjStm`, scans/OCR and complex layout remain unsupported. See `docs/PDF_TOUNICODE_2026-12-29.md`.
 5. Workspace: diff/preview before write — DONE (see "Stage 0" below).
 6. Real-device (OPPO A3s), real-provider, Context7/MCP live, release signing: BLOCKED (owner keys/device).
 
@@ -123,7 +123,7 @@ Code check: a learning session requires a positive spend cap + currency before a
 - Owner explicitly requested freezing the from-scratch model work while the Android app is completed.
 - The previous model experiment and its run reports are preserved. The Arabic training Actions workflow is disabled; no training job is running or scheduled by this work.
 - Verified baseline workflows on `8fddbe0`: build/APK/API 27 install-upgrade run 52520330619 SUCCESS; emulator API 27/29/34 run 52520330719 SUCCESS; signing self-test run 52520330706 SUCCESS. These are baseline results only.
-- Chat copy and tap-to-open HTTP/HTTPS links are being implemented in a separate work branch. Do not call them verified until the new branch CI passes.
+- Chat copy and safe tap-to-open HTTP/HTTPS/`www.` links are implemented and merged by PR #22 (`29801de`). Latest validation: API 27 140/140, API 29 139 passed + 1 skipped, API 34 140/140; build, signed artifact verification and API 27 install/upgrade passed. Physical OPPO A3s acceptance remains pending.
 - Physical OPPO A3s tests, real provider calls, Arabic TTS installation and any model inference on-device remain separate acceptance items; emulator results do not prove them.
 
 
@@ -131,3 +131,11 @@ Code check: a learning session requires a positive spend cap + currency before a
 - Commit `2766663` on `drak-ai-continue`: removed the DRAK LLM training workflow from GitHub Actions' active workflow directory.
 - Preserved the original workflow as `docs/archived/drak-llm-arabic-train.yml.disabled` and added `docs/DRAK_LLM_TRAINING_FREEZE.md`.
 - No training, corpus preparation or checkpoint-writing workflow is active.
+
+
+## 2026-12-29 — merged Android increments
+
+- PR #22 merged as `29801de993552e9ba153aacc2eca711fa0045fda`: per-message clipboard copy, safe tap-to-open web links, URL parser and Compose interaction tests. DRAK LLM training remains frozen.
+- Chat CI: build + signed artifact + certificate check + artifact re-verification + API 27 install/upgrade PASS; emulators API 27 140/140, API 29 139 passed + 1 skipped, API 34 140/140.
+- PR #23 contains the partial Arabic PDF ToUnicode work. It is not yet merged. Baseline code verification before the final UI-label/documentation synchronization: unit 423/423, engine fixture 41/41, lint passed, OSV 105 artifacts / 0 known vulnerabilities, API27 139/139, API29 138 passed + 1 skipped, API34 139/139, signed Release artifact verified, API27 install/upgrade PASS. The synchronized branch head is being revalidated.
+- No statement above represents physical OPPO A3s acceptance, Arabic TTS/provider acceptance, or real MediaProjection capture.
