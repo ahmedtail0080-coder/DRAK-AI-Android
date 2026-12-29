@@ -1,0 +1,106 @@
+package com.drak.ai.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.text.ClickableText
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+internal data class ChatUrlMatch(val start: Int, val end: Int, val url: String)
+
+/** Finds only explicit web links. It never treats arbitrary schemes or plain host-like text as a link. */
+internal object ChatUrlParser {
+    private val pattern = Regex("""(?i)(?:https?://|www\.)[^\s<>"']+""")
+
+    fun normalize(value: String): String? {
+        val candidate = if (value.startsWith("www.", ignoreCase = true)) "https://$value" else value
+        val uri = runCatching { java.net.URI(candidate) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        if (scheme != "http" && scheme != "https") return null
+        if (uri.host.isNullOrBlank() || uri.rawUserInfo != null) return null
+        return candidate
+    }
+
+    fun find(text: String): List<ChatUrlMatch> = pattern.findAll(text).mapNotNull { match ->
+        var candidate = match.value.trimEnd('.', ',', ';', ':', '!', '?', '،', '؛', '؟', '…')
+        while (candidate.endsWith(")") && candidate.count { it == '(' } < candidate.count { it == ')' }) {
+            candidate = candidate.dropLast(1)
+        }
+        while (candidate.endsWith("]") && candidate.count { it == '[' } < candidate.count { it == ']' }) {
+            candidate = candidate.dropLast(1)
+        }
+        val safeUrl = normalize(candidate) ?: return@mapNotNull null
+        ChatUrlMatch(match.range.first, match.range.first + candidate.length, safeUrl)
+    }.toList()
+}
+
+@Composable
+internal fun ChatMessageBody(
+    text: String,
+    color: Color,
+    fontSize: TextUnit,
+    lineHeight: TextUnit,
+    linkColor: Color,
+    modifier: Modifier = Modifier,
+    onOpenUrl: (String) -> Unit
+) {
+    val links = remember(text) { ChatUrlParser.find(text) }
+    val annotated = remember(text, links) {
+        buildAnnotatedString {
+            var cursor = 0
+            links.forEach { link ->
+                if (link.start > cursor) append(text.substring(cursor, link.start))
+                pushStringAnnotation(tag = "DRAK_CHAT_URL", annotation = link.url)
+                withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)) {
+                    append(text.substring(link.start, link.end))
+                }
+                pop()
+                cursor = link.end
+            }
+            if (cursor < text.length) append(text.substring(cursor))
+        }
+    }
+    ClickableText(
+        text = annotated,
+        modifier = modifier,
+        style = TextStyle(color = color, fontSize = fontSize, lineHeight = lineHeight),
+        onClick = { offset ->
+            annotated.getStringAnnotations("DRAK_CHAT_URL", offset, offset)
+                .firstOrNull()?.let { onOpenUrl(it.item) }
+        }
+    )
+}
+
+@Composable
+internal fun ChatCopyButton(text: String, testTag: String) {
+    val context = LocalContext.current
+    TextButton(
+        onClick = {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("DRAK AI message", text))
+            Toast.makeText(context, "تم نسخ النص", Toast.LENGTH_SHORT).show()
+        },
+        modifier = Modifier.testTag(testTag),
+        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 1.dp)
+    ) {
+        Text("⧉ نسخ", fontSize = 10.sp, fontWeight = FontWeight.Medium)
+    }
+}
