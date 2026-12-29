@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -108,7 +109,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Root(c: com.drak.ai.core.AppContainer) {
-        var tab by remember { mutableIntStateOf(TAB_HOME) }
+        var tab by rememberSaveable { mutableStateOf(TAB_HOME) } // survives rotation/recreation
         var lite by remember { mutableStateOf(c.liteMode()) }
         var dictated by remember { mutableStateOf<String?>(null) }
 
@@ -124,6 +125,23 @@ class MainActivity : ComponentActivity() {
                 }
                 vm.loadImageBytes(bytes)
                 bitmap.recycle()
+            }
+        }
+
+        // Declaring CAMERA in the manifest makes Android's camera intent require the permission too; launching it
+        // without the grant throws SecurityException (API 23+). Ask first, only after the user pressed the camera button.
+        val chatCameraPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+            when (com.drak.ai.camera.CameraGate.onPermissionResult(ok)) {
+                com.drak.ai.camera.CameraGate.AfterRequest.LAUNCH_CAMERA -> chatCamera.launch(null)
+                com.drak.ai.camera.CameraGate.AfterRequest.SHOW_GALLERY_FALLBACK ->
+                    android.widget.Toast.makeText(this@MainActivity, com.drak.ai.camera.CameraGate.DENIED_MESSAGE, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+        val takeChatPhoto = {
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            when (com.drak.ai.camera.CameraGate.onTap(granted)) {
+                com.drak.ai.camera.CameraGate.Action.LAUNCH_CAMERA -> chatCamera.launch(null)
+                com.drak.ai.camera.CameraGate.Action.REQUEST_PERMISSION -> chatCameraPerm.launch(Manifest.permission.CAMERA)
             }
         }
 
@@ -266,7 +284,7 @@ class MainActivity : ComponentActivity() {
                 TAB_CHAT -> ChatScreen(vm, lite, dictated, { dictated = null }, dictate, onConversations = { tab = TAB_CONVS }, onVoiceChat = { toggleVoiceChat("chat") },
                     voiceChatOn = convUi.active && voiceTarget == "chat",
                     onPickImage = { chatImagePicker.launch("image/*") },
-                    onTakePhoto = { chatCamera.launch(null) })
+                    onTakePhoto = { takeChatPhoto() })
                 TAB_MODELS -> ModelsScreen(vm)
                 TAB_TASKS -> TasksScreen(vm)
                 TAB_TOOLS -> ToolsScreen(vm)

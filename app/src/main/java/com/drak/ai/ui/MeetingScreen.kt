@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -43,16 +44,19 @@ fun MeetingScreen(
     val enabled by m.enabledMap.collectAsState()
     val participants by vm.meetingParticipants.collectAsState()
     val export by vm.exportText.collectAsState()
-    var input by remember { mutableStateOf("") }
-    var topic by remember { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf("") }
+    var topic by rememberSaveable { mutableStateOf("") }
     val voiceAvailable = vm.meetingVoiceAvailable
     var voiceOn by remember(voiceAvailable) { mutableStateOf(voiceAvailable) }
     var debate by remember { mutableStateOf(false) }
     var directoryNotice by remember { mutableStateOf<String?>(null) }
     var target by remember { mutableStateOf<String?>(null) } // null = all
     val list = rememberLazyListState()
-    var composerFocused by remember { mutableStateOf(false) }
-    var topicFocused by remember { mutableStateOf(false) }
+    // A field that leaves the composition (meeting ended / started) may never report focus loss; only count focus while its field exists.
+    var composerFocusRaw by remember { mutableStateOf(false) }
+    var topicFocusRaw by remember { mutableStateOf(false) }
+    val composerFocused = composerFocusRaw && running
+    val topicFocused = topicFocusRaw && !running
 
     LaunchedEffect(Unit) { vm.refreshMeetingParticipants() }
     LaunchedEffect(voiceAvailable) { voiceOn = voiceAvailable; m.voiceOn = voiceAvailable }
@@ -153,7 +157,7 @@ fun MeetingScreen(
         if (!running) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(topic, { topic = it }, label = { Text("موضوع الاجتماع") }, singleLine = true,
-                    modifier = Modifier.weight(1f).testTag("drak-meeting-topic").onFocusChanged { topicFocused = it.isFocused || it.hasFocus })
+                    modifier = Modifier.weight(1f).testTag("drak-meeting-topic").onFocusChanged { topicFocusRaw = it.isFocused || it.hasFocus })
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = { m.start(topic) }, modifier = Modifier.testTag("drak-meeting-start")) { Text("بدء الاجتماع") }
             }
@@ -193,7 +197,7 @@ fun MeetingScreen(
         if (running) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(input, { input = it }, placeholder = { Text("اكتب أمرًا أو سؤالًا…") },
-                    modifier = Modifier.weight(1f).testTag("drak-meeting-composer").onFocusChanged { composerFocused = it.isFocused || it.hasFocus }, maxLines = 3)
+                    modifier = Modifier.weight(1f).testTag("drak-meeting-composer").onFocusChanged { composerFocusRaw = it.isFocused || it.hasFocus }, maxLines = 3)
                 OutlinedButton(onClick = onDictate) { Text("🎤 إملاء صوتي") }
                 Button(enabled = input.isNotBlank(), modifier = Modifier.testTag("drak-meeting-send"), onClick = {
                     val message = input.trim()
