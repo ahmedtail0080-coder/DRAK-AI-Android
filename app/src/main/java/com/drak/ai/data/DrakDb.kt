@@ -280,7 +280,7 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
         put("provider_id", r.providerId); put("provider_name", r.providerName); put("provider_kind", r.providerKind); put("model", r.model)
         put("conversation_id", r.conversationId); put("meeting_id", r.meetingId); put("task_id", r.taskId); put("status", r.status)
         cvLong(this, "input_tokens", r.inputTokens); cvLong(this, "output_tokens", r.outputTokens)
-        cvLong(this, "cached_tokens", r.cachedTokens); cvLong(this, "media_units", r.mediaUnits)
+        cvLong(this, "cached_tokens", r.cachedTokens); cvLong(this, "media_units", r.mediaUnits); put("media_unit", r.mediaUnit)
         put("currency", r.currency); cvLong(this, "cost_micro", r.costMicro)
         put("cost_basis", r.costBasis.name); put("usage_source", r.usageSource); put("unavailable_reason", r.unavailableReason?.let { Redactor.redact(it).take(300) })
     })
@@ -289,16 +289,16 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
 
     override fun recentUsage(limit: Int, since: Long): List<UsageRecord> = readableDatabase.rawQuery(
         "SELECT id,request_id,started_at,ended_at,provider_id,provider_name,provider_kind,model,conversation_id,meeting_id,task_id,status," +
-            "input_tokens,output_tokens,cached_tokens,media_units,currency,cost_micro,cost_basis,usage_source,unavailable_reason " +
+            "input_tokens,output_tokens,cached_tokens,media_units,currency,cost_micro,cost_basis,usage_source,unavailable_reason,media_unit " +
             "FROM usage_log WHERE started_at>=? ORDER BY id DESC LIMIT $limit", arrayOf(since.toString()),
     ).use { c -> buildList { while (c.moveToNext()) add(UsageRecord(
         c.getLong(0), c.getString(1), c.getLong(2), c.getLong(3), c.getString(4), c.getString(5), c.getString(6), c.getString(7),
         c.getString(8), c.getString(9), c.getString(10), c.getString(11), c.longOrNull(12), c.longOrNull(13), c.longOrNull(14), c.longOrNull(15),
-        c.getString(16), c.longOrNull(17), CostBasis.values().firstOrNull { it.name == c.getString(18) } ?: CostBasis.UNAVAILABLE, c.getString(19), c.getString(20),
+        c.getString(16), c.longOrNull(17), CostBasis.values().firstOrNull { it.name == c.getString(18) } ?: CostBasis.UNAVAILABLE, c.getString(19), c.getString(20), c.getString(21),
     )) } }
 
     override fun sumCost(currency: String, since: Long, until: Long, providerId: String?, meetingId: String?, taskId: String?): Long {
-        val where = StringBuilder("currency=? AND cost_micro IS NOT NULL AND cost_basis IN ('COMPUTED','ACTUAL_PROVIDER') AND started_at>=? AND started_at<?")
+        val where = StringBuilder("currency=? AND cost_micro IS NOT NULL AND cost_basis IN ('COMPUTED','ACTUAL_PROVIDER','ESTIMATED') AND started_at>=? AND started_at<?")
         val args = mutableListOf(currency, since.toString(), until.toString())
         providerId?.let { where.append(" AND provider_id=?"); args += it }
         meetingId?.let { where.append(" AND meeting_id=?"); args += it }
@@ -310,14 +310,14 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
         val cv = ContentValues().apply {
             put("provider_kind", p.providerKind); put("model", p.model); put("currency", p.currency)
             put("input_micro_per_mtok", p.inputMicroPerMTok); put("output_micro_per_mtok", p.outputMicroPerMTok)
-            cvLong(this, "cached_micro_per_mtok", p.cachedMicroPerMTok); put("effective_from", p.effectiveFrom)
+            cvLong(this, "cached_micro_per_mtok", p.cachedMicroPerMTok); cvLong(this, "media_micro_per_unit", p.mediaMicroPerUnit); put("effective_from", p.effectiveFrom)
             put("source", p.source); cvLong(this, "verified_at", p.verifiedAt); put("unit", p.unit)
         }
         return if (p.id > 0) { writableDatabase.update("price_catalog", cv, "id=?", arrayOf(p.id.toString())); p.id } else writableDatabase.insertOrThrow("price_catalog", null, cv)
     }
     override fun prices(): List<PriceEntry> = readableDatabase.rawQuery(
-        "SELECT id,provider_kind,model,currency,input_micro_per_mtok,output_micro_per_mtok,cached_micro_per_mtok,effective_from,source,verified_at,unit FROM price_catalog ORDER BY provider_kind,model,effective_from DESC", null,
-    ).use { c -> buildList { while (c.moveToNext()) add(PriceEntry(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4), c.getLong(5), c.longOrNull(6), c.getLong(7), c.getString(8), c.longOrNull(9), c.getString(10))) } }
+        "SELECT id,provider_kind,model,currency,input_micro_per_mtok,output_micro_per_mtok,cached_micro_per_mtok,effective_from,source,verified_at,unit,media_micro_per_unit FROM price_catalog ORDER BY provider_kind,model,effective_from DESC", null,
+    ).use { c -> buildList { while (c.moveToNext()) add(PriceEntry(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4), c.getLong(5), c.longOrNull(6), c.getLong(7), c.getString(8), c.longOrNull(9), c.getString(10), c.longOrNull(11))) } }
     override fun deletePrice(id: Long) { writableDatabase.delete("price_catalog", "id=?", arrayOf(id.toString())) }
 
     override fun upsertBudget(b: Budget): Long {
