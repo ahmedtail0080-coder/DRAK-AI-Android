@@ -3,6 +3,8 @@ package com.drak.ai.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material3.Text
@@ -97,9 +99,13 @@ internal fun ChatCopyButton(text: String, testTag: String) {
     var copied by remember(text) { mutableStateOf(false) }
     TextButton(
         onClick = {
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("DRAK AI message", text))
-            copied = true
+            // Android 8.1 ClipboardManager may create its internal Handler on first use.
+            // Resolve and write to the service on the main Looper for API 27 compatibility.
+            Handler(Looper.getMainLooper()).post {
+                val clipboard = context.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("DRAK AI message", text))
+                copied = true
+            }
         },
         modifier = Modifier.testTag(testTag),
         contentPadding = PaddingValues(horizontal = 7.dp, vertical = 1.dp)
