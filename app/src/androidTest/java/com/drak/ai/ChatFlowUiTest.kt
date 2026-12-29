@@ -120,4 +120,33 @@ class ChatFlowUiTest {
             listOf("تعذّر التحقق", "أنت على أحدث إصدار", "يوجد إصدار أحدث").any { rule.onAllNodes(hasText(it, substring = true)).fetchSemanticsNodes().isNotEmpty() }
         }
     }
+
+    @Test fun assistantMessageCopyButtonCopiesTheFullMessageToAndroidClipboard() {
+        val vm = launch()
+        rule.openPage("DRAK")
+        val expected = "رد دحروجة كامل للاختبار مع الرابط https://example.com/page"
+        scenario!!.onActivity {
+            vm.agent.localExchange("اكتب ردًا للاختبار", expected)
+            vm.bump()
+        }
+        rule.waitUntil(10_000) {
+            rule.onAllNodes(hasText(expected, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onAllNodesWithTag("drak-copy-message").assertCountEquals(2)
+        val clipboard = InstrumentationRegistry.getInstrumentation().targetContext
+            .getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        rule.onAllNodesWithTag("drak-copy-message")[1].performClick()
+        rule.waitUntil(3_000) {
+            clipboard.primaryClip?.getItemAt(0)?.coerceToText(
+                InstrumentationRegistry.getInstrumentation().targetContext
+            )?.toString() == expected
+        }
+        assertEquals(
+            expected,
+            clipboard.primaryClip?.getItemAt(0)?.coerceToText(
+                InstrumentationRegistry.getInstrumentation().targetContext
+            )?.toString()
+        )
+    }
+
 }
