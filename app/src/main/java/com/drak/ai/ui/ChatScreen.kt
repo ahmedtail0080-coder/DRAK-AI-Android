@@ -1,11 +1,15 @@
 package com.drak.ai.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -82,6 +86,10 @@ fun ChatScreen(
     var advanced by remember { mutableStateOf(false) }
     val voiceNote by vm.speaker.voiceNote.collectAsState()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val openChatUrl: (String) -> Unit = { url ->
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { Toast.makeText(ctx, "تعذّر فتح الرابط؛ تأكد من وجود متصفح.", Toast.LENGTH_SHORT).show() }
+    }
     val persona = vm.container.persona.collectAsState().value
     val attachedImage by vm.pendingImage.collectAsState()
     val conv = remember(convId, busy, tick) { vm.db.conversations.get(convId) }
@@ -337,7 +345,7 @@ fun ChatScreen(
                 contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp, start = 2.dp, end = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                items(lines) { line ->
+                itemsIndexed(lines) { lineIndex, line ->
                     if (line.fromUser) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             Column(
@@ -348,7 +356,18 @@ fun ChatScreen(
                             ) {
                                 Text("أنت", color = ChatAccent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
-                                Text(line.text, color = ChatText, fontSize = 14.sp, lineHeight = 21.sp)
+                                ChatMessageBody(
+                                    text = line.text,
+                                    color = ChatText,
+                                    fontSize = 14.sp,
+                                    lineHeight = 21.sp,
+                                    linkColor = ChatAccent,
+                                    modifier = Modifier.testTag("drak-chat-message-text-$lineIndex"),
+                                    onOpenUrl = openChatUrl
+                                )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    ChatCopyButton(line.text, "drak-chat-message-copy-$lineIndex")
+                                }
                             }
                         }
                     } else {
@@ -363,7 +382,16 @@ fun ChatScreen(
                             Column(Modifier.weight(1f).padding(top = 3.dp)) {
                                 Text("دحروجة", color = ChatAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
-                                Text(line.text, color = ChatText, fontSize = 14.sp, lineHeight = 22.sp)
+                                ChatMessageBody(
+                                    text = line.text,
+                                    color = ChatText,
+                                    fontSize = 14.sp,
+                                    lineHeight = 22.sp,
+                                    linkColor = ChatAccent,
+                                    modifier = Modifier.testTag("drak-chat-message-text-$lineIndex"),
+                                    onOpenUrl = openChatUrl
+                                )
+                                ChatCopyButton(line.text, "drak-chat-message-copy-$lineIndex")
                             }
                         }
                     }

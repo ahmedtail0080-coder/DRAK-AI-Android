@@ -116,3 +116,18 @@ Code check: a learning session requires a positive spend cap + currency before a
 ## 2026-12-27 (later)
 - `llm/drakllm/evaluate.py`; run 2 training on 6 dump parts / 18 MB / 12000 steps: val ppl 104.1, test ppl 101.5, top-1 20%; still not an assistant. Details: docs/DRAK_LLM_ARABIC_RUN.md.
 - CI on `06e1e89`: unit 412/412, engine 41 tests OK, OSV 0/105, Lint 0 errors, emulators 8.1: 123/123, 14: 122+1 skipped, 10: 122+1 skipped, API 27 install/upgrade PASS.
+
+
+## Owner order 2026-12-29 — pause DRAK LLM training, finish Android features
+- Starting point: `drak-ai-continue` at `8fddbe0`, DRAK AI 0.4.1 / versionCode 8.
+- Owner explicitly requested freezing the from-scratch model work while the Android app is completed.
+- The previous model experiment and its run reports are preserved. The Arabic training Actions workflow is disabled; no training job is running or scheduled by this work.
+- Verified baseline workflows on `8fddbe0`: build/APK/API 27 install-upgrade run 52520330619 SUCCESS; emulator API 27/29/34 run 52520330719 SUCCESS; signing self-test run 52520330706 SUCCESS. These are baseline results only.
+- Chat copy and tap-to-open HTTP/HTTPS links are being implemented in a separate work branch. Do not call them verified until the new branch CI passes.
+- Physical OPPO A3s tests, real provider calls, Arabic TTS installation and any model inference on-device remain separate acceptance items; emulator results do not prove them.
+
+
+## 2026-12-29 freeze enforcement
+- Commit `2766663` on `drak-ai-continue`: removed the DRAK LLM training workflow from GitHub Actions' active workflow directory.
+- Preserved the original workflow as `docs/archived/drak-llm-arabic-train.yml.disabled` and added `docs/DRAK_LLM_TRAINING_FREEZE.md`.
+- No training, corpus preparation or checkpoint-writing workflow is active.
