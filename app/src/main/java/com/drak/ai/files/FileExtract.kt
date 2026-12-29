@@ -238,7 +238,7 @@ object PdfText {
 
     /** Extract a balanced inline dictionary such as /Resources << ... >>. */
     private fun dictionaryValue(source: String, key: String): String? {
-        val match = Regex("/\${Regex.escape(key)}\\\\s*<<").find(source) ?: return null
+        val match = Regex("/${Regex.escape(key)}\\s*<<").find(source) ?: return null
         val start = match.range.last + 1
         var i = start
         var depth = 1
@@ -274,13 +274,13 @@ object PdfText {
         val result = LinkedHashMap<String, String>()
         val hex = "[0-9A-Fa-f]+"
         Regex("beginbfchar(.*?)endbfchar", RegexOption.DOT_MATCHES_ALL).findAll(source).forEach { block ->
-            Regex("<($hex)>\\\\s*<($hex)>").findAll(block.groupValues[1]).forEach { m ->
+            Regex("<($hex)>\\s*<($hex)>").findAll(block.groupValues[1]).forEach { m ->
                 if (result.size < 65_536) result[m.groupValues[1].uppercase()] = unicodeDestination(m.groupValues[2])
             }
         }
         Regex("beginbfrange(.*?)endbfrange", RegexOption.DOT_MATCHES_ALL).findAll(source).forEach { block ->
             val body = block.groupValues[1]
-            val arrays = Regex("<($hex)>\\\\s*<($hex)>\\\\s*\\\\[(.*?)]", RegexOption.DOT_MATCHES_ALL)
+            val arrays = Regex("<($hex)>\\s*<($hex)>\\s*\\[(.*?)]", RegexOption.DOT_MATCHES_ALL)
             arrays.findAll(body).forEach { m ->
                 val first = m.groupValues[1].toBigIntegerOrNull(16) ?: return@forEach
                 val last = m.groupValues[2].toBigIntegerOrNull(16) ?: return@forEach
@@ -295,7 +295,7 @@ object PdfText {
                 }
             }
             val withoutArrays = arrays.replace(body, "")
-            Regex("<($hex)>\\\\s*<($hex)>\\\\s*<($hex)>").findAll(withoutArrays).forEach { m ->
+            Regex("<($hex)>\\s*<($hex)>\\s*<($hex)>").findAll(withoutArrays).forEach { m ->
                 val first = m.groupValues[1].toBigIntegerOrNull(16) ?: return@forEach
                 val last = m.groupValues[2].toBigIntegerOrNull(16) ?: return@forEach
                 val destination = m.groupValues[3].toBigIntegerOrNull(16) ?: return@forEach
@@ -325,24 +325,24 @@ object PdfText {
             val d = objs[current]?.dict ?: break
             resources = dictionaryValue(d, "Resources")
             if (resources == null) {
-                val ref = Regex("/Resources\\\\s+(\\\\d+)\\\\s+\\\\d+\\\\s+R").find(d)?.groupValues?.get(1)?.toIntOrNull()
+                val ref = Regex("/Resources\\s+(\\d+)\\s+\\d+\\s+R").find(d)?.groupValues?.get(1)?.toIntOrNull()
                 if (ref != null) resources = objs[ref]?.dict
             }
             if (resources != null) break
-            current = Regex("/Parent\\\\s+(\\\\d+)\\\\s+\\\\d+\\\\s+R").find(d)?.groupValues?.get(1)?.toIntOrNull()
+            current = Regex("/Parent\\s+(\\d+)\\s+\\d+\\s+R").find(d)?.groupValues?.get(1)?.toIntOrNull()
         }
         val resourceText = resources ?: return emptyMap()
         var fontDictionary = dictionaryValue(resourceText, "Font")
         if (fontDictionary == null) {
-            val ref = Regex("/Font\\\\s+(\\\\d+)\\\\s+\\\\d+\\\\s+R").find(resourceText)?.groupValues?.get(1)?.toIntOrNull()
+            val ref = Regex("/Font\\s+(\\d+)\\s+\\d+\\s+R").find(resourceText)?.groupValues?.get(1)?.toIntOrNull()
             if (ref != null) fontDictionary = objs[ref]?.dict
         }
         val fonts = fontDictionary ?: return emptyMap()
         val out = LinkedHashMap<String, Map<String, String>>()
-        Regex("/([A-Za-z0-9_.+\\\\-]+)\\\\s+(\\\\d+)\\\\s+\\\\d+\\\\s+R").findAll(fonts).forEach { fontRef ->
+        Regex("/([A-Za-z0-9_.+\\-]+)\\s+(\\d+)\\s+\\d+\\s+R").findAll(fonts).forEach { fontRef ->
             val name = fontRef.groupValues[1]
             val fontObj = objs[fontRef.groupValues[2].toIntOrNull()] ?: return@forEach
-            val cmapRef = Regex("/ToUnicode\\\\s+(\\\\d+)\\\\s+\\\\d+\\\\s+R").find(fontObj.dict)?.groupValues?.get(1)?.toIntOrNull()
+            val cmapRef = Regex("/ToUnicode\\s+(\\d+)\\s+\\d+\\s+R").find(fontObj.dict)?.groupValues?.get(1)?.toIntOrNull()
                 ?: return@forEach
             val cmapObj = objs[cmapRef] ?: return@forEach
             val stream = cmapObj.stream ?: return@forEach
@@ -358,7 +358,7 @@ object PdfText {
     }
 
     private fun decodePdfText(raw: String, map: Map<String, String>): String {
-        if (raw.length >= 2 && raw[0] == '\\u00FE' && raw[1] == '\\u00FF') {
+        if (raw.length >= 2 && raw[0] == '\u00FE' && raw[1] == '\u00FF') {
             val bytes = raw.substring(2).map { it.code.toByte() }.toByteArray()
             return String(bytes, Charsets.UTF_16BE)
         }
@@ -385,7 +385,7 @@ object PdfText {
                 i += matched.length / 2
             } else {
                 val b = bytes[i].toInt() and 0xff
-                out.append(if (b in 32..126) b.toChar() else '\\uFFFD')
+                out.append(if (b in 32..126) b.toChar() else '\uFFFD')
                 i++
             }
         }
