@@ -1,6 +1,7 @@
 
 package com.drak.ai.ui
 import android.app.Application
+import android.content.Context
 import android.database.Cursor
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -9,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.drak.ai.ai.Charter
 import com.drak.ai.ai.DrakAgent
+import com.drak.ai.ai.Ids
 import com.drak.ai.ai.ProviderKind
 import com.drak.ai.ai.VoiceStyle
 import com.drak.ai.core.DrakApp
@@ -33,27 +35,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-
-import android.app.Application
-import android.net.Uri
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
-import com.drak.ai.ai.DrakAgent
-import com.drak.ai.ai.ProviderKind
-import com.drak.ai.core.DrakApp
-import com.drak.ai.data.BackupManager
-import com.drak.ai.data.BackupException
-import com.drak.ai.meeting.MeetingManager
-import com.drak.ai.ai.Charter
-import com.drak.ai.ai.VoiceStyle
-import com.drak.ai.model.Ids
-import com.drak.ai.model.Participant
-import com.drak.ai.voice.OpenAiVoiceChannel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     private val c = (app as DrakApp).container
