@@ -329,7 +329,7 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
             }
             val call = CallInfo(
                 providerId = Ids.CHATGPT,
-                providerName = provider.config.displayName,
+                providerName = "OpenAI",
                 providerKind = provider.kind.name,
                 model = AudioFileRules.MODEL,
                 isLocal = false,
