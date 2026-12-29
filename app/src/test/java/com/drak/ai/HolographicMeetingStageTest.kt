@@ -2,7 +2,7 @@ package com.drak.ai
 
 import com.drak.ai.data.CallRow
 import com.drak.ai.data.CallStatus
-import com.drak.ai.meeting.MeetingTimelineBuilder
+import com.drak.ai.ui.MeetingTimelineBuilder
 import com.drak.ai.model.Message
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
