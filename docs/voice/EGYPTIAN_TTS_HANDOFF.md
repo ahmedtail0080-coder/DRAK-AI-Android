@@ -118,10 +118,12 @@ The Kotlin frontend primitive layer received three follow-up commits after the f
 - `57022e34705e9731746044141ec120ae9be67089`: `runs()` now normalizes its input before token classification, and adjacent run text uses Kotlin interpolation instead of the accidentally escaped literal string.
 - `73c9a0efdfb0fb40be899d886f6bbcd349b838b7`: corrected two inconsistent test expectations. Arabic article assimilation is attached as `والكتاب`; assembled token streams include both `<bos>` and `<eos>`.
 - `dbe1c8c7d64bcee5556c99170e62ab326c71fe19`: preserve the tatweel marker in the Arabic definite-article form `الـ` while continuing to strip ordinary tatweel; corrected an interpolated validation message.
+- `f3587b1fb53e28092373604d896b94976d7c6a82`: also preserve the marker after the `لل` article form.
+- `b4f7f3093a7dea3f9f6bf96b025b18ade91f8cc9`: add a regression test for `للـ كتاب` producing `للكتاب`.
 
 **Verification caveat:** the last recorded Actions run is still the pre-fix run `52782235255` on commit `b1ccb8abca5b97eea900e6dc8e438dcb9853bfa3`, where 504/510 unit tests passed and six frontend tests failed. No Actions workflow run or commit status was returned for the follow-up commits through the connected GitHub interface as of this update. Therefore, the fixes are pushed but **not yet CI-verified**. Do not mark this frontend step complete until the latest branch head is tested. Re-run the full unit suite (including the six affected cases), lint, release-variant compilation, dependency audit, and the API 27/29/34 emulator checks against the current head.
 
-The six original failures were: English hyphen/internal-dot normalization; number attachment to English/Arabic runs; protected numeric separators and English decimal expansion; unknown-IPA reporting; and Arabic article attachment. The source changes address the observed defects and align the two stale expectations, but only a fresh run can confirm the combined result.
+The six original failures were:  English hyphen/internal-dot normalization; number attachment to English/Arabic runs; protected numeric separators and English decimal expansion; unknown-IPA reporting; and Arabic article attachment. The source changes address the observed defects and align the two stale expectations; a separate regression case now covers the `للـ` form. Only a fresh run can confirm the combined result.
 
 ## 7. Claude continuation instruction
 
