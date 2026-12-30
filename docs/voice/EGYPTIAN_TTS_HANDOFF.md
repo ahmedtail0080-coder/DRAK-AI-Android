@@ -148,6 +148,28 @@ The parser matches the longest exact inventory entry first (including diphthongs
 
 **Verification status:** these new commits are pushed but not yet CI-verified at the time of this handoff update. This is still a frontend primitive, not Python-reference parity: generate gold IPA/token/stress fixtures from the pinned Python implementation and compare exact vectors before claiming parity or connecting ONNX Runtime. Re-run unit tests, lint, Release compile, OSV audit and API 27/29/34 emulator tests against the latest branch head.
 
+## 6C. Pinned ONNX asset verification utility — 2026-12-30
+
+Added developer-side tooling under tools/egyptian_tts/:
+
+- verify_model_asset.py downloads only the immutable upstream revision recorded above.
+- It streams bounded chunks, applies a 40 MiB ceiling, computes SHA-256, rejects empty/oversized/non-HTTPS responses, and uses a temporary sibling file plus atomic replacement only after the digest matches.
+- A failed or interrupted download does not replace an existing destination and removes the partial file.
+- --verify-existing checks a file that is already present without downloading again.
+- Optional --inspect-onnx uses Python ONNX Runtime to inspect the model's expected input/output names, tensor types and ranks. It opens the graph but deliberately does not run inference or generate audio.
+- Default output is under build/egyptian-tts/, which is already Git-ignored; weights are not committed and are not added to the APK.
+
+Commands:
+
+    python3 tools/egyptian_tts/verify_model_asset.py
+    python3 tools/egyptian_tts/verify_model_asset.py --verify-existing build/egyptian-tts/tiny-voca-neural-egyptian-fp32.onnx
+
+The script's expected digest is the publisher-reported value from the pinned asset manifest. No local model download/checksum or ONNX graph inspection is claimed in this change. The helper is intended to make that verification reproducible in a network-enabled build environment.
+
+**Local deterministic verification:** 9/9 standard-library unit tests passed. Tests cover immutable revision pinning, successful streamed download, atomic replacement, checksum mismatch, size ceilings, HTTP failure, empty content, verification of an existing artifact and HTTPS-only URLs. No external network or downloaded model is used by these tests.
+
+**Boundary unchanged:** this utility is not an Android speech engine. The 84-symbol Kotlin frontend still lacks exact Python-reference parity, Arabic Cairene eSpeak JNI, and English Dizione integration. Do not add ONNX Runtime to the Android app or claim Egyptian offline speech until those are completed and parity-tested. The next implementation milestone remains the exact reference frontend and golden token/stress fixtures.
+
 ## 7. Claude continuation instruction
 
 Continue from this branch and this document. Do not restart the app project or alter unrelated features. The Egyptian neural repository already publishes the complete acoustic/generator ONNX graph; the remaining major component is the exact text frontend. First create a versioned 84-symbol ID table and gold fixtures from the pinned reference. Then port frontend orchestration, build the exact GPL Cairene eSpeak fork as Android ARM64 JNI with license/source compliance, and port/implement Dizione English G2P. Require exact token/stress-vector parity before adding ONNX Runtime to the app. Then integrate the model lifecycle, SD/app-private storage, offline synthesis and ReplySpeaker. Commit each independently testable stage, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after full end-to-end speech works on API 27 and the OPPO A3s should it be merged into `drak-ai-continue`.
