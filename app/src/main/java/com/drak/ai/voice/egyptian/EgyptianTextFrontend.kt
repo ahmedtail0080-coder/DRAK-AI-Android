@@ -194,7 +194,7 @@ object EgyptianTextFrontend {
             }
 
             val last = result.lastOrNull()
-            if (last != null && last.article == null && last.text.isNotEmpty() && last.kind == kind) {
+            if (last != null && last.text.isNotEmpty() && last.kind == kind) {
                 result[result.lastIndex] = last.copy(text = "${last.text} $word")
             } else {
                 val pendingArticle = if (last != null && last.text.isEmpty() && last.article != null) {
