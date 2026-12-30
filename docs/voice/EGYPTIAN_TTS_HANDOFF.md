@@ -111,6 +111,18 @@ Keep the app runtime Kotlin/Android. No Python interpreter or PyTorch runtime in
 - **Step 5:** Added `docs/voice/EGYPTIAN_TTS_FRONTEND_AUDIT.md` (commit `07419d41051c66653f8eaeb8d6862273bd6a5510`). Static inspection confirmed the official ONNX graph includes the text/acoustic predictor and neural generator, while the Egyptian/English frontend remains outside the graph. It documents the exact 84-symbol token boundary, `arz_frontend`, eSpeak-NG `arz`, Dizione, JNI/Kotlin split and parity tests.
 - **Not done yet:** no TTS runtime code changed; no ONNX model or frontend assets added to the Android app; no Egyptian checkpoint loaded in the DRAK build environment; no end-to-end Android audio generated/scored; no APK built for this feature; no OPPO device test performed.
 
+## 6A. Implementation follow-up — 2026-12-30
+
+The Kotlin frontend primitive layer received three follow-up commits after the first CI run:
+
+- `57022e34705e9731746044141ec120ae9be67089`: `runs()` now normalizes its input before token classification, and adjacent run text uses Kotlin interpolation instead of the accidentally escaped literal string.
+- `73c9a0efdfb0fb40be899d886f6bbcd349b838b7`: corrected two inconsistent test expectations. Arabic article assimilation is attached as `والكتاب`; assembled token streams include both `<bos>` and `<eos>`.
+- `dbe1c8c7d64bcee5556c99170e62ab326c71fe19`: preserve the tatweel marker in the Arabic definite-article form `الـ` while continuing to strip ordinary tatweel; corrected an interpolated validation message.
+
+**Verification caveat:** the last recorded Actions run is still the pre-fix run `52782235255` on commit `b1ccb8abca5b97eea900e6dc8e438dcb9853bfa3`, where 504/510 unit tests passed and six frontend tests failed. No Actions workflow run or commit status was returned for the follow-up commits through the connected GitHub interface as of this update. Therefore, the fixes are pushed but **not yet CI-verified**. Do not mark this frontend step complete until the latest branch head is tested. Re-run the full unit suite (including the six affected cases), lint, release-variant compilation, dependency audit, and the API 27/29/34 emulator checks against the current head.
+
+The six original failures were: English hyphen/internal-dot normalization; number attachment to English/Arabic runs; protected numeric separators and English decimal expansion; unknown-IPA reporting; and Arabic article attachment. The source changes address the observed defects and align the two stale expectations, but only a fresh run can confirm the combined result.
+
 ## 7. Claude continuation instruction
 
 Continue from this branch and this document. Do not restart the app project or alter unrelated features. The Egyptian neural repository already publishes the complete acoustic/generator ONNX graph; the remaining major component is the exact text frontend. First create a versioned 84-symbol ID table and gold fixtures from the pinned reference. Then port frontend orchestration, build the exact GPL Cairene eSpeak fork as Android ARM64 JNI with license/source compliance, and port/implement Dizione English G2P. Require exact token/stress-vector parity before adding ONNX Runtime to the app. Then integrate the model lifecycle, SD/app-private storage, offline synthesis and ReplySpeaker. Commit each independently testable stage, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after full end-to-end speech works on API 27 and the OPPO A3s should it be merged into `drak-ai-continue`.
