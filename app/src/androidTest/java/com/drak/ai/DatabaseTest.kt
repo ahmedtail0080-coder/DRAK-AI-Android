@@ -134,6 +134,56 @@ class DatabaseTest {
         reopened.close()
     }
 
+    @Test fun audioSecondPricingAndEstimatedUsagePersistInSqlite() {
+        val db = fresh("audio_price_${System.nanoTime()}.db")
+        val price = PriceEntry(
+            providerKind = "OPENAI",
+            model = "gpt-transcribe",
+            currency = "USD",
+            inputMicroPerMTok = 0L,
+            outputMicroPerMTok = 0L,
+            cachedMicroPerMTok = null,
+            effectiveFrom = 1L,
+            source = "owner-configured-test",
+            verifiedAt = 1L,
+            unit = "AUDIO_SECOND",
+            mediaMicroPerUnit = 75L,
+        )
+        db.upsertPrice(price)
+        assertEquals(75L, db.prices().single().mediaMicroPerUnit)
+
+        db.insertUsage(
+            UsageRecord(
+                requestId = "audio-db-test",
+                startedAt = 1_000L,
+                endedAt = 1_001L,
+                providerId = "openai",
+                providerName = "OpenAI",
+                providerKind = "OPENAI",
+                model = "gpt-transcribe",
+                conversationId = null,
+                meetingId = null,
+                taskId = null,
+                status = "OK",
+                inputTokens = null,
+                outputTokens = null,
+                cachedTokens = null,
+                mediaUnits = 60L,
+                currency = "USD",
+                costMicro = 4_500L,
+                costBasis = CostBasis.ESTIMATED,
+                usageSource = "openai.audio.transcriptions.duration_estimate",
+                unavailableReason = null,
+                mediaUnit = "AUDIO_SECOND",
+            ),
+        )
+        val stored = db.recentUsage(10, 0L).single()
+        assertEquals("AUDIO_SECOND", stored.mediaUnit)
+        assertEquals(60L, stored.mediaUnits)
+        assertEquals(4_500L, db.sumCost("USD", 0L, 2_000L, null, null, null))
+        db.close()
+    }
+
     @Test fun corruptBackupDoesNotTouchData() {
         val db = fresh("bad_${System.nanoTime()}.db")
         db.addNote("باقٍ", "x")
