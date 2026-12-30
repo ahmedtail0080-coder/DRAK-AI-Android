@@ -5,6 +5,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.drak.ai.data.*
 import com.drak.ai.model.Message
+import com.drak.ai.meeting.RoomEvent
+import com.drak.ai.meeting.RoomEventKind
+import com.drak.ai.meeting.ROOM_LOG_LIMIT
 import com.drak.ai.learning.Lesson
 import com.drak.ai.learning.LessonRights
 import com.drak.ai.learning.LessonStage
@@ -33,6 +36,8 @@ class DatabaseTest {
         val db = DrakDb(ctx, name)
         assertEquals(Migrations.LATEST, db.readableDatabase.version)
         assertTrue(db.exportLatest().contains("نص قديم"))   // old data survived
+        assertEquals("نص قديم", db.loadRoomEvents(1).single().text) // legacy messages are backfilled as transcript events
+        assertEquals("قديم", db.listRoomMeetings().single().topic)
         assertTrue(db.addNote("t", "b") > 0)                 // new tables exist
         assertTrue(db.addTask("x", null) > 0)
         assertTrue(db.addMemory("fact", "m") > 0)
@@ -102,6 +107,31 @@ class DatabaseTest {
         BackupManager(db).restore(root.toString())
         assertEquals(setOf("keep-lesson", "newer-device-lesson"), db.lessons.list().map { it.id }.toSet())
         db.close()
+    }
+
+    @Test fun roomEventsPersistAcrossReopenAndStayBoundedPerMeeting() {
+        val name = "room_history_${System.nanoTime()}.db"
+        val db = fresh(name)
+        val meetingId = db.createMeeting("اجتماع محفوظ")
+        repeat(ROOM_LOG_LIMIT + 7) { index ->
+            val seq = index + 1L
+            db.saveEvent(
+                meetingId,
+                RoomEvent(seq, 10_000L + seq, RoomEventKind.REPLY, "chatgpt", "رد رقم $seq", seq),
+            )
+        }
+        val events = db.loadRoomEvents(meetingId)
+        assertEquals(ROOM_LOG_LIMIT, events.size)
+        assertEquals(8L, events.first().seq)
+        assertEquals((ROOM_LOG_LIMIT + 7).toLong(), events.last().seq)
+        assertEquals(ROOM_LOG_LIMIT, db.listRoomMeetings().single().eventCount)
+        db.close()
+
+        val reopened = DrakDb(ctx, name)
+        assertEquals("اجتماع محفوظ", reopened.listRoomMeetings().single().topic)
+        assertEquals(ROOM_LOG_LIMIT, reopened.loadRoomEvents(meetingId).size)
+        assertEquals(8L, reopened.loadRoomEvents(meetingId).first().seq)
+        reopened.close()
     }
 
     @Test fun corruptBackupDoesNotTouchData() {
