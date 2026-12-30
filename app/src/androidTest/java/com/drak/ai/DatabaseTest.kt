@@ -5,6 +5,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.drak.ai.data.*
 import com.drak.ai.model.Message
+import com.drak.ai.meeting.RoomEvent
+import com.drak.ai.meeting.RoomEventKind
+import com.drak.ai.meeting.ROOM_LOG_LIMIT
+import com.drak.ai.usage.*
 import com.drak.ai.learning.Lesson
 import com.drak.ai.learning.LessonRights
 import com.drak.ai.learning.LessonStage
@@ -33,6 +37,8 @@ class DatabaseTest {
         val db = DrakDb(ctx, name)
         assertEquals(Migrations.LATEST, db.readableDatabase.version)
         assertTrue(db.exportLatest().contains("نص قديم"))   // old data survived
+        assertEquals("نص قديم", db.loadRoomEvents(1).single().text) // legacy messages are backfilled as transcript events
+        assertEquals("قديم", db.listRoomMeetings().single().topic)
         assertTrue(db.addNote("t", "b") > 0)                 // new tables exist
         assertTrue(db.addTask("x", null) > 0)
         assertTrue(db.addMemory("fact", "m") > 0)
@@ -101,6 +107,81 @@ class DatabaseTest {
         db.lessons.save(kept.copy(id = "newer-device-lesson"), now = 456L)
         BackupManager(db).restore(root.toString())
         assertEquals(setOf("keep-lesson", "newer-device-lesson"), db.lessons.list().map { it.id }.toSet())
+        db.close()
+    }
+
+    @Test fun roomEventsPersistAcrossReopenAndStayBoundedPerMeeting() {
+        val name = "room_history_${System.nanoTime()}.db"
+        val db = fresh(name)
+        val meetingId = db.createMeeting("اجتماع محفوظ")
+        repeat(ROOM_LOG_LIMIT + 7) { index ->
+            val seq = index + 1L
+            db.saveEvent(
+                meetingId,
+                RoomEvent(seq, 10_000L + seq, RoomEventKind.REPLY, "chatgpt", "رد رقم $seq", seq),
+            )
+        }
+        val events = db.loadRoomEvents(meetingId)
+        assertEquals(ROOM_LOG_LIMIT, events.size)
+        assertEquals(8L, events.first().seq)
+        assertEquals((ROOM_LOG_LIMIT + 7).toLong(), events.last().seq)
+        assertEquals(ROOM_LOG_LIMIT, db.listRoomMeetings().single().eventCount)
+        db.close()
+
+        val reopened = DrakDb(ctx, name)
+        assertEquals("اجتماع محفوظ", reopened.listRoomMeetings().single().topic)
+        assertEquals(ROOM_LOG_LIMIT, reopened.loadRoomEvents(meetingId).size)
+        assertEquals(8L, reopened.loadRoomEvents(meetingId).first().seq)
+        reopened.close()
+    }
+
+    @Test fun audioSecondPricingAndEstimatedUsagePersistInSqlite() {
+        val db = fresh("audio_price_${System.nanoTime()}.db")
+        val price = PriceEntry(
+            providerKind = "OPENAI",
+            model = "gpt-transcribe",
+            currency = "USD",
+            inputMicroPerMTok = 0L,
+            outputMicroPerMTok = 0L,
+            cachedMicroPerMTok = null,
+            effectiveFrom = 1L,
+            source = "owner-configured-test",
+            verifiedAt = 1L,
+            unit = "AUDIO_SECOND",
+            mediaMicroPerUnit = 75L,
+        )
+        db.upsertPrice(price)
+        assertEquals(75L, db.prices().single().mediaMicroPerUnit)
+
+        db.insertUsage(
+            UsageRecord(
+                requestId = "audio-db-test",
+                startedAt = 1_000L,
+                endedAt = 1_001L,
+                providerId = "openai",
+                providerName = "OpenAI",
+                providerKind = "OPENAI",
+                model = "gpt-transcribe",
+                conversationId = null,
+                meetingId = null,
+                taskId = null,
+                status = "OK",
+                inputTokens = null,
+                outputTokens = null,
+                cachedTokens = null,
+                mediaUnits = 60L,
+                currency = "USD",
+                costMicro = 4_500L,
+                costBasis = CostBasis.ESTIMATED,
+                usageSource = "openai.audio.transcriptions.duration_estimate",
+                unavailableReason = null,
+                mediaUnit = "AUDIO_SECOND",
+            ),
+        )
+        val stored = db.recentUsage(10, 0L).single()
+        assertEquals("AUDIO_SECOND", stored.mediaUnit)
+        assertEquals(60L, stored.mediaUnits)
+        assertEquals(4_500L, db.sumCost("USD", 0L, 2_000L, null, null, null))
         db.close()
     }
 

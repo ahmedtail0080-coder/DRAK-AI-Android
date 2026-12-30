@@ -22,6 +22,9 @@ import java.util.concurrent.atomic.AtomicLong
 interface MeetingStore {
     fun createMeeting(topic: String): Long
     fun saveMessage(meetingId: Long, m: Message)
+    fun saveEvent(meetingId: Long, event: RoomEvent) {}
+    fun listRoomMeetings(limit: Int = 40): List<RoomMeetingSummary> = emptyList()
+    fun loadRoomEvents(meetingId: Long, limit: Int = ROOM_LOG_LIMIT): List<RoomEvent> = emptyList()
 }
 
 /** Detects near-duplicate replies to stop AI-to-AI loops. */
@@ -113,6 +116,7 @@ class MeetingManager(
     private fun record(kind: RoomEventKind, participantId: String?, text: String, messageId: Long? = null) {
         val event = RoomEvent(eventSeq.getAndIncrement(), System.currentTimeMillis(), kind, participantId, text, messageId)
         _events.update { (it + event).takeLast(ROOM_LOG_LIMIT) }
+        if (meetingId >= 0L) runCatching { store?.saveEvent(meetingId, event) }
     }
 
     /** Every live state change goes through here so the log and the turn times cannot drift from what the cards show. */

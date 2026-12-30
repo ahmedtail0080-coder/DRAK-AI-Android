@@ -57,11 +57,21 @@ object Http {
     }
 
     suspend fun postAudioTranscription(
-        url: String, headers: Map<String, String>, audio: ByteArray, fileName: String, model: String,
+        url: String,
+        headers: Map<String, String>,
+        audio: ByteArray,
+        fileName: String,
+        model: String,
+        mimeType: String = "audio/mpeg",
     ): String = withContext(Dispatchers.IO) {
+        require(audio.isNotEmpty()) { "ملف الصوت فارغ" }
+        require(audio.size <= 25_000_000) { "الحد الأقصى لملف الصوت 25 MB" }
+        val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').filterNot { it.isISOControl() }.take(120)
+        require(safeName.isNotBlank()) { "اسم ملف الصوت غير صالح" }
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("model", model)
-            .addFormDataPart("file", fileName, audio.toRequestBody("audio/mpeg".toMediaType()))
+            .addFormDataPart("response_format", "json")
+            .addFormDataPart("file", safeName, audio.toRequestBody(mimeType.toMediaType()))
             .build()
         val b = Request.Builder().url(url).post(body)
         headers.forEach { (k, v) -> b.header(k, v) }

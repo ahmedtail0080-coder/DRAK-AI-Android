@@ -58,9 +58,13 @@ fun MeetingScreen(
     val enabled by m.enabledMap.collectAsState()
     val memberActivity by m.memberActivity.collectAsState()
     val roomEvents by m.events.collectAsState()
+    val roomHistory by vm.roomHistory.collectAsState()
+    val savedRoomEvents by vm.savedRoomEvents.collectAsState()
     val turnTimes by m.turnTimes.collectAsState()
     val scope = rememberCoroutineScope()
     var showRoomLog by remember { mutableStateOf(false) }
+    var showRoomHistory by remember { mutableStateOf(false) }
+    var selectedHistoryMeetingId by remember { mutableStateOf<Long?>(null) }
     var showCompare by remember { mutableStateOf(false) }
     val participants by vm.meetingParticipants.collectAsState()
     val export by vm.exportText.collectAsState()
@@ -148,6 +152,11 @@ fun MeetingScreen(
                 Text(if (running) "الاجتماع جارٍ · ${coreState.label}" else "لا يوجد اجتماع جارٍ", fontSize = 11.sp, color = Color(0xFF82B1FF))
             }
             TextButton(onClick = { vm.showExport() }) { Text("السجل") }
+            TextButton(onClick = {
+                selectedHistoryMeetingId = null
+                vm.refreshRoomHistory()
+                showRoomHistory = true
+            }) { Text("سجلات الاجتماعات") }
             TextButton(onClick = onSettings) { Text("الإعدادات") }
         }
         if (!running) {
@@ -262,6 +271,15 @@ fun MeetingScreen(
             val index = messages.indexOfFirst { it.id == id }
             if (index >= 0) scope.launch { list.animateScrollToItem(index) }
         }, onClose = { showRoomLog = false })
+        if (showRoomHistory) RoomHistoryDialog(
+            meetings = roomHistory,
+            selectedMeetingId = selectedHistoryMeetingId,
+            events = savedRoomEvents,
+            nameOf = nameOfMember,
+            onSelectMeeting = { id -> selectedHistoryMeetingId = id; vm.loadSavedRoomEvents(id) },
+            onBack = { selectedHistoryMeetingId = null },
+            onClose = { showRoomHistory = false; selectedHistoryMeetingId = null },
+        )
         if (showCompare) CompareRepliesDialog(latestReplies(messages), onReview = { id ->
             // Prepare the request only; the owner reviews it and presses send.
             showCompare = false; target = id; input = REVIEW_REQUEST

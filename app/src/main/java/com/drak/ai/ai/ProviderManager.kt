@@ -13,6 +13,8 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.net.URI
 
+data class AudioTranscriptionResponse(val text: String, val truncated: Boolean)
+
 enum class ProviderKind(val label: String) {
     OPENAI("OpenAI"), ANTHROPIC("Anthropic"), GEMINI("Google Gemini"), OPENAI_COMPATIBLE("متوافق مع OpenAI")
 }
@@ -208,6 +210,23 @@ class ProviderManager(
         return "فشل الاتصال: ${msg.take(160)}"
     }
 
+    /** Uploads one user-approved audio file to the built-in OpenAI transcription endpoint only. */
+    suspend fun transcribeOpenAi(audio: ByteArray, fileName: String, mimeType: String): AudioTranscriptionResponse {
+        val provider = info(Ids.CHATGPT) ?: throw IllegalStateException("مزود OpenAI غير موجود")
+        if (!provider.config.enabled) throw IllegalStateException("مزود OpenAI معطّل من الإعدادات")
+        if (provider.kind != ProviderKind.OPENAI || !provider.hasKey) throw IllegalStateException("مفتاح OpenAI غير مضبوط")
+        val key = keyOf(provider.config)
+        val base = normalizeBase(baseUrls[ProviderKind.OPENAI] ?: "https://api.openai.com")
+        val raw = Http.postAudioTranscription(
+            "$base/v1/audio/transcriptions",
+            mapOf("Authorization" to "Bearer $key"),
+            audio, fileName, "gpt-transcribe", mimeType,
+        )
+        val text = JSONObject(raw).optString("text").trim()
+        if (text.isBlank()) throw IllegalStateException("خدمة التفريغ أعادت نصًا فارغًا")
+        val limit = 200_000
+        return AudioTranscriptionResponse(text.take(limit), text.length > limit)
+    }
     /** Asks the vendor for its model ids so the user can pick without typing. */
     suspend fun listModels(id: String): List<String> {
         val info = info(id) ?: return emptyList()

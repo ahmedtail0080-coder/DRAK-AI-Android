@@ -121,6 +121,19 @@ object Migrations {
             "CREATE TABLE lessons(id TEXT PRIMARY KEY, skill TEXT NOT NULL, text TEXT NOT NULL, source_model TEXT NOT NULL, context TEXT NOT NULL, sensitive INTEGER NOT NULL DEFAULT 0, " +
                 "stage TEXT NOT NULL, reject_reason TEXT, checks TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL)",
         ),
+        // v11: durable room event history. Existing meeting messages are backfilled as transcript events.
+        listOf(
+            "CREATE TABLE meeting_room_events(meeting_id INTEGER NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, kind TEXT NOT NULL, " +
+                "participant_id TEXT, text TEXT NOT NULL, message_id INTEGER, PRIMARY KEY(meeting_id, seq))",
+            "CREATE INDEX idx_room_events_meeting_seq ON meeting_room_events(meeting_id, seq)",
+            "INSERT INTO meeting_room_events(meeting_id,seq,ts,kind,participant_id,text,message_id) " +
+                "SELECT meeting_id,msg_id,ts,CASE WHEN is_system=1 THEN 'SYSTEM' WHEN speaker='المدير' THEN 'OWNER' ELSE 'REPLY' END,NULL,text,msg_id FROM messages",
+        ),
+        // v12: explicit media price per unit and unit identity on usage rows.
+        listOf(
+            "ALTER TABLE price_catalog ADD COLUMN media_micro_per_unit INTEGER",
+            "ALTER TABLE usage_log ADD COLUMN media_unit TEXT",
+        ),
     )
     val LATEST = steps.size
 }

@@ -6,6 +6,10 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.drak.ai.meeting.MeetingStore
+import com.drak.ai.meeting.RoomEvent
+import com.drak.ai.meeting.RoomEventKind
+import com.drak.ai.meeting.RoomMeetingSummary
+import com.drak.ai.meeting.ROOM_LOG_LIMIT
 import com.drak.ai.model.Message
 import com.drak.ai.usage.*
 import com.drak.ai.security.AnchorStatus
@@ -45,6 +49,68 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
             },
             SQLiteDatabase.CONFLICT_REPLACE,
         )
+    }
+
+    override fun saveEvent(meetingId: Long, event: RoomEvent) {
+        if (meetingId < 0L) return
+        val d = writableDatabase
+        d.beginTransaction()
+        try {
+            d.insertWithOnConflict(
+                "meeting_room_events", null,
+                ContentValues().apply {
+                    put("meeting_id", meetingId); put("seq", event.seq); put("ts", event.timestamp)
+                    put("kind", event.kind.name)
+                    event.participantId?.let { put("participant_id", it) } ?: putNull("participant_id")
+                    put("text", event.text)
+                    event.messageId?.let { put("message_id", it) } ?: putNull("message_id")
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+            d.execSQL(
+                "DELETE FROM meeting_room_events WHERE meeting_id=? AND seq NOT IN " +
+                    "(SELECT seq FROM meeting_room_events WHERE meeting_id=? ORDER BY seq DESC LIMIT $ROOM_LOG_LIMIT)",
+                arrayOf(meetingId.toString(), meetingId.toString()),
+            )
+            d.setTransactionSuccessful()
+        } finally { d.endTransaction() }
+    }
+
+    override fun listRoomMeetings(limit: Int): List<RoomMeetingSummary> {
+        val safeLimit = limit.coerceIn(1, 100)
+        return readableDatabase.rawQuery(
+            "SELECT m.id,COALESCE(m.topic,''),COALESCE(m.started_at,0),COUNT(e.seq) " +
+                "FROM meetings m JOIN meeting_room_events e ON e.meeting_id=m.id " +
+                "WHERE m.kind='LEGACY' GROUP BY m.id ORDER BY m.id DESC LIMIT $safeLimit",
+            null,
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) add(RoomMeetingSummary(c.getLong(0), c.getString(1), c.getLong(2), c.getInt(3)))
+            }
+        }
+    }
+
+    override fun loadRoomEvents(meetingId: Long, limit: Int): List<RoomEvent> {
+        val safeLimit = limit.coerceIn(1, ROOM_LOG_LIMIT)
+        return readableDatabase.rawQuery(
+            "SELECT seq,ts,kind,participant_id,text,message_id FROM meeting_room_events " +
+                "WHERE meeting_id=? ORDER BY seq DESC LIMIT $safeLimit",
+            arrayOf(meetingId.toString()),
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val kind = RoomEventKind.values().firstOrNull { it.name == c.getString(2) } ?: RoomEventKind.SYSTEM
+                    add(RoomEvent(
+                        seq = c.getLong(0),
+                        timestamp = c.getLong(1),
+                        kind = kind,
+                        participantId = c.getString(3),
+                        text = c.getString(4) ?: "",
+                        messageId = if (c.isNull(5)) null else c.getLong(5),
+                    ))
+                }
+            }.asReversed()
+        }
     }
 
     /** Plain-text export of the latest meeting log. */
@@ -280,7 +346,7 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
         put("provider_id", r.providerId); put("provider_name", r.providerName); put("provider_kind", r.providerKind); put("model", r.model)
         put("conversation_id", r.conversationId); put("meeting_id", r.meetingId); put("task_id", r.taskId); put("status", r.status)
         cvLong(this, "input_tokens", r.inputTokens); cvLong(this, "output_tokens", r.outputTokens)
-        cvLong(this, "cached_tokens", r.cachedTokens); cvLong(this, "media_units", r.mediaUnits)
+        cvLong(this, "cached_tokens", r.cachedTokens); cvLong(this, "media_units", r.mediaUnits); put("media_unit", r.mediaUnit)
         put("currency", r.currency); cvLong(this, "cost_micro", r.costMicro)
         put("cost_basis", r.costBasis.name); put("usage_source", r.usageSource); put("unavailable_reason", r.unavailableReason?.let { Redactor.redact(it).take(300) })
     })
@@ -289,16 +355,16 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
 
     override fun recentUsage(limit: Int, since: Long): List<UsageRecord> = readableDatabase.rawQuery(
         "SELECT id,request_id,started_at,ended_at,provider_id,provider_name,provider_kind,model,conversation_id,meeting_id,task_id,status," +
-            "input_tokens,output_tokens,cached_tokens,media_units,currency,cost_micro,cost_basis,usage_source,unavailable_reason " +
+            "input_tokens,output_tokens,cached_tokens,media_units,currency,cost_micro,cost_basis,usage_source,unavailable_reason,media_unit " +
             "FROM usage_log WHERE started_at>=? ORDER BY id DESC LIMIT $limit", arrayOf(since.toString()),
     ).use { c -> buildList { while (c.moveToNext()) add(UsageRecord(
         c.getLong(0), c.getString(1), c.getLong(2), c.getLong(3), c.getString(4), c.getString(5), c.getString(6), c.getString(7),
         c.getString(8), c.getString(9), c.getString(10), c.getString(11), c.longOrNull(12), c.longOrNull(13), c.longOrNull(14), c.longOrNull(15),
-        c.getString(16), c.longOrNull(17), CostBasis.values().firstOrNull { it.name == c.getString(18) } ?: CostBasis.UNAVAILABLE, c.getString(19), c.getString(20),
+        c.getString(16), c.longOrNull(17), CostBasis.values().firstOrNull { it.name == c.getString(18) } ?: CostBasis.UNAVAILABLE, c.getString(19), c.getString(20), c.getString(21),
     )) } }
 
     override fun sumCost(currency: String, since: Long, until: Long, providerId: String?, meetingId: String?, taskId: String?): Long {
-        val where = StringBuilder("currency=? AND cost_micro IS NOT NULL AND cost_basis IN ('COMPUTED','ACTUAL_PROVIDER') AND started_at>=? AND started_at<?")
+        val where = StringBuilder("currency=? AND cost_micro IS NOT NULL AND cost_basis IN ('COMPUTED','ACTUAL_PROVIDER','ESTIMATED') AND started_at>=? AND started_at<?")
         val args = mutableListOf(currency, since.toString(), until.toString())
         providerId?.let { where.append(" AND provider_id=?"); args += it }
         meetingId?.let { where.append(" AND meeting_id=?"); args += it }
@@ -310,14 +376,14 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
         val cv = ContentValues().apply {
             put("provider_kind", p.providerKind); put("model", p.model); put("currency", p.currency)
             put("input_micro_per_mtok", p.inputMicroPerMTok); put("output_micro_per_mtok", p.outputMicroPerMTok)
-            cvLong(this, "cached_micro_per_mtok", p.cachedMicroPerMTok); put("effective_from", p.effectiveFrom)
+            cvLong(this, "cached_micro_per_mtok", p.cachedMicroPerMTok); cvLong(this, "media_micro_per_unit", p.mediaMicroPerUnit); put("effective_from", p.effectiveFrom)
             put("source", p.source); cvLong(this, "verified_at", p.verifiedAt); put("unit", p.unit)
         }
         return if (p.id > 0) { writableDatabase.update("price_catalog", cv, "id=?", arrayOf(p.id.toString())); p.id } else writableDatabase.insertOrThrow("price_catalog", null, cv)
     }
     override fun prices(): List<PriceEntry> = readableDatabase.rawQuery(
-        "SELECT id,provider_kind,model,currency,input_micro_per_mtok,output_micro_per_mtok,cached_micro_per_mtok,effective_from,source,verified_at,unit FROM price_catalog ORDER BY provider_kind,model,effective_from DESC", null,
-    ).use { c -> buildList { while (c.moveToNext()) add(PriceEntry(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4), c.getLong(5), c.longOrNull(6), c.getLong(7), c.getString(8), c.longOrNull(9), c.getString(10))) } }
+        "SELECT id,provider_kind,model,currency,input_micro_per_mtok,output_micro_per_mtok,cached_micro_per_mtok,effective_from,source,verified_at,unit,media_micro_per_unit FROM price_catalog ORDER BY provider_kind,model,effective_from DESC", null,
+    ).use { c -> buildList { while (c.moveToNext()) add(PriceEntry(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4), c.getLong(5), c.longOrNull(6), c.getLong(7), c.getString(8), c.longOrNull(9), c.getString(10), c.longOrNull(11))) } }
     override fun deletePrice(id: Long) { writableDatabase.delete("price_catalog", "id=?", arrayOf(id.toString())) }
 
     override fun upsertBudget(b: Budget): Long {
@@ -390,6 +456,7 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
         try {
             val a = arrayOf(id.toString())
             d.delete("meeting_calls", "meeting_id=?", a); d.delete("meeting_members", "meeting_id=?", a)
+            d.delete("meeting_room_events", "meeting_id=?", a)
             d.delete("messages", "meeting_id=?", a); d.delete("meetings", "id=?", a)
             d.setTransactionSuccessful()
         } finally { d.endTransaction() }
@@ -558,7 +625,7 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
         val db = writableDatabase
         db.beginTransaction()
         try {
-            listOf("settings", "memories", "notes", "tasks", "chat_messages", "messages", "meeting_calls", "meeting_members", "meetings",
+            listOf("settings", "memories", "notes", "tasks", "chat_messages", "meeting_room_events", "messages", "meeting_calls", "meeting_members", "meetings",
                 "conv_messages", "conversations", "project_tasks", "project_events", "project_checkpoints", "projects", "memory_blocks").forEach { db.delete(it, null, null) }
             // v1-v3 backups predate lesson backup support; preserve current lessons when restoring them.
             if (s.lessons != null) db.delete("lessons", null, null)
@@ -612,6 +679,11 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
                     put("source", m.source); put("topic", m.topic); m.expiresAt?.let { put("expires_at", it) }; m.updatedAt?.let { put("updated_at", it) } }) }
                 w.blocks.forEach { b -> db.insertWithOnConflict("memory_blocks", null, ContentValues().apply { put("pattern", b) }, SQLiteDatabase.CONFLICT_IGNORE) }
             }
+            // Rebuild transcript entries for restored backups. Older backup formats contain messages, not event transitions.
+            db.execSQL(
+                "INSERT OR REPLACE INTO meeting_room_events(meeting_id,seq,ts,kind,participant_id,text,message_id) " +
+                    "SELECT meeting_id,msg_id,ts,CASE WHEN is_system=1 THEN 'SYSTEM' WHEN speaker='المدير' THEN 'OWNER' ELSE 'REPLY' END,NULL,text,msg_id FROM messages",
+            )
             s.structured.forEach { b ->
                 // a backup taken mid-run cannot contain a live meeting: it is restored as INTERRUPTED with unknown in-flight calls
                 val rec = if (b.meeting.status == MeetingStatus.RUNNING) b.meeting.copy(status = MeetingStatus.INTERRUPTED, stopReason = "APP_STOPPED") else b.meeting

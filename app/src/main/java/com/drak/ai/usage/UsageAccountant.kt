@@ -87,6 +87,13 @@ class UsageAccountant(
     @Synchronized fun reservedFor(meetingId: String): Map<String, Long> =
         reserved.values.filter { it.call.meetingId == meetingId && it.currency.isNotEmpty() }.groupBy { it.currency }.mapValues { e -> e.value.sumOf { it.micro } }
 
+    /** Estimated cost from a media quantity with an explicit unit. */
+    fun estimateMedia(call: CallInfo, mediaUnits: Long, unit: String): Pair<String, Long>? {
+        if (mediaUnits < 0 || unit.isBlank()) return null
+        val p = CostCalculator.priceAt(pricing.prices(), call.providerKind, call.model, clock()) ?: return null
+        val sample = UsageSample(mediaUnits = mediaUnits, mediaUnit = unit, source = "estimate.media")
+        return p.currency to (CostCalculator.costMicro(sample, p) ?: return null)
+    }
     /** Rough upper-ish estimate used only for pre-checks. Never stored as spent money. */
     fun estimate(call: CallInfo, inputChars: Int, maxOutputTokens: Int): Pair<String, Long>? {
         val p = CostCalculator.priceAt(pricing.prices(), call.providerKind, call.model, clock()) ?: return null
@@ -95,13 +102,20 @@ class UsageAccountant(
     }
 
     @Synchronized
-    fun precheck(call: CallInfo, inputChars: Int, maxOutputTokens: Int): BudgetDecision {
+    fun precheck(call: CallInfo, inputChars: Int, maxOutputTokens: Int): BudgetDecision =
+        precheckWithEstimate(call) { estimate(call, inputChars, maxOutputTokens) }
+
+    @Synchronized
+    fun precheckMedia(call: CallInfo, mediaUnits: Long, unit: String): BudgetDecision =
+        precheckWithEstimate(call) { estimateMedia(call, mediaUnits, unit) }
+
+    private fun precheckWithEstimate(call: CallInfo, estimateCost: () -> Pair<String, Long>?): BudgetDecision {
         val token = UUID.randomUUID().toString()
-        if (call.isLocal) return BudgetDecision.Allow(token)                     // no billing by DRAK for loopback servers
+        if (call.isLocal) return BudgetDecision.Allow(token)
         val now = clock()
         val applicable = budgets.budgets().filter { applies(it, call) }
         if (applicable.isEmpty()) { reserved[token] = Reservation(call, "", 0); return BudgetDecision.Allow(token) }
-        val est = estimate(call, inputChars, maxOutputTokens)
+        val est = estimateCost()
         var warning: String? = null
         for (b in applicable) {
             if (b.limitMicro <= 0L) return BudgetDecision.Block("الحد ${b.scope.label} صفر: لا طلبات مدفوعة مسموحة")
@@ -122,7 +136,6 @@ class UsageAccountant(
         reserved[token] = Reservation(call, est?.first ?: "", est?.second ?: 0)
         return BudgetDecision.Allow(token, warning)
     }
-
     /** After the user explicitly approved going over a limit. The caller writes the audit event. */
     @Synchronized fun reserveOverride(call: CallInfo): String = UUID.randomUUID().toString().also { reserved[it] = Reservation(call, "", 0) }
 
@@ -148,7 +161,7 @@ class UsageAccountant(
                 val price = CostCalculator.priceAt(pricing.prices(), call.providerKind, call.model, startedAt)
                 if (call.isLocal) { basis = CostBasis.LOCAL_FREE; cost = 0; currency = "—"; reason = null }
                 else if (price == null) { basis = CostBasis.UNAVAILABLE; reason = "PRICE_UNAVAILABLE: no price entry for ${call.providerKind}/${call.model}" }
-                else { basis = CostBasis.COMPUTED; currency = price.currency; cost = CostCalculator.costMicro(s, price); reason = null
+                else { basis = if (s.source.startsWith("openai.audio.transcriptions.duration_estimate")) CostBasis.ESTIMATED else CostBasis.COMPUTED; currency = price.currency; cost = CostCalculator.costMicro(s, price); reason = null
                     if (cost == null) { basis = CostBasis.UNAVAILABLE } }
             }
             usage.insertUsage(UsageRecord(
@@ -156,7 +169,7 @@ class UsageAccountant(
                 providerKind = call.providerKind, model = call.model, conversationId = call.conversationId, meetingId = call.meetingId,
                 taskId = call.taskId, status = status, inputTokens = s?.inputTokens, outputTokens = s?.outputTokens,
                 cachedTokens = s?.cachedTokens, mediaUnits = s?.mediaUnits, currency = currency, costMicro = cost, costBasis = basis,
-                usageSource = s?.source ?: "none", unavailableReason = reason,
+                usageSource = s?.source ?: "none", unavailableReason = reason, mediaUnit = s?.mediaUnit,
             ))
         }
     }
