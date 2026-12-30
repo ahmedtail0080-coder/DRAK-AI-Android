@@ -5,6 +5,8 @@ import com.drak.ai.ai.Prompts
 import com.drak.ai.ai.buildTurns
 import com.drak.ai.model.Ids
 import com.drak.ai.model.Message
+import com.drak.ai.model.ImagePart
+import com.drak.ai.model.MeetingDocumentPart
 import com.drak.ai.model.Participant
 import com.drak.ai.voice.VoiceChannel
 import kotlinx.coroutines.CancellationException
@@ -37,6 +39,11 @@ object Repetition {
         recent.any { similarity(candidate, it) >= threshold }
 }
 
+/** Live state emitted by the real meeting engine; THINKING and SPEAKING are never inferred from elapsed time. */
+enum class MeetingMemberActivity {
+    READY, WAITING, THINKING, SPEAKING, DONE, FAILED, STOPPED, DISABLED,
+}
+
 class MeetingManager(
     private val scope: CoroutineScope,
     participants: List<Participant>,
@@ -66,6 +73,9 @@ class MeetingManager(
         _enabled.value = currentParticipants.filter { !it.isManager }.associate { participant ->
             participant.id to (participant.enabled && (previous[participant.id] ?: participant.enabled))
         }
+        _memberActivity.value = currentParticipants.filterNot { it.isManager }.associate { participant ->
+            participant.id to if (_enabled.value[participant.id] == true) MeetingMemberActivity.READY else MeetingMemberActivity.DISABLED
+        }
         return true
     }
 
@@ -86,21 +96,42 @@ class MeetingManager(
     val topic: StateFlow<String> = _topic.asStateFlow()
     private val _enabled = MutableStateFlow(currentParticipants.filter { !it.isManager }.associate { it.id to it.enabled })
     val enabledMap: StateFlow<Map<String, Boolean>> = _enabled.asStateFlow()
+    private val _memberActivity = MutableStateFlow(
+        currentParticipants.filterNot { it.isManager }.associate {
+            it.id to if (it.enabled) MeetingMemberActivity.READY else MeetingMemberActivity.DISABLED
+        }
+    )
+    val memberActivity: StateFlow<Map<String, MeetingMemberActivity>> = _memberActivity.asStateFlow()
+
+    private fun setMemberActivity(id: String, activity: MeetingMemberActivity) {
+        _memberActivity.update { it + (id to activity) }
+    }
 
     /** Allow AIs to answer each other after the manager's message. */
     @Volatile var debate: Boolean = false
     /** Speak and listen with real audio. When false, messages pass as text. */
     @Volatile var voiceOn: Boolean = true
+    @Volatile var voiceVolume: Float = 0.85f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            voice?.setPlaybackVolume(field)
+        }
 
     private val ai get() = currentParticipants.filter { !it.isManager && _enabled.value[it.id] == true }
 
     fun setEnabled(id: String, on: Boolean) {
-        if (currentParticipants.any { !it.isManager && it.id == id }) _enabled.update { it + (id to on) }
+        if (currentParticipants.any { !it.isManager && it.id == id }) {
+            _enabled.update { it + (id to on) }
+            setMemberActivity(id, if (on) MeetingMemberActivity.READY else MeetingMemberActivity.DISABLED)
+        }
     }
 
     fun start(topic: String) {
         stop()
         _messages.value = emptyList()
+        _memberActivity.value = currentParticipants.filterNot { it.isManager }.associate { participant ->
+            participant.id to if (_enabled.value[participant.id] == true) MeetingMemberActivity.READY else MeetingMemberActivity.DISABLED
+        }
         _topic.value = topic
         _running.value = true
         core?.begin("meeting-room", com.drak.ai.orb.CoreState.MEETING)
@@ -109,21 +140,70 @@ class MeetingManager(
     }
 
     /** Manager message. [targets]=null → every enabled AI answers in turn (ask all). */
-    fun managerSays(text: String, targets: List<String>? = null) {
+    fun managerSays(
+        text: String,
+        targets: List<String>? = null,
+        images: List<ImagePart> = emptyList(),
+        document: MeetingDocumentPart? = null,
+    ) {
         if (!_running.value || text.isBlank()) return
         interrupt()
-        add(Message(ids.getAndIncrement(), Ids.MANAGER, "المدير", text.trim()))
+        add(Message(ids.getAndIncrement(), Ids.MANAGER, "المدير", text.trim(), images = images, document = document))
         val order = (targets?.mapNotNull { t -> ai.firstOrNull { it.id == t } } ?: ai)
-        if (order.isEmpty()) { system("لا يوجد نموذج مفعّل للرد."); return }
+        if (order.isEmpty()) {
+            expireTransientAttachments("لم يوجد مشارك مفعّل لمعالجة المرفق.")
+            system("لا يوجد نموذج مفعّل للرد.")
+            return
+        }
+        val selected = order.mapTo(HashSet()) { it.id }
+        _memberActivity.update { current ->
+            currentParticipants.filterNot { it.isManager }.associate { participant ->
+                participant.id to when {
+                    _enabled.value[participant.id] != true -> MeetingMemberActivity.DISABLED
+                    participant.id in selected -> MeetingMemberActivity.WAITING
+                    else -> current[participant.id]?.takeIf { it == MeetingMemberActivity.SPEAKING || it == MeetingMemberActivity.THINKING } ?: MeetingMemberActivity.READY
+                }
+            }
+        }
         _roundActive.value = true
         job = scope.launch {
             try { runRound(order) }
-            finally { _roundActive.value = false; _speaking.value = null }
+            finally {
+                _roundActive.value = false
+                _speaking.value = null
+                expireTransientAttachments("انتهت محاولة معالجة المرفقات؛ حُذفت بياناتها المؤقتة ولم تُحفظ في سجل الاجتماع.")
+            }
         }
     }
 
-    /** Stop whoever is speaking now; the meeting stays open. */
-    fun interrupt() { job?.cancel(); job = null; _speaking.value = null; _roundActive.value = false }
+    /** Stop whoever is active; in-flight participants receive an explicit STOPPED state. */
+    fun interrupt() {
+        job?.cancel()
+        job = null
+        _memberActivity.update { current ->
+            current.mapValues { (_, state) ->
+                if (state == MeetingMemberActivity.WAITING || state == MeetingMemberActivity.THINKING || state == MeetingMemberActivity.SPEAKING)
+                    MeetingMemberActivity.STOPPED else state
+            }
+        }
+        _speaking.value = null
+        _roundActive.value = false
+        expireTransientAttachments("أُوقفت الجولة؛ حُذفت بيانات المرفقات المؤقتة من ذاكرة الاجتماع.")
+    }
+
+    /** Remove image/document payloads once the live round no longer needs them. The DB only stores text metadata. */
+    private fun expireTransientAttachments(note: String) {
+        var removed = false
+        _messages.update { messages ->
+            messages.map { message ->
+                if (message.images.isNotEmpty() || message.document != null) {
+                    removed = true
+                    message.copy(images = emptyList(), document = null)
+                } else message
+            }
+        }
+        if (removed) system(note)
+    }
 
     fun stop() {
         interrupt()
@@ -141,7 +221,17 @@ class MeetingManager(
 
     private suspend fun runRound(first: List<Participant>) {
         var last: Participant? = null
-        for (p in first) { if (!speak(p)) return; last = p }
+        for ((index, participant) in first.withIndex()) {
+            if (!speak(participant)) {
+                // Do not leave later members showing "waiting" after this round has actually stopped.
+                first.drop(index + 1).forEach { pending ->
+                    if (_memberActivity.value[pending.id] == MeetingMemberActivity.WAITING)
+                        setMemberActivity(pending.id, MeetingMemberActivity.STOPPED)
+                }
+                return
+            }
+            last = participant
+        }
         var turns = 0
         while (debate && turns < maxAutoTurns) {
             val next = nextAfter(last) ?: break
@@ -160,23 +250,34 @@ class MeetingManager(
 
     /** @return false if the round must halt. */
     private suspend fun speak(p: Participant): Boolean {
-        val provider = p.providerId?.let { currentProviders[it] } ?: run { system("لا يوجد مزود لـ ${p.displayName}."); return false }
+        val provider = p.providerId?.let { currentProviders[it] } ?: run {
+            setMemberActivity(p.id, MeetingMemberActivity.FAILED)
+            system("لا يوجد مزود لـ ${p.displayName}.")
+            return false
+        }
         _speaking.value = p.id
+        setMemberActivity(p.id, MeetingMemberActivity.THINKING)
         core?.begin("meeting", com.drak.ai.orb.CoreState.THINKING)
         try {
             val others = currentParticipants.filter { it.id != p.id && !it.isManager }
             val usageCtx = com.drak.ai.usage.UsageContext(meetingId = meetingId.takeIf { it >= 0 }?.toString(), onWarning = { w -> system("تنبيه ميزانية: $w") })
             val reply = kotlinx.coroutines.withContext(usageCtx) { provider.reply(Prompts.system(p, others, _topic.value), buildTurns(p, _messages.value)) }
-            if (reply.isBlank()) { system("${p.displayName} لم يرد."); return false }
+            if (reply.isBlank()) {
+                setMemberActivity(p.id, MeetingMemberActivity.FAILED)
+                system("${p.displayName} لم يرد.")
+                return false
+            }
             val recent = _messages.value.filter { !it.isSystem && it.speakerId != Ids.MANAGER }.takeLast(4).map { it.text }
             val msg = Message(ids.getAndIncrement(), p.id, p.displayName, reply)
             add(msg)
             if (Repetition.isRepeat(reply, recent)) {
+                setMemberActivity(p.id, MeetingMemberActivity.DONE)
                 system("تم اكتشاف تكرار في كلام ${p.displayName}؛ أُوقف النقاش التلقائي.")
                 return false
             }
             if (voiceOn && voice != null) {
                 try {
+                    setMemberActivity(p.id, MeetingMemberActivity.SPEAKING)
                     core?.begin("meeting", com.drak.ai.orb.CoreState.SPEAKING)
                     val heard = voice.speakAndHear(reply, p.voice)
                     replace(msg.copy(heardText = heard))
@@ -185,10 +286,14 @@ class MeetingManager(
                     system("فشل الصوت (${e.message?.take(120)}); تُمرَّر الرسالة نصيًا.")
                 }
             }
+            setMemberActivity(p.id, MeetingMemberActivity.DONE)
             return true
         } catch (e: CancellationException) {
+            if (_memberActivity.value[p.id] == MeetingMemberActivity.THINKING || _memberActivity.value[p.id] == MeetingMemberActivity.SPEAKING)
+                setMemberActivity(p.id, MeetingMemberActivity.STOPPED)
             throw e
         } catch (e: Exception) {
+            setMemberActivity(p.id, MeetingMemberActivity.FAILED)
             system("خطأ من ${p.displayName}: ${e.message?.take(200)}")
             core?.error("meeting")
             return false

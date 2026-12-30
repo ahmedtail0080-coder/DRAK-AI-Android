@@ -224,6 +224,13 @@ private fun MeetingDetail(c: AppContainer, id: Long, onBack: () -> Unit, onEdit:
         msg?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         rec.error?.let { Text("خطأ: $it", color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
 
+        // Live buffer during execution; the latest persisted messages after the meeting ends.
+        val stageMessages = remember(run.messages, total, rec.status) {
+            if (mine && run.messages.isNotEmpty()) run.messages
+            else c.db.loadMeetingMessages(id, 30, (total - 30).coerceAtLeast(0))
+        }
+
+
         // controls
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             if (rec.status == MeetingStatus.CREATED) {
@@ -236,26 +243,8 @@ private fun MeetingDetail(c: AppContainer, id: Long, onBack: () -> Unit, onEdit:
             if (!run.running) OutlinedButton(onClick = { confirm = "delete" }) { Text("حذف") }
         }
 
-        // live progress
-        if (mine) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("المرحلة: ${run.phase.label} • جولة ${run.round}", fontSize = 13.sp)
-                    val cur = run.members.entries.firstOrNull { it.value.status == MemberStatus.THINKING }?.key
-                    Text("المشارك الحالي: ${cur?.let(nameOf) ?: "—"}", fontSize = 13.sp)
-                    Text("الزمن: ${run.elapsedMs / 1000} ث / ${rec.maxMinutes} د", fontSize = 13.sp)
-                    if (run.running) LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-            }
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                val done = members.count { it.status == "DONE" }; val failed = members.count { it.status == "FAILED" }; val unk = members.count { it.status == "UNKNOWN" }
-                Text("المشاركون: انتهى $done • فشل $failed • غير معروف $unk • من ${members.size}", fontSize = 13.sp)
-                Text("الجولات المنفّذة: ${rec.roundsDone}/${rec.maxRounds}", fontSize = 13.sp)
-                members.forEach { m -> Text("• ${nameOf(m.providerId)} (${m.role?.let { r -> MeetingRole.values().firstOrNull { it.name == r }?.label } ?: "—"}) — ${m.status}${m.error?.let { " : $it" } ?: ""}", fontSize = 12.sp) }
-            }
-        }
+        // Holographic stage follows the primary actions so Resume/Delete stay accessible on short screens.
+        HolographicMeetingStage(c, rec, members, calls, stageMessages, run, nameOf)
 
         // budget & cost
         Card(Modifier.fillMaxWidth()) {

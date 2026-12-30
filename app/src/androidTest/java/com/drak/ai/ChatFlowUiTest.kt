@@ -2,6 +2,16 @@ package com.drak.ai
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.setContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.sp
+import java.util.concurrent.atomic.AtomicReference
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -103,7 +113,10 @@ class ChatFlowUiTest {
         rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription("دحروجة:", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("تحديث المشاركين").assertExists().performClick()
         rule.waitUntil(10_000) { rule.onAllNodes(hasText("تم تحديث قائمة المشاركين", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("بدء الاجتماع").assertExists()
+        rule.onNodeWithText("بدء الاجتماع").assertExists().performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("drak-meeting-composer").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("drak-meeting-attach-image").assertExists().assertHasClickAction()
+        rule.onNodeWithTag("drak-meeting-attach-document").assertExists().assertHasClickAction()
         rule.onAllNodes(hasText("صوت الاجتماع يحتاج", substring = true)).assertCountEquals(if (vm.meetingVoiceAvailable) 0 else 1)
     }
 

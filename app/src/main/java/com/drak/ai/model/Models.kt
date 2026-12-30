@@ -21,6 +21,10 @@ data class Message(
     val heardText: String? = null,
     val isSystem: Boolean = false,
     val timestamp: Long = System.currentTimeMillis(),
+    /** Ephemeral, user-approved image payloads; the SQLite meeting log deliberately never persists image bytes. */
+    val images: List<ImagePart> = emptyList(),
+    /** Ephemeral locally extracted document text; never persisted to the meeting database. */
+    val document: MeetingDocumentPart? = null,
 ) {
     /** The text other participants get as input. */
     val deliveredText: String get() = heardText ?: text
@@ -28,6 +32,14 @@ data class Message(
 
 /** An image attached to a user turn. Always re-encoded JPEG (no EXIF/location), already downscaled. */
 data class ImagePart(val mime: String, val base64: String)
+
+/** Text extracted locally from a user-selected document; it is transient and must be treated as untrusted data. */
+data class MeetingDocumentPart(
+    val name: String,
+    val text: String,
+    val truncated: Boolean,
+    val note: String? = null,
+)
 
 data class ChatTurn(val role: String, val content: String, val images: List<ImagePart> = emptyList()) // role: "user" | "assistant"
 

@@ -244,3 +244,15 @@ Controls now exercised by an automated test (emulator Compose tests on API 27/29
 | Navigation | 5 sections, every page reachable | NavTest (JVM) + existing UI tests via the real navigation | PASS |
 | Screen share / Vision / Meetings list / Persona switch | earlier UI tests | PASS (emulator) |
 Everything else in the table above remains NOT TESTED or MANUAL CHECK until pressed on a device. Meeting start/stop/interrupt/send and the model-provider-dependent flows were NOT exercised by any test (they need a provider); they are in the manual plan.
+
+
+## Chat copy and safe links — verified on 2026-12-29 (commit 2e0c708)
+| Screen | Control / behavior | Evidence | Status |
+|---|---|---|---|
+| Chat | Copy assistant response to Android clipboard | ChatFlowUiTest.assistantMessageCopyButtonCopiesTheFullMessageToAndroidClipboard | PASS (API 27/29/34; API 29 had one unrelated skip in suite) |
+| Chat | Copy original user message to Android clipboard | ChatFlowUiTest.userMessageCopyButtonCopiesTheFullQuestionToAndroidClipboard | PASS (same run) |
+| Chat | Activate a Markdown HTTP(S) link using accessibility action | ChatFlowUiTest.markdownHttpsLinkExposesAnAccessibleActionAndOpensTheExactSafeUrl | PASS (same run) |
+| Chat | Tap within the rendered link glyph range only | ChatFlowUiTest.tappingTheVisibleLinkRangeOpensTheLink | PASS (same run) |
+| Chat | HTTP(S) opens through Android chooser; unsafe schemes never launch an intent | ChatFlowUiTest.validLinkUsesAndroidViewChooser / unsafeSchemeDoesNotLaunchAnAndroidIntent | PASS (same run) |
+
+These checks cover only the listed chat controls. The remaining controls in the 218-item inventory above are not thereby tested. The two dynamic copy actions are message-level controls and are not a re-count of the static screen inventory.

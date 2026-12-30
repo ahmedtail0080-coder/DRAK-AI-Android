@@ -16,10 +16,12 @@ import com.drak.ai.diagnostics.DiagnosticsReport
 
 /** Local diagnostics. The report contains no keys or content; copying it is the user's explicit action (nothing is uploaded). */
 @Composable
-fun DiagnosticsScreen(vm: MeetingViewModel) {
+fun DiagnosticsScreen(vm: MeetingViewModel, onOpenPlans: () -> Unit = {}) {
     val app = vm.getApplication<DrakApp>(); val clip = LocalClipboardManager.current
     var local by remember { mutableStateOf(0) }; var copied by remember { mutableStateOf(false) }
     var refreshedAt by remember { mutableStateOf<Long?>(null) }
+    var createdPlanId by remember { mutableStateOf<Long?>(null) }
+    var planError by remember { mutableStateOf<String?>(null) }
     val checking by vm.updateChecking.collectAsState()
     val report = remember(local) {
         val a = vm.db.verifyAudit(); val ps = vm.providers.list()
@@ -36,6 +38,78 @@ fun DiagnosticsScreen(vm: MeetingViewModel) {
         Button(onClick = { clip.setText(AnnotatedString(report)); copied = true }) { Text(if (copied) "نُسخ" else "نسخ التقرير") }
         Button(onClick = { local++; refreshedAt = System.currentTimeMillis() }) { Text("تحديث التقرير") }
         refreshedAt?.let { Text("تم إنشاء التقرير من جديد الساعة " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(it)), fontSize = 11.sp) }
+        val improvement = remember(local) {
+            com.drak.ai.brain.ImprovementAdvisor.analyze(vm.db.recentTools(250), System.currentTimeMillis())
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("مراجعة الأداء والتطور الآمن", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "تحليل محلي لآخر 7 أيام من سجل الأدوات المنقّح: ${improvement.analyzedRuns} سجلًا، ${improvement.executedRuns} تنفيذًا، ${improvement.deniedRuns} رفض/تعطيل.",
+                    fontSize = 11.sp,
+                )
+                if (improvement.findings.isEmpty()) {
+                    Text("لا توجد حاليًا أدلة كافية على عطل متكرر أو نتيجة غير متحقق منها ضمن السجلات المتاحة.", fontSize = 11.sp)
+                } else {
+                    improvement.findings.forEach { f ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                            Text(f.tool, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 12.sp)
+                            Text(
+                                "سجلات: ${f.recordedRuns} • نُفّذ: ${f.executedRuns} • فشل: ${f.failedRuns} • مهلة: ${f.timeoutRuns} • غير متحقق: ${f.unverifiedRuns}",
+                                fontSize = 10.sp,
+                            )
+                            Text(f.recommendation, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                }
+                Text(
+                    "هذا تحليل واقتراح فقط: لا يشغّل أدوات ولا يعدّل ملفات أو إعدادات. اعتماد أي تغيير يتطلب عرض الفارق وموافقتك؛ التراجع يظل متاحًا عبر نقاط الحفظ.",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        planError = null
+                        runCatching {
+                            val branch = "drak/self-review-" + java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                            val draft = com.drak.ai.brain.ImprovementPlanBuilder.build(
+                                improvement,
+                                vm.registry.enabledSpecs(),
+                                branch,
+                            )
+                            val id = vm.db.plans.createPlan(
+                                goal = draft.title + " • " + draft.branchName,
+                                summary = draft.summary,
+                                conversationId = null,
+                                status = draft.status,
+                                fallback = draft.fallback,
+                                steps = draft.steps,
+                                now = System.currentTimeMillis(),
+                            )
+                            val audited = vm.db.audit(
+                                "agent-plan",
+                                id.toString(),
+                                "IMPROVEMENT_PLAN_PROPOSED",
+                                "owner_review",
+                                "PROPOSED",
+                                "branch=${draft.branchName}; steps=${draft.steps.size}",
+                            )
+                            if (!audited) {
+                                vm.db.plans.delete(id)
+                                throw IllegalStateException("تعذّر تسجيل الخطة في سجل التدقيق؛ لم تُحفظ.")
+                            }
+                            createdPlanId = id
+                        }.onFailure { planError = it.message ?: "تعذّر إنشاء الخطة" }
+                    },
+                ) { Text("إنشاء خطة تحسين للمراجعة") }
+                planError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+                createdPlanId?.let { id ->
+                    Text("أُنشئت خطة مراجعة محلية رقم #$id. لم يُنشأ فرع ولم تُرسل طلبات إلى GitHub.", fontSize = 11.sp)
+                    OutlinedButton(onClick = onOpenPlans, modifier = Modifier.fillMaxWidth()) { Text("فتح خطة التحسين في خطط الوكيل") }
+                }
+            }
+        }
         HorizontalDivider()
         val upd by vm.updateResult.collectAsState()
         val uri = LocalUriHandler.current

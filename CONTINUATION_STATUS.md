@@ -118,6 +118,23 @@ Code check: a learning session requires a positive spend cap + currency before a
 - CI on `06e1e89`: unit 412/412, engine 41 tests OK, OSV 0/105, Lint 0 errors, emulators 8.1: 123/123, 14: 122+1 skipped, 10: 122+1 skipped, API 27 install/upgrade PASS.
 
 
+## 2026-12-29 — Daghara holographic evolution (feature branch, in progress)
+- Created `feature/daghara-holographic-evolution-2026-12-29` from the verified `drak-ai-continue` baseline `8fddbe0` (0.4.1 / code 8). No changes to `main`, the base branch, `llm/`, training data, signing secrets, or frozen Claude work.
+- Confirmed Claude PR #20 had already been merged into the baseline; camera permission and meeting focus fixes were not reapplied.
+- Added a low-cost holographic stage to structured meeting detail: Dahrooga remains visible; participant cards use stored/actual engine statuses; timeline is built from persisted messages and provider-call ledger timestamps. The structured `AiProvider.reply` path is text-only, so original participant audio, generated images/files, and tool invocation events are explicitly labelled unavailable rather than fabricated.
+- Added an explicit local-device-only speech action for reading a participant's saved text. It bypasses cloud TTS even when cloud speech is enabled.
+- Added local `ImprovementAdvisor` analysis for recent redacted tool logs. It reports repeated failures/timeouts/unverified outcomes, excludes user denials as defects, and only recommends; it cannot run tools or change files.
+- Added JVM tests for timeline integrity and improvement-analysis rules. **These tests have not run yet.** Build, lint, OSV, API 27/29/34 emulator tests, signed Release artifact, and OPPO A3s measurements remain pending.
+
+
+## 2026-12-29 — live meeting attachments and tool governance (feature branch; CI pending for latest head)
+- The holographic feature branch is isolated from the base branch and remains a draft PR (#21). It includes the live/structured holographic stage, true participant activity states, audio-volume control, local self-review plans, 40-tool contract audit and evidence-based log coverage.
+- Live meeting image attachments: local ImagePrep, no EXIF/GPS, preview and recipient-by-provider-capability check, explicit send confirmation, provider/server privacy disclosure, and in-memory cleanup after completion/interruption. Image bytes are not stored in SQLite.
+- Live meeting document attachments: Android OpenDocument picker; local FileExtract for text/CSV/JSON/DOCX/XLSX and best-effort PDF; input capped at 8 MB and extracted text at 20,000 characters. Only extracted text is sent after explicit confirmation; the raw file is never uploaded. Content is wrapped as untrusted JSON data, recipients are explicit, and transient text is purged on completion/interruption. SQLite persists no document payload.
+- PDF limitations remain: encrypted/scanned PDFs, object streams, embedded/CID fonts (frequent in Arabic PDFs), and unusual encodings may be unavailable or incomplete. The UI passes through the extractor's note/truncation flag; no claim of full extraction is made.
+- New JVM coverage in MeetingTest: 19 tests, including selected-recipient delivery, untrusted document wrapping, and immediate transient cleanup. UI test checks both image and document attachment controls.
+- Latest CI evidence before document attachment changes: on head 3268a06381ee0fd372fcd305974fd0b82728c7ca, unit 455/455 passed; DRAK LLM engine 41/41 fixture tests passed; lint 0 errors / 28 warnings / 23 info. API 27 and 34 emulator jobs passed; API 29 emulator did not reach tests because Maven Central returned HTTP 429 while resolving com.google.auto.value:auto-value-annotations:1.6.3. Signed APK job was still building at last check. These results do not apply to the subsequent document changes; rerun CI on the new head before claiming them.
+- No changes to main, drak-ai-continue, llm/, Arabic training data, signing secrets, or frozen Claude work. No merge or public Release performed.
 ## Owner order 2026-12-29 — pause DRAK LLM training, finish Android features
 - Starting point: `drak-ai-continue` at `8fddbe0`, DRAK AI 0.4.1 / versionCode 8.
 - Owner explicitly requested freezing the from-scratch model work while the Android app is completed.

@@ -31,6 +31,32 @@ private val Pearl = Color(0xFFF6F8FF); private val PearlShade = Color(0xFFC9D4F2
 private val EyeA = Color(0xFF3DDC84); private val EyeB = Color(0xFF0A7A3F); private val Blonde = Color(0xFFF2D06B); private val BlondeDark = Color(0xFFD9AE3E)
 private val Mouth = Color(0xFF4A2A6B); private val Blush = Color(0xFFFF8FB1)
 
+/** Stable facial targets; Compose animates between them instead of snapping expressions. */
+fun dahroogaEyeScale(mood: Mood): Float = when (mood) {
+    Mood.LISTENING -> 1.12f
+    Mood.CURIOUS -> 1.18f
+    Mood.SERIOUS -> 0.8f
+    Mood.OFFLINE -> 0.45f
+    Mood.ERROR -> 0.85f
+    else -> 1f
+}
+
+/** Pupil target in face-radius units (not pixels), so the same expression scales on every screen. */
+fun dahroogaEyeLook(mood: Mood): Offset = when (mood) {
+    Mood.CURIOUS -> Offset(0.04f, -0.02f)
+    Mood.THINKING -> Offset(0.07f, -0.08f)
+    Mood.OFFLINE -> Offset(0f, 0.04f)
+    else -> Offset.Zero
+}
+
+/** Head-tilt target in degrees. Idle sway is kept separate and stops in Lite mode. */
+fun dahroogaTilt(mood: Mood): Float = when (mood) {
+    Mood.CURIOUS -> 7f
+    Mood.CONFUSED -> -9f
+    Mood.THINKING -> 3f
+    else -> 0f
+}
+
 /** Mouth openness 0..1. Real word-boundary pulses when [real]; otherwise a gentle estimate (NOT lip-sync). */
 fun dahroogaMouth(mood: Mood, level: Float, real: Boolean, t: Float): Float = when (mood) {
     Mood.SPEAKING -> if (real) level.coerceIn(0.2f, 1f) else 0.25f + 0.35f * abs(sin(t * 2f * PI.toFloat() * 3f))
@@ -53,8 +79,31 @@ fun DahroogaFace(mood: Mood, level: Float, levelReal: Boolean, animated: Boolean
         owner.lifecycle.addObserver(ob); onDispose { owner.lifecycle.removeObserver(ob) }
     }
     val live = animated && resumed
+    // Short finite transitions remain enabled in Lite mode; infinite motion still obeys Lite/lifecycle.
+    val faceTransition: FiniteAnimationSpec<Float> = if (resumed) tween(210, easing = FastOutSlowInEasing) else snap()
+    val eyeScaleTarget = dahroogaEyeScale(mood)
+    val eyeScale by animateFloatAsState(eyeScaleTarget, animationSpec = faceTransition, label = "eyeScale")
+    val lookTarget = dahroogaEyeLook(mood)
+    val lookX by animateFloatAsState(lookTarget.x, animationSpec = faceTransition, label = "lookX")
+    val lookY by animateFloatAsState(lookTarget.y, animationSpec = faceTransition, label = "lookY")
+    val tiltTarget = dahroogaTilt(mood)
+    val smoothTilt by animateFloatAsState(tiltTarget, animationSpec = faceTransition, label = "headTilt")
+    val trackedX by animateFloatAsState(gaze?.x ?: 0f, animationSpec = if (resumed) tween(180) else snap(), label = "trackedX")
+    val trackedY by animateFloatAsState(gaze?.y ?: 0f, animationSpec = if (resumed) tween(180) else snap(), label = "trackedY")
     val t: Float
     if (live) { val v by rememberInfiniteTransition(label = "dahrooga").animateFloat(0f, 1f, infiniteRepeatable(tween(4000, easing = LinearEasing)), label = "t"); t = v } else t = 0f
+
+    val blinkNow = live && ((t % 1f) in 0.94f..0.985f || (t % 1f) in 0.46f..0.49f) && mood != Mood.OFFLINE
+    val blinkScale by animateFloatAsState(
+        if (blinkNow) 0.08f else 1f,
+        animationSpec = if (resumed) tween(90, easing = FastOutSlowInEasing) else snap(),
+        label = "blink",
+    )
+    val mouthOpen by animateFloatAsState(
+        dahroogaMouth(mood, level, levelReal, t),
+        animationSpec = if (resumed) tween(if (levelReal) 75 else 150, easing = LinearOutSlowInEasing) else snap(),
+        label = "mouth",
+    )
 
     Canvas(modifier.size(size).semantics { contentDescription = "دحروجة: ${mood.label}" }) {
         val w = this.size.minDimension
@@ -62,7 +111,7 @@ fun DahroogaFace(mood: Mood, level: Float, levelReal: Boolean, animated: Boolean
         val bobSpeed = if (mood == Mood.LAUGH) 3f else 1f
         val bob = if (live) sin(t * 2f * PI.toFloat() * bobSpeed) * w * bobAmp else 0f
         // light expressive head tilt (only while animating)
-        val tilt = if (!live) 0f else when (mood) { Mood.CURIOUS -> 7f; Mood.CONFUSED -> -9f; Mood.THINKING -> 3f; else -> sin(t * 2f * PI.toFloat() * 0.5f) * 1.5f }
+        val tilt = if (!live) 0f else smoothTilt + if (mood == Mood.CURIOUS || mood == Mood.CONFUSED || mood == Mood.THINKING) 0f else sin(t * 2f * PI.toFloat() * 0.5f) * 1.5f
         rotate(tilt, Offset(this.size.width / 2, this.size.height / 2)) {
         val c = Offset(this.size.width / 2, this.size.height / 2 - w * 0.04f + bob)
         val r = w * 0.36f
@@ -115,24 +164,15 @@ fun DahroogaFace(mood: Mood, level: Float, levelReal: Boolean, animated: Boolean
         }
 
         // eyes
-        val blink = live && ((t % 1f) in 0.94f..0.985f || (t % 1f) in 0.46f..0.49f) && mood != Mood.OFFLINE
+        val blink = blinkNow
         val ex = r * 0.37f; val ey = c.y - r * 0.08f
-        val (eyeScale, look0) = when (mood) {
-            Mood.LISTENING -> 1.12f to Offset.Zero
-            Mood.CURIOUS -> 1.18f to Offset(r * 0.04f, -r * 0.02f)
-            Mood.THINKING -> 1.0f to Offset(r * 0.07f, -r * 0.08f)
-            Mood.SERIOUS -> 0.8f to Offset.Zero
-            Mood.OFFLINE -> 0.45f to Offset(0f, r * 0.04f)
-            Mood.ERROR -> 0.85f to Offset.Zero
-            else -> 1f to Offset.Zero
-        }
         val drift = if (live && (mood == Mood.IDLE || mood == Mood.WELCOME || mood == Mood.JOY || mood == Mood.SPEAKING)) Offset(sin(t * 2f * PI.toFloat()) * r * 0.05f, cos(t * 2f * PI.toFloat() * 0.5f) * r * 0.03f) else Offset.Zero
         // a real face position (opt-in tracking) overrides the idle drift; otherwise she looks around on her own
-        val look = if (gaze != null && mood != Mood.OFFLINE) Offset(gaze.x * r * 0.09f, gaze.y * r * 0.07f) else look0 + drift
+        val look = if (gaze != null && mood != Mood.OFFLINE) Offset(trackedX * r * 0.09f, trackedY * r * 0.07f) else Offset(lookX * r, lookY * r) + drift
         val happyEyes = mood == Mood.JOY || mood == Mood.LAUGH || mood == Mood.WELCOME
         listOf(-1f, 1f).forEach { s ->
             val e = Offset(c.x + s * ex, ey)
-            val ew = r * 0.30f; val eh = r * 0.38f * eyeScale * (if (blink) 0.08f else 1f)
+            val ew = r * 0.30f; val eh = r * 0.38f * eyeScale * blinkScale
             if (happyEyes) {
                 drawArc(EyeB, 200f, 140f, false, Offset(e.x - ew * 0.55f, e.y - eh * 0.25f), Size(ew * 1.1f, eh * 0.9f), style = Stroke(w * 0.028f, cap = StrokeCap.Round))
             } else {
@@ -156,7 +196,7 @@ fun DahroogaFace(mood: Mood, level: Float, levelReal: Boolean, animated: Boolean
         if (mood == Mood.JOY || mood == Mood.WELCOME || mood == Mood.LAUGH) listOf(-1f, 1f).forEach { s -> drawCircle(Blush.copy(alpha = 0.45f), r * 0.1f, Offset(c.x + s * r * 0.58f, c.y + r * 0.26f)) }
 
         // mouth
-        val my = c.y + r * 0.40f; val open = dahroogaMouth(mood, level, levelReal, t)
+        val my = c.y + r * 0.40f; val open = mouthOpen
         when {
             open > 0.05f -> drawOval(Mouth, Offset(c.x - r * (0.12f + 0.1f * open), my - r * 0.03f), Size(r * (0.24f + 0.2f * open), r * (0.05f + 0.26f * open)))
             mood == Mood.ERROR || mood == Mood.OFFLINE -> drawArc(Mouth, 200f, 140f, false, Offset(c.x - r * 0.14f, my - r * 0.02f), Size(r * 0.28f, r * 0.2f), style = Stroke(w * 0.014f, cap = StrokeCap.Round))

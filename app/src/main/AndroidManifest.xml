@@ -30,6 +30,8 @@
 
     <application
         android:name=".core.DrakApp"
+        android:icon="@drawable/ic_drak_launcher"
+        android:roundIcon="@drawable/ic_drak_launcher"
         android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security_config"
         android:label="DRAK AI"
