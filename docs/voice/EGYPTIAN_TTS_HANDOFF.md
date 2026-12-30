@@ -94,8 +94,9 @@ Keep the app runtime Kotlin/Android. No Python interpreter or PyTorch runtime in
 
 ## 6. Current milestone status
 
-**Step 1 (this commit):** Architecture and source/license handoff documented.  
-**Not done yet:** no TTS runtime code changed, no ONNX model added to the Android app, no APK built for this feature, and no OPPO device test performed.
+- **Step 1:** Architecture and source/license handoff documented in commit `81b6939640c4dad608666ebb20eedf5c5f3b47c3`.
+- **Step 2:** Added the 30-sentence Egyptian regression corpus in `docs/voice/EGYPTIAN_TTS_TEST_CORPUS.md` (commit `9b87ffd14f232d75ede73e3406fea0a6903079fe`). It covers colloquial forms, negation, numbers, the `مية` homograph, Arabic-English code switching, names, commands and long mixed sentences.
+- **Not done yet:** no TTS runtime code changed, no ONNX model added to the Android app, no APK built for this feature, no corpus audio generated/scored, and no OPPO device test performed.
 
 ## 7. Claude continuation instruction
 
