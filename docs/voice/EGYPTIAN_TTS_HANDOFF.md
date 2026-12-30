@@ -214,7 +214,7 @@ Added `tools/egyptian_tts/fetch_reference_source.py` to fetch the exact upstream
 - `espeak-ng-arz.tar.gz`, the GPL-3.0 Cairene eSpeak-NG fork source;
 - `README.md` and `config.json`.
 
-The helper validates the presence of the required source components and generates a deterministic sorted file manifest with byte sizes and SHA-256 hashes. It removes Hugging Face local-download bookkeeping before manifesting. Four new standard-library unit tests cover required-path validation, missing components, sorted checksum manifest generation, cache exclusion, and provenance output.
+The helper validates the presence of the required source components and generates a deterministic sorted file manifest with byte sizes and SHA-256 hashes. It removes Hugging Face local-download bookkeeping before manifesting. Six standard-library unit tests cover required-path validation, missing components, sorted checksum manifest generation, cache exclusion, provenance output, the pinned snapshot-download call, and protection against overwriting a non-empty output directory.
 
 A separate GitHub Actions job installs `huggingface_hub==2.8.0`, fetches the immutable source snapshot, and uploads `egyptian-tts-reference-source` for 7 days. This avoids committing upstream source archives or GPL source into the Android app repo. The artifact is a source-inspection handoff only; it does not run G2P, compile JNI, execute ONNX, or generate speech.
 
