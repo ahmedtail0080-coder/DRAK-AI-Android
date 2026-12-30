@@ -19,6 +19,7 @@ MODEL_REPOSITORY = "oddadmix/tiny-voca-neural-egyptian-code-switching"
 MODEL_REVISION = "608ae27657690b44f18559a44f68b743e7c5604e"
 MODEL_URL = f"https://huggingface.co/{MODEL_REPOSITORY}"
 ALLOW_PATTERNS = [
+    "LICENSE",
     "README.md",
     "config.json",
     "code/**",
@@ -26,6 +27,7 @@ ALLOW_PATTERNS = [
     "espeak-ng-arz.tar.gz",
 ]
 REQUIRED_PATHS = [
+    "LICENSE",
     "README.md",
     "config.json",
     "code/tiny_voca_neural.py",
@@ -160,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     except ImportError:
         print(
             "ERROR: install the pinned dependency: "
-            "python -m pip install huggingface_hub==2.8.0",
+            "python -m pip install huggingface_hub==1.16.1",
             file=sys.stderr,
         )
         return 2
