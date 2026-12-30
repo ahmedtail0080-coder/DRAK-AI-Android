@@ -48,3 +48,14 @@
 ## Verification boundary
 
 The uploaded ONNX file's size and SHA-256 are verified. A read-only Protobuf metadata inspection was also recorded in the handoff, but this is not an ONNX Runtime session-open result, model inference, or audio test. Those remain required on a network-enabled CI runner. The Python frontend, Cairene eSpeak source, and Dizione source are not yet part of the Android app.
+
+
+## ONNX Runtime execution smoke
+
+A native ONNX Runtime 1.21.0 C API smoke test was executed against the owner's exact uploaded model after SHA-256 verification. It opened a CPU session and successfully ran the synthetic input IDs \`[BOS, /b/, /a/, EOS]\` for both speaker IDs:
+
+- Male voice 0: float32 waveform \`[1, 12,288]\` (0.512 s at 24 kHz), finite samples.
+- Female voice 1: float32 waveform \`[1, 7,936]\` (about 0.331 s at 24 kHz), finite samples.
+- Both runs returned int64 duration tensors with shape \`[1, 4]\`.
+
+This is proof that the uploaded acoustic ONNX graph can execute and produce waveform tensors. It is **not** a natural-language Egyptian speech test: the phones are a synthetic smoke sequence, not IPA generated from an Egyptian sentence. The CI workflow now repeats the same two-voice smoke using Python ONNX Runtime 1.20.1 and records \`INFERENCE_SMOKE.json\`.

@@ -37,3 +37,17 @@ GitHub Actions also fetches this exact snapshot and publishes it as the temporar
 ## Important boundary
 
 The source-acquisition tests validate the manifest and required-path checks only. They do not prove Kotlin/Python frontend parity. The existing Kotlin code is still a partial primitive; Arabic G2P, contextual Egyptian lexicon/homograph handling, gendered address, and English Dizione integration must be ported from this pinned source and compared on golden IPA/token/stress vectors before ONNX Runtime is connected to `ReplySpeaker`.
+
+
+## Run a synthetic-phone ONNX Runtime smoke test
+
+Where Python ONNX Runtime is available:
+
+    python3 -m pip install numpy==1.26.4 onnxruntime==1.20.1
+    python3 tools/egyptian_tts/smoke_infer_onnx.py \
+      --model build/egyptian-tts/tiny-voca-neural-egyptian-fp32.onnx \
+      --report build/egyptian-tts/INFERENCE_SMOKE.json
+
+This opens a CPU session and runs the four-token sequence \`BOS, /b/, /a/, EOS\` once for each checkpoint voice (male ID 0 and female ID 1). It checks the audio and duration output types, shapes, finite waveform samples, and non-negative token durations. The JSON report records the result.
+
+**This is only an acoustic-graph smoke test.** The phone sequence is synthetic. It does not validate Egyptian Arabic text normalization, Cairene pronunciation, Dizione, the native Android engine, or natural-sentence quality.

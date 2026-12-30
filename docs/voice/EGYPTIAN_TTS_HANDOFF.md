@@ -228,6 +228,27 @@ A separate GitHub Actions job installs `huggingface_hub==2.8.0`, fetches the imm
 5. Only after exact frontend parity, add Android ONNX Runtime CPU inference and wire it to `ReplySpeaker`.
 
 **Current boundary:** this is source-acquisition infrastructure, not a working Egyptian TTS engine. No raw-text-to-audio path exists in DRAK yet, and the owner’s OPPO A3s has not been tested.
+## 6G. Native ONNX Runtime inference smoke — 2026-12-30
+
+The owner-supplied ONNX file was executed locally through the system ONNX Runtime 1.21.0 shared library using its C API (API version 21). This avoided depending on Python package installation; it did not require any change to the Android app.
+
+Session inspection returned the exact names:
+
+- Inputs: \`tokens\`, \`stress\`, \`voice\`, \`speed\`.
+- Outputs: \`audio\`, \`durations\`.
+
+A CPU, one-intra-op-thread session successfully ran the synthetic four-token vector \`[BOS, /b/, /a/, EOS]\` with zero stress and speed 1.0 for both speaker IDs:
+
+- Male (voice 0): float32 waveform shape \`[1, 12288]\`, 0.512 seconds at 24 kHz; all samples finite.
+- Female (voice 1): float32 waveform shape \`[1, 7936]\`, about 0.331 seconds at 24 kHz; all samples finite.
+- Both runs returned int64 duration tensors with shape \`[1, 4]\`.
+
+The system shared-library run emitted duplicate operator-schema registration diagnostics on stderr, but session creation and both inference calls returned successfully and produced finite audio tensors. This does not replace the separate Python ONNX Runtime CI check.
+
+Added \`tools/egyptian_tts/smoke_infer_onnx.py\` to make the smoke reproducible in CI. It opens the pinned model with Python ONNX Runtime CPU, validates the metadata, runs both voices on the synthetic phone sequence, checks waveform/duration tensor types and values, and writes \`INFERENCE_SMOKE.json\`. Three new unit tests cover both speaker IDs, non-finite waveform rejection, and negative-duration rejection. The CI asset job now installs pinned \`onnxruntime==1.20.1\` and \`numpy==1.26.4\`, runs this smoke, and includes the result JSON in the temporary asset artifact.
+
+**Boundary:** this proves only phoneme-token-to-waveform execution. It does not prove that raw Egyptian text is normalized or phonemized correctly, that the frontend matches Python, that a natural Egyptian sentence sounds right, or that the ONNX engine is integrated in Android. API 27 and the OPPO A3s are not yet tested with the engine.
+
 ## 7. Claude continuation instruction
 
 Continue from this branch and this document. Do not restart the app project or alter unrelated features. The Egyptian neural repository already publishes the complete acoustic/generator ONNX graph; the remaining major component is the exact text frontend. First create a versioned 84-symbol ID table and gold fixtures from the pinned reference. Then port frontend orchestration, build the exact GPL Cairene eSpeak fork as Android ARM64 JNI with license/source compliance, and port/implement Dizione English G2P. Require exact token/stress-vector parity before adding ONNX Runtime to the app. Then integrate the model lifecycle, SD/app-private storage, offline synthesis and ReplySpeaker. Commit each independently testable stage, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after full end-to-end speech works on API 27 and the OPPO A3s should it be merged into `drak-ai-continue`.
