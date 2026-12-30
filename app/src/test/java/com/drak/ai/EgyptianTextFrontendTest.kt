@@ -208,8 +208,8 @@ class EgyptianTextFrontendTest {
 
     @Test fun tokenizeIpaKeepsUnknownBaseAndCombiningDiacriticTogether() {
         assertEquals(
-            listOf(EgyptianIpaWord(listOf(EgyptianIpaPhone("a\\u0303")))),
-            EgyptianTextFrontend.tokenizeIpa("a\\u0303"),
+            listOf(EgyptianIpaWord(listOf(EgyptianIpaPhone("a\u0303")))),
+            EgyptianTextFrontend.tokenizeIpa("a\u0303"),
         )
     }
 
