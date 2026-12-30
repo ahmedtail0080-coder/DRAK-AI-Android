@@ -1,34 +1,20 @@
 package com.drak.ai.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.style.TextDecoration
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -100,7 +86,10 @@ fun ChatScreen(
     var advanced by remember { mutableStateOf(false) }
     val voiceNote by vm.speaker.voiceNote.collectAsState()
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val openChatUrl: (String) -> Unit = { url ->
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { Toast.makeText(ctx, "تعذّر فتح الرابط؛ تأكد من وجود متصفح.", Toast.LENGTH_SHORT).show() }
+    }
     val persona = vm.container.persona.collectAsState().value
     val attachedImage by vm.pendingImage.collectAsState()
     val conv = remember(convId, busy, tick) { vm.db.conversations.get(convId) }
@@ -356,7 +345,7 @@ fun ChatScreen(
                 contentPadding = PaddingValues(top = 8.dp, bottom = 10.dp, start = 2.dp, end = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                items(lines) { line ->
+                itemsIndexed(lines) { lineIndex, line ->
                     if (line.fromUser) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             Column(
@@ -367,15 +356,17 @@ fun ChatScreen(
                             ) {
                                 Text("أنت", color = ChatAccent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
-                                MessageBody(line.text, color = ChatText, fontSize = 14.sp, lineHeight = 21.sp, onOpenLink = { openMessageLink(ctx, it) })
+                                ChatMessageBody(
+                                    text = line.text,
+                                    color = ChatText,
+                                    fontSize = 14.sp,
+                                    lineHeight = 21.sp,
+                                    linkColor = ChatAccent,
+                                    modifier = Modifier.testTag("drak-chat-message-text-$lineIndex"),
+                                    onOpenUrl = openChatUrl
+                                )
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    TextButton(
-                                        modifier = Modifier.testTag("drak-copy-message"),
-                                        onClick = {
-                                            clipboard.setText(AnnotatedString(line.text))
-                                            Toast.makeText(ctx, "تم نسخ نص الرسالة", Toast.LENGTH_SHORT).show()
-                                        }
-                                    ) { Text("نسخ", color = ChatMuted, fontSize = 11.sp) }
+                                    ChatCopyButton(line.text, "drak-chat-message-copy-$lineIndex")
                                 }
                             }
                         }
@@ -391,16 +382,16 @@ fun ChatScreen(
                             Column(Modifier.weight(1f).padding(top = 3.dp)) {
                                 Text("دحروجة", color = ChatAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
-                                MessageBody(line.text, color = ChatText, fontSize = 14.sp, lineHeight = 22.sp, onOpenLink = { openMessageLink(ctx, it) })
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                                    TextButton(
-                                        modifier = Modifier.testTag("drak-copy-message"),
-                                        onClick = {
-                                            clipboard.setText(AnnotatedString(line.text))
-                                            Toast.makeText(ctx, "تم نسخ نص الرسالة", Toast.LENGTH_SHORT).show()
-                                        }
-                                    ) { Text("نسخ النص", color = ChatMuted, fontSize = 11.sp) }
-                                }
+                                ChatMessageBody(
+                                    text = line.text,
+                                    color = ChatText,
+                                    fontSize = 14.sp,
+                                    lineHeight = 22.sp,
+                                    linkColor = ChatAccent,
+                                    modifier = Modifier.testTag("drak-chat-message-text-$lineIndex"),
+                                    onOpenUrl = openChatUrl
+                                )
+                                ChatCopyButton(line.text, "drak-chat-message-copy-$lineIndex")
                             }
                         }
                     }
@@ -566,104 +557,3 @@ fun ChatScreen(
         )
     }
 }
-
-
-private data class PositionedMessageLink(
-    val start: Int,
-    val endExclusive: Int,
-    val label: String,
-    val url: String,
-)
-
-@Composable
-internal fun MessageBody(
-    text: String,
-    color: Color,
-    fontSize: androidx.compose.ui.unit.TextUnit,
-    lineHeight: androidx.compose.ui.unit.TextUnit,
-    onOpenLink: (String) -> Unit,
-    onTextLayout: ((TextLayoutResult) -> Unit)? = null
-) {
-    val segments = remember(text) { MessageLinkParser.parse(text) }
-    val links = remember(segments) {
-        buildList {
-            var offset = 0
-            segments.forEach { segment ->
-                when (segment) {
-                    is MessageTextSegment.Plain -> offset += segment.text.length
-                    is MessageTextSegment.Link -> {
-                        add(
-                            PositionedMessageLink(
-                                start = offset,
-                                endExclusive = offset + segment.label.length,
-                                label = segment.label,
-                                url = segment.url,
-                            )
-                        )
-                        offset += segment.label.length
-                    }
-                }
-            }
-        }
-    }
-    val annotated = remember(segments, color) {
-        buildAnnotatedString {
-            segments.forEach { segment ->
-                when (segment) {
-                    is MessageTextSegment.Plain -> append(segment.text)
-                    is MessageTextSegment.Link -> withStyle(
-                        SpanStyle(color = ChatAccent, textDecoration = TextDecoration.Underline)
-                    ) { append(segment.label) }
-                }
-            }
-        }
-    }
-    var layoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
-    val latestLayout = rememberUpdatedState(layoutResult)
-    val latestOpen = rememberUpdatedState(onOpenLink)
-
-    Text(
-        text = annotated,
-        modifier = Modifier
-            .pointerInput(annotated, links) {
-                detectTapGestures { position ->
-                    val characterOffset = latestLayout.value?.getOffsetForPosition(position)
-                    val target = characterOffset?.let { offset ->
-                        links.firstOrNull { offset >= it.start && offset < it.endExclusive }
-                    }
-                    target?.let { latestOpen.value(it.url) }
-                }
-            }
-            .semantics {
-                if (links.size == 1) {
-                    onClick(label = "فتح \${links.single().label}") {
-                        latestOpen.value(links.single().url)
-                        true
-                    }
-                } else if (links.isNotEmpty()) {
-                    customActions = links.map { link ->
-                        CustomAccessibilityAction("فتح \${link.label}") {
-                            latestOpen.value(link.url)
-                            true
-                        }
-                    }
-                }
-            },
-        onTextLayout = {
-            layoutResult = it
-            onTextLayout?.invoke(it)
-        },
-        style = TextStyle(color = color, fontSize = fontSize, lineHeight = lineHeight)
-    )
-}
-
-internal fun openMessageLink(context: android.content.Context, rawUrl: String) {
-    val safeUrl = MessageLinkParser.safeHttpUrl(rawUrl) ?: return
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))
-    try {
-        context.startActivity(Intent.createChooser(intent, "فتح الرابط باستخدام"))
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "لا يوجد تطبيق لفتح هذا الرابط", Toast.LENGTH_SHORT).show()
-    }
-}
-
