@@ -28,31 +28,52 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal data class ChatUrlMatch(val start: Int, val end: Int, val url: String)
+internal data class ChatUrlMatch(
+    val start: Int,
+    val end: Int,
+    val url: String,
+    val label: String
+)
 
-/** Finds only explicit web links. It never treats arbitrary schemes or plain host-like text as a link. */
+/** Finds explicit HTTP(S) URLs and Markdown links, never arbitrary URI schemes or plain host-like text. */
 internal object ChatUrlParser {
-    private val pattern = Regex("""(?i)(?:https?://|www\.)[^\s<>"']+""")
+    private val pattern = Regex(
+        """(?i)\\[([^\\]\\n]{1,240})\\]\\((https?://[^\\s)]+)\\)|(?:https?://|www\\.)[^\\s<>\\"']+"""
+    )
 
     fun normalize(value: String): String? {
+        if (value.isBlank() || value.any { it.isWhitespace() || it.isISOControl() }) return null
         val candidate = if (value.startsWith("www.", ignoreCase = true)) "https://$value" else value
         val uri = runCatching { java.net.URI(candidate) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         if (scheme != "http" && scheme != "https") return null
         if (uri.host.isNullOrBlank() || uri.rawUserInfo != null) return null
-        return candidate
+        if (uri.port != -1 && uri.port !in 1..65535) return null
+        return uri.toASCIIString()
     }
 
     fun find(text: String): List<ChatUrlMatch> = pattern.findAll(text).mapNotNull { match ->
-        var candidate = match.value.trimEnd('.', ',', ';', ':', '!', '?', '،', '؛', '؟', '…')
-        while (candidate.endsWith(")") && candidate.count { it == '(' } < candidate.count { it == ')' }) {
-            candidate = candidate.dropLast(1)
-        }
-        while (candidate.endsWith("]") && candidate.count { it == '[' } < candidate.count { it == ']' }) {
-            candidate = candidate.dropLast(1)
+        val markdownLabel = match.groups[1]?.value
+        val rawUrl = match.groups[2]?.value ?: match.value
+        val candidate = if (markdownLabel != null) rawUrl else {
+            var value = rawUrl.trimEnd('.', ',', ';', ':', '!', '?', '،', '؛', '؟', '…')
+            while (value.endsWith(")") && value.count { it == '(' } < value.count { it == ')' }) {
+                value = value.dropLast(1)
+            }
+            while (value.endsWith("]") && value.count { it == '[' } < value.count { it == ']' }) {
+                value = value.dropLast(1)
+            }
+            value
         }
         val safeUrl = normalize(candidate) ?: return@mapNotNull null
-        ChatUrlMatch(match.range.first, match.range.first + candidate.length, safeUrl)
+        val start = match.range.first
+        val end = if (markdownLabel != null) match.range.last + 1 else start + candidate.length
+        ChatUrlMatch(
+            start = start,
+            end = end,
+            url = safeUrl,
+            label = markdownLabel ?: candidate
+        )
     }.toList()
 }
 
@@ -74,7 +95,7 @@ internal fun ChatMessageBody(
                 if (link.start > cursor) append(text.substring(cursor, link.start))
                 pushStringAnnotation(tag = "DRAK_CHAT_URL", annotation = link.url)
                 withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)) {
-                    append(text.substring(link.start, link.end))
+                    append(link.label)
                 }
                 pop()
                 cursor = link.end
