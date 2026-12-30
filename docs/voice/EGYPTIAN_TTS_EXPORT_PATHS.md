@@ -19,7 +19,7 @@ This remains the preferred final-quality candidate, provided the full mobile pat
 
 ### Path B — older Egyptian source-filter model (complete-graph feasibility check)
 
-The newer Egyptian model card says its acoustic model is the one from the older `oddadmix/tiny-voca-egyptian-code-switching` model, while the older Tiny-Voca architecture uses a source-filter waveform synthesizer. The base Tiny-Voca project by `n4ze3m` publishes an ONNX exporter for a **complete one-utterance source-filter synthesis graph**.
+The newer Egyptian model card says its acoustic model is the one from the older `oddadmix/tiny-voca-egyptian-code-switching` model, while the older Tiny-Voca architecture uses a source-filter waveform synthesizer. The base Tiny-Voca project by `n4ze3m` publishes an ONNX exporter for a **complete one-utterance source-filter synthesis graph for its own English model**. A later source audit found that this exporter is not directly compatible with the Egyptian checkpoint.
 
 The upstream export contract is explicitly:
 
@@ -39,7 +39,7 @@ Outputs:
 | `audio` | float32 [1, samples] | Synthesized waveform |
 | `durations` | int64 [1, N] | Frames per token |
 
-This is much closer to an Android-ready full inference graph than the standalone neural vocoder. However, **compatibility with the Egyptian checkpoint is not yet proven**. The exporter must match the checkpoint architecture/config, speaker mapping, phoneme inventory and frontend fingerprint. Do not assume that an English ONNX model can speak Egyptian merely because its graph exports successfully.
+This describes the upstream graph contract only. The inspected upstream source at commit `e9965de36e9e869b2b25746736dfbfbc4cf47a79` uses 76 English symbols, English eSpeak/Dizione frontend identity, and `F2`/`M2` voices. The Egyptian model uses 84 symbols, an `arz_frontend` and `arzcs_female`/`arzcs_male`. Upstream `Config` rejects a different vocabulary length, `infer.load_model()` checks the stored frontend fingerprint and then loads weights with `strict=True`. Therefore the unmodified English checkpoint loader/exporter is **not a drop-in Egyptian exporter**. Port/adapt the export graph to the Egyptian repository's own Tiny-Voca fork and its exact checkpoint/config; do not change the symbol count as a shortcut.
 
 The source-filter path is described by the project as potentially more buzzy/robotic than the newer neural generator. Therefore treat it as a feasibility/quality comparator, not an automatic replacement for Path A.
 
@@ -53,12 +53,12 @@ Upstream references:
 
 Run an offline CPU export/compatibility experiment **outside the Android app**:
 
-1. Obtain the immutable revision of the older Egyptian source-filter checkpoint and its exact frontend/config. Do not substitute the newer neural checkpoint.
-2. Pin the matching `n4ze3m/tiny-voca` source revision and install the Python export dependencies in an isolated build environment.
-3. Load the Egyptian source-filter checkpoint using the upstream exporter. Fail early with a clear report if config, architecture, frontend fingerprint, vocabulary, speaker list or state-dict keys do not match.
-4. Export a test ONNX graph and inspect its real input/output names, types, dynamic axes and required opset. Do not assume the English artifact can be reused unchanged.
-5. Compare ONNX and PyTorch outputs for the 30 utterances in `EGYPTIAN_TTS_TEST_CORPUS.md`, for both voices. Use deterministic noise or the exporter's external-noise verification mode so parity can be measured sample-by-sample.
-6. Listen to all outputs. The older source-filter model is only viable if its Egyptian pronunciation and voice quality are acceptable; otherwise continue with Path A.
+1. Obtain the immutable revision and file manifest of the older Egyptian source-filter checkpoint and its exact frontend/config. Do not substitute the newer neural checkpoint.
+2. Inspect the Egyptian repository's bundled `code/tiny_voca/` source, 84-symbol inventory, speaker IDs and frontend fingerprint. Pin the English upstream reference at `n4ze3m/tiny-voca@e9965de36e9e869b2b25746736dfbfbc4cf47a79`.
+3. Instantiate the Egyptian model using its own source classes and verify checkpoint keys/config/frontend. Do not call the unmodified English `load_model()` on Egyptian weights.
+4. Adapt the upstream `Exportable` waveform graph to the Egyptian model classes; export a test ONNX and inspect real input/output names, types, dynamic axes and required opset.
+5. Compare ONNX and Egyptian PyTorch outputs for the 30 utterances, for both voices, using deterministic noise or an equivalent parity method.
+6. Listen to all outputs and compare with the neural model. The older source-filter model is viable only if Egyptian pronunciation and voice quality are acceptable; otherwise continue with Path A.
 7. Only after the graph and quality pass should the Android branch add ONNX Runtime and the Kotlin frontend/runtime adapter.
 
 ## Android runtime considerations
@@ -80,4 +80,4 @@ Do not choose Path B merely because it exports. Compare both candidate pipelines
 - offline operation after assets have been installed;
 - licensing and source-distribution obligations.
 
-**Current conclusion:** Path A remains the intended quality target. Path B is the first full-graph export feasibility experiment and may provide a smaller interim engine only if actual Egyptian listening tests pass. Neither path is integrated or validated on the phone yet.
+**Current conclusion:** Path A remains the intended quality target. Path B is a source-code adaptation/export experiment, not a direct use of the English exporter. Neither path is integrated or validated on the phone yet. See `EGYPTIAN_TTS_EXPORT_COMPATIBILITY_AUDIT.md` for the exact incompatibilities.
