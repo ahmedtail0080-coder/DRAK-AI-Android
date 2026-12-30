@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drak.ai.model.Ids
 import com.drak.ai.meeting.MeetingMemberActivity
+import com.drak.ai.meeting.TurnTimes
+import kotlinx.coroutines.launch
 import com.drak.ai.model.Message
 import com.drak.ai.model.Participant
 import com.drak.ai.orb.CoreState
@@ -55,6 +57,11 @@ fun MeetingScreen(
     val running by m.running.collectAsState()
     val enabled by m.enabledMap.collectAsState()
     val memberActivity by m.memberActivity.collectAsState()
+    val roomEvents by m.events.collectAsState()
+    val turnTimes by m.turnTimes.collectAsState()
+    val scope = rememberCoroutineScope()
+    var showRoomLog by remember { mutableStateOf(false) }
+    var showCompare by remember { mutableStateOf(false) }
     val participants by vm.meetingParticipants.collectAsState()
     val export by vm.exportText.collectAsState()
     var input by rememberSaveable { mutableStateOf("") }
@@ -162,6 +169,7 @@ fun MeetingScreen(
                 enabled = enabled,
                 speaking = speaking,
                 memberActivity = memberActivity,
+            turnTimes = turnTimes,
                 voiceOn = voiceOn,
                 readAloud = readAloud,
                 speechAvailable = speechAvailable,
@@ -240,6 +248,24 @@ fun MeetingScreen(
                 Text("${(voiceVolume * 100).toInt()}%", fontSize = 10.sp)
             }
         }
+
+        if (running && !composerFocused) {
+            val replies = latestReplies(messages)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { showRoomLog = true }, modifier = Modifier.testTag("drak-room-log-open")) { Text("سجل الغرفة", fontSize = 11.sp) }
+                if (replies.size > 1) TextButton(onClick = { showCompare = true }, modifier = Modifier.testTag("drak-compare-open")) { Text("قارن الإجابات", fontSize = 11.sp) }
+            }
+        }
+        val nameOfMember: (String) -> String = { id -> participants.firstOrNull { it.id == id }?.displayName ?: id }
+        if (showRoomLog) RoomLogDialog(roomEvents, nameOfMember, onOpenMessage = { id ->
+            showRoomLog = false
+            val index = messages.indexOfFirst { it.id == id }
+            if (index >= 0) scope.launch { list.animateScrollToItem(index) }
+        }, onClose = { showRoomLog = false })
+        if (showCompare) CompareRepliesDialog(latestReplies(messages), onReview = { id ->
+            // Prepare the request only; the owner reviews it and presses send.
+            showCompare = false; target = id; input = REVIEW_REQUEST
+        }, onClose = { showCompare = false })
 
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(messages, key = { it.id }) { MessageBubble(it) }
@@ -424,6 +450,7 @@ private fun LiveHolographicMeetingPanel(
     enabled: Map<String, Boolean>,
     speaking: String?,
     memberActivity: Map<String, MeetingMemberActivity>,
+    turnTimes: Map<String, TurnTimes>,
     voiceOn: Boolean,
     readAloud: Boolean,
     speechAvailable: Boolean,
@@ -517,6 +544,11 @@ private fun LiveHolographicMeetingPanel(
                                 if (participant.isManager) "مدير الاجتماع" else statusText,
                                 color = tone, fontSize = 9.sp, maxLines = 1,
                             )
+                            turnTimes[participant.id]?.let { times ->
+                                val started = times.startedAt?.let { android.text.format.DateFormat.format("HH:mm:ss", it).toString() } ?: return@let
+                                val took = times.durationMs?.let { " • ${(it + 500) / 1000} ث" } ?: ""
+                                Text("بدأ $started$took", color = Color(0xFF8EB4CE), fontSize = 8.sp, maxLines = 1)
+                            }
                             if (!participant.isManager) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(if (isOn) "مفعّل" else "موقوف", color = Color(0xFF9FB7CB), fontSize = 8.sp, modifier = Modifier.weight(1f))
