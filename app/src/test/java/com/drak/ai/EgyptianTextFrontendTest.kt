@@ -101,6 +101,13 @@ class EgyptianTextFrontendTest {
         )
     }
 
+    @Test fun preservesLamLamArticleBeforeArabicDuringRunNormalization() {
+        assertEquals(
+            listOf(EgyptianTextRun(EgyptianRunKind.ARABIC, "للكتاب")),
+            EgyptianTextFrontend.runs("للـ كتاب"),
+        )
+    }
+
     @Test fun turnsEnglishHyphensAndInternalDotsIntoSpokenWords() {
         assertEquals(
             listOf(EgyptianTextRun(EgyptianRunKind.ENGLISH, "check in Node dot js")),
