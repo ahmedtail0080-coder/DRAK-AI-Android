@@ -12,6 +12,14 @@ object EgyptianOnnxContract {
     const val MAX_TOKENS = 512
     const val MAX_FRAMES = 3_000
     const val ONNX_OPSET = 17
+    const val MODEL_SHA256 = "f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64"
+
+    const val INPUT_TOKENS = "tokens"
+    const val INPUT_STRESS = "stress"
+    const val INPUT_VOICE = "voice"
+    const val INPUT_SPEED = "speed"
+    const val OUTPUT_AUDIO = "audio"
+    const val OUTPUT_DURATIONS = "durations"
 
     /** Speaker order is checkpoint-defined: male first, female second. */
     enum class Voice(val onnxIndex: Long) {
