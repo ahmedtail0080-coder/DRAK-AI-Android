@@ -37,9 +37,7 @@ internal data class ChatUrlMatch(
 
 /** Finds explicit HTTP(S) URLs and Markdown links, never arbitrary URI schemes or plain host-like text. */
 internal object ChatUrlParser {
-    private val pattern = Regex(
-        """(?i)\\[([^\\]\\n]{1,240})\\]\\((https?://[^\\s)]+)\\)|(?:https?://|www\\.)[^\\s<>\\"']+"""
-    )
+    private val pattern = Regex("""(?i)\[([^\]\n]{1,240})\]\((https?://[^\s)]+)\)|(?:https?://|www\.)[^\s<>"']+""")
 
     fun normalize(value: String): String? {
         if (value.isBlank() || value.any { it.isWhitespace() || it.isISOControl() }) return null
