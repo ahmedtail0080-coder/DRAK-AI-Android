@@ -170,18 +170,19 @@ The script's expected digest is the publisher-reported value from the pinned ass
 
 **Boundary unchanged:** this utility is not an Android speech engine. The 84-symbol Kotlin frontend still lacks exact Python-reference parity, Arabic Cairene eSpeak JNI, and English Dizione integration. Do not add ONNX Runtime to the Android app or claim Egyptian offline speech until those are completed and parity-tested. The next implementation milestone remains the exact reference frontend and golden token/stress fixtures.
 
-## 6D. CI-hosted download of the pinned ONNX artifact — 2026-12-30
+## 6D. CI-hosted download and ONNX graph inspection — 2026-12-30
 
-The developer machine used for this session has no DNS/network route to Hugging Face, so a local download could not be performed here. To avoid asking the owner to download a model manually, the GitHub Actions workflow now has a separate job named "Download and verify pinned Egyptian ONNX asset":
+The developer machine used for this session has no DNS/network route to Hugging Face, so a local download could not be performed here. To avoid asking the owner to download a model manually, GitHub Actions has a separate job named "Download and verify pinned Egyptian ONNX asset":
 
-1. It runs the committed downloader against the immutable upstream revision.
-2. It verifies the SHA-256 digest before making the output available.
-3. It uploads the model plus ASSET_INFO.txt as a temporary workflow artifact named \`egyptian-tts-onnx-verified\` with a 7-day retention.
-4. The model is not committed to Git and is not bundled into the Android APK.
+1. It installs the pinned Python ONNX Runtime inspection dependency.
+2. It downloads the model from the immutable upstream revision and verifies the SHA-256 digest before finalizing the file.
+3. It opens the graph with ONNX Runtime CPU and validates the four expected input names/types/ranks and two output names/types/ranks against the exporter contract.
+4. It uploads the model plus ASSET_INFO.txt and ASSET_VERIFY.json as a temporary artifact named `egyptian-tts-onnx-verified` with a 7-day retention.
+5. The model is not committed to Git and is not bundled into the Android APK.
 
-This job is deliberately independent from Android build/emulator jobs. A remote source/digest problem will be visible as a separate failed job rather than altering the base app's build behavior.
+The job is deliberately independent from Android build/emulator jobs. A source, checksum, ONNX parse or graph-contract problem is visible as a separate failed job rather than altering the base app's build behavior.
 
-**Owner handoff:** only treat the asset as downloaded and verified after this job succeeds and the artifact is present. Then download the workflow artifact from the matching run if local access is needed. A successful download/checksum still does not establish working TTS; the exact text frontend, ONNX inference integration and API 27/OPPO A3s audio validation remain separate requirements.
+**Owner handoff:** only treat the asset as downloaded and verified after this job succeeds and the artifact is present. Then download the workflow artifact from the matching run if local access is needed. A successful download/checksum/graph inspection still does not establish working TTS; exact text frontend parity, Android ONNX inference integration and API 27/OPPO A3s audio validation remain separate requirements.
 
 ## 7. Claude continuation instruction
 
