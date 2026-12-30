@@ -6,6 +6,7 @@ import com.drak.ai.voice.egyptian.EgyptianIpaWord
 import com.drak.ai.voice.egyptian.EgyptianPhrase
 import com.drak.ai.voice.egyptian.EgyptianPhrasePhones
 import com.drak.ai.voice.egyptian.EgyptianRunKind
+import com.drak.ai.voice.egyptian.EgyptianSymbolInventory
 import com.drak.ai.voice.egyptian.EgyptianTextFrontend
 import com.drak.ai.voice.egyptian.EgyptianTextRun
 import org.junit.Assert.assertEquals
@@ -161,6 +162,54 @@ class EgyptianTextFrontendTest {
                 EgyptianIpaPhone("t"),
             ))),
             EgyptianTextFrontend.tokenizeIpa("bˈaːtː"),
+        )
+    }
+
+    @Test fun tokenizeIpaMatchesEveryMultiCodePointCheckpointPhoneAsOneSymbol() {
+        val compositePhones = EgyptianSymbolInventory.symbols.withIndex()
+            .filter { it.index >= 12 && it.value.codePointCount(0, it.value.length) > 1 }
+        assertTrue("The checkpoint must contain composite IPA phones", compositePhones.isNotEmpty())
+
+        compositePhones.forEach { (id, symbol) ->
+            assertEquals(
+                "Composite phone '$symbol' (checkpoint ID $id) must stay intact",
+                listOf(EgyptianIpaWord(listOf(EgyptianIpaPhone(symbol)))),
+                EgyptianTextFrontend.tokenizeIpa(symbol),
+            )
+        }
+    }
+
+    @Test fun tokenizeIpaKeepsAffricatesIntactAndDuplicatesLongConsonants() {
+        assertEquals(
+            listOf(EgyptianIpaWord(listOf(
+                EgyptianIpaPhone("tʃ"),
+                EgyptianIpaPhone("tʃ"),
+                EgyptianIpaPhone("dʒ"),
+                EgyptianIpaPhone("dʒ"),
+            ))),
+            EgyptianTextFrontend.tokenizeIpa("tʃːdʒː"),
+        )
+    }
+
+    @Test fun tokenizeIpaMovesStressAcrossConsonantsToTheNextCompositeVowel() {
+        assertEquals(
+            listOf(EgyptianIpaWord(listOf(
+                EgyptianIpaPhone("tʃ"),
+                EgyptianIpaPhone("eɪ", stress = 1),
+                EgyptianIpaPhone("dʒ"),
+            ))),
+            EgyptianTextFrontend.tokenizeIpa("ˈtʃeɪdʒ"),
+        )
+        assertEquals(
+            listOf(EgyptianIpaWord(listOf(EgyptianIpaPhone("aɪ", stress = 2)))),
+            EgyptianTextFrontend.tokenizeIpa("ˌaɪ"),
+        )
+    }
+
+    @Test fun tokenizeIpaKeepsUnknownBaseAndCombiningDiacriticTogether() {
+        assertEquals(
+            listOf(EgyptianIpaWord(listOf(EgyptianIpaPhone("a\\u0303")))),
+            EgyptianTextFrontend.tokenizeIpa("a\\u0303"),
         )
     }
 
