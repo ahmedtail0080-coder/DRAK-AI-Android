@@ -334,9 +334,14 @@ jobs:
           javac -encoding UTF-8 -d build/jni-host-classes \
             tools/egyptian_tts/android_jni/host_smoke/com/drak/ai/voice/egyptian/NativeEgyptianEspeak.java \
             tools/egyptian_tts/android_jni/host_smoke/TestBridge.java
+          PHONTAB="$(find "$PWD/build/egyptian-espeak-host" -type f -name phontab -print -quit)"
+          test -n "$PHONTAB"
+          ESPEAK_DATA_DIR="$(dirname "$PHONTAB")"
+          test -s "$ESPEAK_DATA_DIR/phondata"
+          echo "Using compiled eSpeak data: $ESPEAK_DATA_DIR"
           java -Dfile.encoding=UTF-8 \
-            -Djava.library.path="$GITHUB_WORKSPACE/build/egyptian-espeak-jni-host" \
-            -cp build/jni-host-classes TestBridge "$PWD/build/egyptian-espeak-host/espeak-ng-data"
+            -Djava.library.path="$PWD/build/egyptian-espeak-jni-host" \
+            -cp build/jni-host-classes TestBridge "$ESPEAK_DATA_DIR"
       - name: Cross-compile the JNI bridge for Android API 27 arm64-v8a
         run: |
           NDK="$ANDROID_HOME/ndk/29.0.14206865"
