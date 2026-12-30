@@ -306,7 +306,7 @@ Added:
 - tools/egyptian_tts/test_generate_arabic_ipa_golden.py — three unit tests for the fixture encoder.
 - app/src/test/resources/egyptian_arabic_ipa_golden.tsv.gz.b64 — the compressed Python reference vectors.
 - app/src/test/java/com/drak/ai/EgyptianArabicIpaGoldenTest.kt — decompresses the vectors and compares Kotlin IPA tokenization for all 48 reference runs, including word boundaries and stress.
-- CI regenerates the fixture from the pinned source and uses cmp against the committed resource before publishing it with the reference artifacts.
+- CI regenerates the plain TSV from the pinned source, decompresses the committed Base64/GZIP resource, and compares the decoded bytes with cmp before publishing the plain TSV with the reference artifacts.
 
 **Local verification:** the generator reproduced all 48 runs (30/30 sentences, 1,080 IPA phone tokens); its three Python encoder tests passed. The Kotlin JUnit test is wired into the normal app unit-test task, but its result must be read from the new Actions run before calling the Kotlin check CI-verified.
 

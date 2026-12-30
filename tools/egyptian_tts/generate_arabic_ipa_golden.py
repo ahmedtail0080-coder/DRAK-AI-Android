@@ -10,10 +10,8 @@ from __future__ import annotations
 
 import argparse
 import base64
-import gzip
 import hashlib
 import importlib.util
-import io
 import json
 import os
 import sys
@@ -132,16 +130,12 @@ def generate(*, baseline: Path, reference_root: Path, espeak_root: Path,
         raise RuntimeError(f"Expected 48 Arabic runs from 30 sentences; got {run_count}")
     output.parent.mkdir(parents=True, exist_ok=True)
     raw = ("\n".join(lines) + "\n").encode("utf-8")
-    buffer = io.BytesIO()
-    with gzip.GzipFile(filename="", mode="wb", fileobj=buffer, compresslevel=9, mtime=0) as compressed:
-        compressed.write(raw)
-    encoded = base64.b64encode(buffer.getvalue()) + b"\n"
-    output.write_bytes(encoded)
+    output.write_bytes(raw)
     return {
         "cases": len(records),
         "arabic_runs": run_count,
         "phone_tokens": phone_count,
-        "uncompressed_tsv_bytes": len(raw),
+        "tsv_bytes": len(raw),
         "output_bytes": output.stat().st_size,
         "sha256": sha256(output),
         "reference_mode": "pinned ambiguous.tsv; generated paradigm-context dump disabled",
