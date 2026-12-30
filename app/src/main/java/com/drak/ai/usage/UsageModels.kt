@@ -14,8 +14,9 @@ data class UsageSample(
     val mediaUnits: Long? = null,
     val source: String = "",                 // where the numbers came from, e.g. "openai.usage"
     val unavailableReason: String? = null,   // set when the response had no usage block
+    val mediaUnit: String? = null,            // e.g. AUDIO_SECOND
 ) {
-    val available get() = inputTokens != null || outputTokens != null
+    val available get() = inputTokens != null || outputTokens != null || mediaUnits != null
 }
 
 /** How a stored cost was obtained. Estimates are never shown as spent money. */
@@ -55,14 +56,17 @@ data class UsageRecord(
     val inputTokens: Long?, val outputTokens: Long?, val cachedTokens: Long?, val mediaUnits: Long?,
     val currency: String?, val costMicro: Long?, val costBasis: CostBasis,
     val usageSource: String, val unavailableReason: String?,
+    val mediaUnit: String? = null,
 )
 
-/** Prices are per 1,000,000 tokens, in micro-units of [currency] (1 unit = 1,000,000 micro). No floating point. */
+/** Prices use micro-units of [currency]. Unit is TOKENS_1M or an explicit media unit such as AUDIO_SECOND. */
 data class PriceEntry(
     val id: Long = 0, val providerKind: String, val model: String, val currency: String,
     val inputMicroPerMTok: Long, val outputMicroPerMTok: Long, val cachedMicroPerMTok: Long?,
     val effectiveFrom: Long, val source: String, val verifiedAt: Long?,
     val unit: String = "TOKENS_1M",
+    /** Micro-currency per media unit when unit is AUDIO_SECOND. */
+    val mediaMicroPerUnit: Long? = null,
 )
 
 enum class BudgetScope(val label: String) {
@@ -74,7 +78,7 @@ data class Budget(val id: Long = 0, val scope: BudgetScope, val scopeKey: String
 interface UsageStore {
     fun insertUsage(r: UsageRecord): Long
     fun recentUsage(limit: Int = 100, since: Long = 0): List<UsageRecord>
-    /** Sum of COMPUTED/ACTUAL cost in [currency] for records whose start is in [since, until). */
+    /** Sum of computed, provider-reported and duration-estimated media costs for budget enforcement. */
     fun sumCost(currency: String, since: Long, until: Long, providerId: String? = null, meetingId: String? = null, taskId: String? = null): Long
 }
 
