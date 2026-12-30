@@ -291,6 +291,27 @@ A separate GitHub Actions job repeats the Java-to-JNI host smoke and then cross-
 
 **Boundary:** this JNI layer only turns an already prepared Arabic text run into IPA. It is not the full arz_frontend, does not resolve context/homographs/gender/numbers by itself, does not process English (Dizione must do that), does not call ONNX, does not produce audio and is not integrated into the app. eSpeak-linked code is GPL-3.0; full source and notice compliance must be maintained before distribution.
 
+## 6N. Arabic IPA tokenizer golden-vector test — 2026-12-30
+
+Added an exact reference fixture and Kotlin unit test for the IPA-tokenizer boundary:
+
+- 30 canonical sentences produce 48 Arabic-only IPA runs.
+- The fixture contains each original IPA string plus the reference word boundaries, phone symbols, and primary/secondary stress values.
+- The model's exact 84-symbol inventory is checked for every emitted phone.
+- The fixture is generated from the immutable model revision with the upstream ambiguous.tsv spelling readings enabled. The generated paradigm-context tag dump remains disabled because its build is too expensive for this deterministic CI step.
+- The deterministic compressed fixture is 3,565 bytes (8,284 bytes uncompressed), with 1,080 Arabic phone tokens. Its SHA-256 is 772ccba7c7c1af660f336bc09d7145c7c02a5116a7675ed76b6733f69270ae1c.
+
+Added:
+- tools/egyptian_tts/generate_arabic_ipa_golden.py — deterministically regenerates the fixture from the pinned Python reference, Cairene eSpeak source/build and Dizione data.
+- tools/egyptian_tts/test_generate_arabic_ipa_golden.py — three unit tests for the fixture encoder.
+- app/src/test/resources/egyptian_arabic_ipa_golden.tsv.gz.b64 — the compressed Python reference vectors.
+- app/src/test/java/com/drak/ai/EgyptianArabicIpaGoldenTest.kt — decompresses the vectors and compares Kotlin IPA tokenization for all 48 reference runs, including word boundaries and stress.
+- CI regenerates the fixture from the pinned source and uses cmp against the committed resource before publishing it with the reference artifacts.
+
+**Local verification:** the generator reproduced all 48 runs (30/30 sentences, 1,080 IPA phone tokens); its three Python encoder tests passed. The Kotlin JUnit test is wired into the normal app unit-test task, but its result must be read from the new Actions run before calling the Kotlin check CI-verified.
+
+**Boundary:** this proves only the IPA-string-to-token/stress parser seam, if the Kotlin JUnit and CI fixture comparison pass. It does not establish complete text frontend parity: normalization, Arabic lexicon/homographs, context-sensitive gender/paradigm tags, phrase assembly, English Dizione full pipeline, ONNX inference from complete Egyptian text, waveform listening, Android app integration, or OPPO A3s performance are still outstanding.
+
 ## 7. Claude continuation instruction
 
 Continue from this branch and this document. Do not restart the app project or alter unrelated features. The Egyptian neural repository already publishes the complete acoustic/generator ONNX graph; the remaining major component is the exact text frontend. First create a versioned 84-symbol ID table and gold fixtures from the pinned reference. Then port frontend orchestration, build the exact GPL Cairene eSpeak fork as Android ARM64 JNI with license/source compliance, and port/implement Dizione English G2P. Require exact token/stress-vector parity before adding ONNX Runtime to the app. Then integrate the model lifecycle, SD/app-private storage, offline synthesis and ReplySpeaker. Commit each independently testable stage, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after full end-to-end speech works on API 27 and the OPPO A3s should it be merged into `drak-ai-continue`.

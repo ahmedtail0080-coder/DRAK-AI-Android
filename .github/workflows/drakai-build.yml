@@ -283,6 +283,12 @@ jobs:
             --espeak-root build/egyptian-espeak-source/build \
             --dizione-data build/egyptian-tts-reference-source/phonemizer \
             --output build/egyptian-tts-reference-golden/EGYPTIAN_TTS_REFERENCE_BASELINE_SHAPE_ONLY.json
+      - name: Verify Kotlin IPA tokenizer golden-vector generator
+        run: python3 -m unittest discover -s tools/egyptian_tts -p 'test_generate_arabic_ipa_golden.py' -v
+      - name: Generate ambiguous-lexicon Arabic IPA vectors and check repository fixture
+        run: |
+          python3 tools/egyptian_tts/generate_arabic_ipa_golden.py --baseline build/egyptian-tts-reference-golden/EGYPTIAN_TTS_REFERENCE_BASELINE_SHAPE_ONLY.json --reference-root build/egyptian-tts-reference-source --espeak-root build/egyptian-espeak-source/build --dizione-data build/egyptian-tts-reference-source/phonemizer --output build/egyptian-tts-reference-golden/egyptian_arabic_ipa_golden.tsv.gz.b64
+          cmp app/src/test/resources/egyptian_arabic_ipa_golden.tsv.gz.b64 build/egyptian-tts-reference-golden/egyptian_arabic_ipa_golden.tsv.gz.b64
       - name: Verify Dizione G2P exporter
         run: python3 -m unittest discover -s tools/egyptian_tts -p 'test_export_dizione_g2p.py' -v
       - name: Export portable Dizione unknown-word G2P weights
@@ -312,7 +318,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: egyptian-tts-reference-golden
-          path: build/egyptian-tts-reference-golden/EGYPTIAN_TTS_REFERENCE_BASELINE_SHAPE_ONLY.json
+          path: |
+            build/egyptian-tts-reference-golden/EGYPTIAN_TTS_REFERENCE_BASELINE_SHAPE_ONLY.json
+            build/egyptian-tts-reference-golden/egyptian_arabic_ipa_golden.tsv.gz.b64
           if-no-files-found: error
           retention-days: 7
 

@@ -117,3 +117,12 @@ DizioneUnknownWordG2P.kt implements the pinned two-layer bidirectional GRU and C
 The optional CI parity test loads the exported Python weights/config/manifest plus 22 Python reference predictions and compares every Kotlin CMU phone sequence exactly. It runs in the dedicated dizione-kotlin-parity job, after the reference-source job has published the weights and vectors.
 
 This proves only Dizione's unknown-word spelling-to-CMU G2P stage. It does not yet implement the full English Dizione pipeline, CMU-to-IPA conversion or Egyptian mixed-run orchestration.
+
+
+## Kotlin IPA tokenizer golden vectors
+
+The pinned Python frontend generates an Arabic-only reference fixture for the 30 canonical sentences. It records 48 Arabic-run IPA strings and the exact word/phone/stress segmentation expected from the pinned reference tokenizer. The reference run enables the upstream ambiguous.tsv readings but disables the expensive generated paradigm-context tag dump.
+
+The fixture is stored as a deterministic compressed Base64 resource at app/src/test/resources/egyptian_arabic_ipa_golden.tsv.gz.b64. A JVM unit test decompresses it, passes every IPA string through Kotlin's EgyptianTextFrontend.tokenizeIpa(), and compares exact phones, word boundaries and stress values. CI regenerates the fixture from the pinned upstream source and uses cmp to detect drift.
+
+**Scope:** this verifies IPA tokenization only. It does not prove raw-text normalization/G2P parity, generated contextual gender tags, English Dizione integration, ONNX audio quality, or Android playback.
