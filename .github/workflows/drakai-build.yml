@@ -241,6 +241,51 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  egyptian-onnx-android-inference:
+    name: Run pinned Egyptian ONNX model on Android API 27
+    needs: [ egyptian-onnx-asset ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-27 build-tools;34.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Add verified model to androidTest assets only (never main APK assets)
+        uses: actions/download-artifact@v4
+        with:
+          name: egyptian-tts-onnx-verified
+          path: app/src/androidTest/assets
+      - name: Confirm test-only asset and checksum metadata
+        run: |
+          test -s app/src/androidTest/assets/tiny-voca-neural-egyptian-fp32.onnx
+          test -s app/src/androidTest/assets/ASSET_VERIFY.json
+          sha256sum app/src/androidTest/assets/tiny-voca-neural-egyptian-fp32.onnx
+      - name: Run real model inference on Android API 27 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 27
+          arch: x86_64
+          target: default
+          script: |
+            set -o pipefail
+            ./gradlew :app:connectedDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=com.drak.ai.voice.egyptian.EgyptianOnnxModelSmokeTest \
+              --no-daemon 2>&1 | tee onnx-android-smoke.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: egyptian-onnx-android-smoke-report
+          path: |
+            onnx-android-smoke.log
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+          if-no-files-found: warn
+          retention-days: 7
+
   egyptian-reference-source:
     name: Fetch pinned Egyptian frontend reference source and generate 30-case baseline
     runs-on: ubuntu-latest
