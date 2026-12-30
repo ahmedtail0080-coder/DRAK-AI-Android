@@ -1,7 +1,7 @@
 # Egyptian TTS regression corpus
 
 **Purpose:** Stable, hand-written evaluation text for Egyptian/Cairene TTS integration.  
-**Status:** Text corpus only. No audio has been generated or scored yet.  
+**Status:** A pinned Python phoneme/token/stress baseline has been generated for all 30 cases in shape-rules-only mode. No audio has been generated or scored yet.  
 **Use:** Run every line through the full text → Egyptian frontend → acoustic model → waveform path for both `arzcs_male` and `arzcs_female` when the complete model is available. This corpus is for evaluation, not model fine-tuning.
 
 ## Test sentences

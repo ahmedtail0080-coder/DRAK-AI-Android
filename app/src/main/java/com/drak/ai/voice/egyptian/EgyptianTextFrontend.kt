@@ -34,6 +34,7 @@ object EgyptianTextFrontend {
     private const val HELD_COLON = '\uE0A3'
 
     private val numberSeparator = Regex("(?<=\\d)([.,:])(?=\\d)")
+    private val unicodeDigits = Regex("[\\u0660-\\u0669\\u06F0-\\u06F9]")
     private val arabicLetter = Regex("[ء-يٱ]")
     private val latinToken = Regex("^[A-Za-z][A-Za-z0-9']*$|^[0-9]+[A-Za-z][A-Za-z0-9']*$")
     private val digitsToken = Regex("^[0-9\\uE0A1\\uE0A2\\uE0A3]+$")
@@ -94,6 +95,12 @@ object EgyptianTextFrontend {
         var text = Normalizer.normalize(input, Normalizer.Form.NFC)
             .replace('’', '\'')
             .replace('‘', '\'')
+
+        // The pinned arzcs-1 splitter accepts ASCII digits only. Convert both
+        // Arabic-Indic and Eastern Arabic/Persian digits before run detection.
+        text = unicodeDigits.replace(text) { match ->
+            Character.digit(match.value.single(), 10).toString()
+        }
 
         text = numberSeparator.replace(text) { match ->
             when (match.value.single()) {

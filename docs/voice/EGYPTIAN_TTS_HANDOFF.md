@@ -249,6 +249,25 @@ Added \`tools/egyptian_tts/smoke_infer_onnx.py\` to make the smoke reproducible 
 
 **Boundary:** this proves only phoneme-token-to-waveform execution. It does not prove that raw Egyptian text is normalized or phonemized correctly, that the frontend matches Python, that a natural Egyptian sentence sounds right, or that the ONNX engine is integrated in Android. API 27 and the OPPO A3s are not yet tested with the engine.
 
+## 6H. First 30-sentence Python frontend reference baseline — 2026-12-30
+
+The successful source artifact was downloaded and inspected locally. It contains 59 pinned source files at revision `608ae27657690b44f18559a44f68b743e7c5604e`, including every `arz_frontend` module, Dizione G2P and data, phonemizer tables/license notices, and the complete GPL-3.0 Cairene eSpeak-NG source archive.
+
+The Cairene eSpeak source was built locally with CMake. Its `--voices` output listed `arz`. The pinned Tiny-Voca reference then generated baseline phoneme/token/stress/optional vectors for the 30 exact canonical test sentences:
+- 30/30 cases processed;
+- 1,414 total tokens including boundaries, spaces and punctuation;
+- zero unknown phones;
+- symbol, ID, stress and optional vectors aligned in length;
+- mixed Arabic-English text handled through the official `arz_frontend` + eSpeak `arz` + Dizione path.
+
+**Important baseline scope:** the generated-paradigm contextual lexicon dump was disabled for this first pass (`ARZ_LEXICON=off`) because its full generation exceeded the local execution limit. Shape-based gender rules and the eSpeak word dictionary remained active, but some homograph and contextual gender readings can differ from a full frontend run. This is a **shape-rules-only reference baseline**, not final Python reference parity and not a speech-quality result.
+
+The corpus exposed a real input bug: the upstream run splitter recognized ASCII digits but silently skipped standalone Arabic-Indic numbers such as `١٠`. DRAK adds a narrow, deterministic adapter before the pinned frontend: map U+0660–U+0669 and U+06F0–U+06F9 to ASCII 0–9. EG27 now enters the model as `بكرة الساعة 10 الصبح...` and the reference reads ten as `ʕˈaʃara`. Kotlin uses the same normalization with regression tests for both ranges and English number attachment.
+
+The reproducible generator is `tools/egyptian_tts/generate_reference_baseline.py`. GitHub Actions now builds the pinned Cairene eSpeak fork, regenerates the JSON fixture for all 30 cases, and publishes it as `egyptian-tts-reference-golden` (7-day artifact).
+
+**Still not done:** no Kotlin-vs-Python vector diff has been completed; no complete Arabic G2P, contextual homograph/gender logic, Dizione engine or eSpeak JNI is integrated in Kotlin/Android. No raw-text ONNX inference, sentence waveform listening/scoring, Android ONNX Runtime integration, APK integration or OPPO A3s runtime test has been completed.
+
 ## 7. Claude continuation instruction
 
 Continue from this branch and this document. Do not restart the app project or alter unrelated features. The Egyptian neural repository already publishes the complete acoustic/generator ONNX graph; the remaining major component is the exact text frontend. First create a versioned 84-symbol ID table and gold fixtures from the pinned reference. Then port frontend orchestration, build the exact GPL Cairene eSpeak fork as Android ARM64 JNI with license/source compliance, and port/implement Dizione English G2P. Require exact token/stress-vector parity before adding ONNX Runtime to the app. Then integrate the model lifecycle, SD/app-private storage, offline synthesis and ReplySpeaker. Commit each independently testable stage, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after full end-to-end speech works on API 27 and the OPPO A3s should it be merged into `drak-ai-continue`.

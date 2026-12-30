@@ -51,3 +51,19 @@ Where Python ONNX Runtime is available:
 This opens a CPU session and runs the four-token sequence \`BOS, /b/, /a/, EOS\` once for each checkpoint voice (male ID 0 and female ID 1). It checks the audio and duration output types, shapes, finite waveform samples, and non-negative token durations. The JSON report records the result.
 
 **This is only an acoustic-graph smoke test.** The phone sequence is synthetic. It does not validate Egyptian Arabic text normalization, Cairene pronunciation, Dizione, the native Android engine, or natural-sentence quality.
+
+
+## Generate the 30-sentence Python reference baseline
+
+The canonical 30-case text corpus is in \`docs/voice/EGYPTIAN_TTS_TEST_CORPUS.md\`. Generate baseline symbols, token IDs, stress IDs, optional flags and run-level IPA using the exact pinned Python sources:
+
+    python3 tools/egyptian_tts/generate_reference_baseline.py \\
+      --corpus docs/voice/EGYPTIAN_TTS_TEST_CORPUS.md \\
+      --reference-root build/egyptian-tts-reference-source \\
+      --espeak-root build/egyptian-espeak-source/build \\
+      --dizione-data build/egyptian-tts-reference-source/phonemizer \\
+      --output build/egyptian-tts-reference-golden/EGYPTIAN_TTS_REFERENCE_BASELINE_SHAPE_ONLY.json
+
+The reference job builds the pinned GPL-3.0 Cairene eSpeak source first and verifies that the \`arz\` voice is present. It also applies DRAK's Unicode digit normalization (Arabic-Indic and Persian digits to ASCII) before invoking the reference splitter; the upstream run splitter otherwise skips standalone non-ASCII digits.
+
+**Scope is intentionally limited:** the initial baseline sets \`ARZ_LEXICON=off\`, so generated-paradigm contextual homograph/gender resolution is disabled. It yields an inspectable baseline for all 30 sentences, not full frontend parity. The JSON report records this limitation and source/runtime fingerprints.

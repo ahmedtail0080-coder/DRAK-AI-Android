@@ -242,26 +242,59 @@ jobs:
           retention-days: 7
 
   egyptian-reference-source:
-    name: Fetch pinned Egyptian frontend reference source
+    name: Fetch pinned Egyptian frontend reference source and generate 30-case baseline
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install pinned Hugging Face Hub client
-        run: python3 -m pip install --disable-pip-version-check --no-input "huggingface_hub==2.8.0"
+      - name: Install pinned source downloader and Dizione numeric dependency
+        run: python3 -m pip install --disable-pip-version-check --no-input "huggingface_hub==2.8.0" "numpy==1.26.4"
       - name: Fetch immutable Python frontend, Dizione and Cairene eSpeak source
         run: |
           python3 tools/egyptian_tts/fetch_reference_source.py --output build/egyptian-tts-reference-source
           test -s build/egyptian-tts-reference-source/SOURCE_MANIFEST.json
           test -s build/egyptian-tts-reference-source/SHA256SUMS.txt
           cat build/egyptian-tts-reference-source/SOURCE_INFO.txt
+      - name: Build the pinned Cairene eSpeak fork for reference G2P
+        run: |
+          mkdir -p build/egyptian-espeak-source
+          tar -xzf build/egyptian-tts-reference-source/espeak-ng-arz.tar.gz -C build/egyptian-espeak-source
+          cmake -S build/egyptian-espeak-source -B build/egyptian-espeak-source/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DUSE_LIBPCAUDIO=OFF -DUSE_LIBSONIC=OFF -DUSE_MBROLA=OFF \
+            -DENABLE_TESTS=OFF -DUSE_SPEECHPLAYER=OFF -DUSE_ASYNC=OFF
+          cmake --build build/egyptian-espeak-source/build --parallel 2
+          ESPEAK_DATA_PATH="$GITHUB_WORKSPACE/build/egyptian-espeak-source/build" \
+            build/egyptian-espeak-source/build/src/espeak-ng --voices | tee build/egyptian-espeak-source/voices.txt
+          grep -Eq '^[[:space:]]*[0-9]+[[:space:]]+arz[[:space:]]' build/egyptian-espeak-source/voices.txt
+      - name: Generate the pinned Python frontend baseline for all 30 canonical sentences
+        env:
+          PYTHONPATH: ${{ github.workspace }}/build/egyptian-tts-reference-source/code
+          ARZ_ESPEAK_ROOT: ${{ github.workspace }}/build/egyptian-espeak-source/build
+          ESPEAK_DATA_PATH: ${{ github.workspace }}/build/egyptian-espeak-source/build
+          DIZIONE_DATA: ${{ github.workspace }}/build/egyptian-tts-reference-source/phonemizer
+          ARZ_LEXICON: off
+        run: |
+          python3 tools/egyptian_tts/generate_reference_baseline.py \
+            --corpus docs/voice/EGYPTIAN_TTS_TEST_CORPUS.md \
+            --reference-root build/egyptian-tts-reference-source \
+            --espeak-root build/egyptian-espeak-source/build \
+            --dizione-data build/egyptian-tts-reference-source/phonemizer \
+            --output build/egyptian-tts-reference-golden/EGYPTIAN_TTS_REFERENCE_BASELINE_SHAPE_ONLY.json
       - name: Publish pinned reference source bundle (inspection only)
         uses: actions/upload-artifact@v4
         with:
           name: egyptian-tts-reference-source
           path: build/egyptian-tts-reference-source/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish 30-sentence phoneme baseline (shape rules only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: egyptian-tts-reference-golden
+          path: build/egyptian-tts-reference-golden/EGYPTIAN_TTS_REFERENCE_BASELINE_SHAPE_ONLY.json
           if-no-files-found: error
           retention-days: 7
 

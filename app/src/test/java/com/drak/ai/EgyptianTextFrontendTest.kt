@@ -20,6 +20,19 @@ class EgyptianTextFrontendTest {
         assertEquals("اهلا بيك", EgyptianTextFrontend.normalize("اهلاـ بيك"))
     }
 
+    @Test fun normalizesArabicIndicAndPersianDigitsBeforeNumberClassification() {
+        assertEquals("بكرة الساعة 10 الصبح", EgyptianTextFrontend.normalize("بكرة الساعة ١٠ الصبح"))
+        assertEquals("iPhone 15", EgyptianTextFrontend.normalize("iPhone ۱۵"))
+        assertEquals(
+            listOf(EgyptianTextRun(EgyptianRunKind.ARABIC, "بكرة الساعة 10 الصبح")),
+            EgyptianTextFrontend.runs("بكرة الساعة ١٠ الصبح"),
+        )
+        assertEquals(
+            listOf(EgyptianTextRun(EgyptianRunKind.ENGLISH, "iPhone 15")),
+            EgyptianTextFrontend.runs("iPhone ١٥"),
+        )
+    }
+
     @Test fun protectsNumericSeparatorsUntilTheRunLanguageIsKnown() {
         val normalized = EgyptianTextFrontend.normalize("الرقم 2.5 الساعة 5:30")
         assertTrue(normalized.contains('\uE0A1'))
