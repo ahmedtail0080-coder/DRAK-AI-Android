@@ -268,6 +268,14 @@ The reproducible generator is `tools/egyptian_tts/generate_reference_baseline.py
 
 **Still not done:** no Kotlin-vs-Python vector diff has been completed; no complete Arabic G2P, contextual homograph/gender logic, Dizione engine or eSpeak JNI is integrated in Kotlin/Android. No raw-text ONNX inference, sentence waveform listening/scoring, Android ONNX Runtime integration, APK integration or OPPO A3s runtime test has been completed.
 
+## 6I. CI correction — frontend-only import without PyTorch
+
+The first CI attempt proved source acquisition and the GPL eSpeak native build both passed, but the 30-case generator failed before phonemization because `from tiny_voca import text` executes `tiny_voca/__init__.py`, which imports the unrelated PyTorch acoustic model. CI intentionally does not install PyTorch for a frontend-only vector task.
+
+Corrected the generator to load the pinned `code/tiny_voca/text.py` module directly as a package submodule, preserving Python relative-import identity while bypassing the package initializer and acoustic model. Added a regression test whose synthetic package initializer deliberately raises, proving the frontend text module can be loaded without executing it.
+
+**Verified locally after correction:** the full pinned frontend ran again successfully: 30/30 canonical sentences, 1,414 tokens, zero unknown phones, including Dizione English paths and the Cairene `arz` voice. This local baseline still runs with `ARZ_LEXICON=off`; generated context lexicon remains disabled.
+
 ## 7. Claude continuation instruction
 
 Continue from this branch and this document. Do not restart the app project or alter unrelated features. The Egyptian neural repository already publishes the complete acoustic/generator ONNX graph; the remaining major component is the exact text frontend. First create a versioned 84-symbol ID table and gold fixtures from the pinned reference. Then port frontend orchestration, build the exact GPL Cairene eSpeak fork as Android ARM64 JNI with license/source compliance, and port/implement Dizione English G2P. Require exact token/stress-vector parity before adding ONNX Runtime to the app. Then integrate the model lifecycle, SD/app-private storage, offline synthesis and ReplySpeaker. Commit each independently testable stage, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after full end-to-end speech works on API 27 and the OPPO A3s should it be merged into `drak-ai-continue`.

@@ -60,7 +60,20 @@ def generate_baseline(*, corpus_path: Path, reference_root: Path, espeak_root: P
     os.environ["ARZ_LEXICON"] = "off"
     os.environ["PYTHONPATH"] = str(reference_root / "code") + os.pathsep + os.environ.get("PYTHONPATH", "")
     sys.path.insert(0, str(reference_root / "code"))
-    from tiny_voca import text as reference_text
+    # Import only tiny_voca.text. Importing the package __init__ would also
+    # load the PyTorch acoustic model, which is unnecessary for G2P baselines.
+    package_root = reference_root / "code" / "tiny_voca"
+    package = types.ModuleType("tiny_voca")
+    package.__path__ = [str(package_root)]
+    sys.modules["tiny_voca"] = package
+    sys.modules.pop("tiny_voca.text", None)
+    module_name = "tiny_voca.text"
+    spec = importlib.util.spec_from_file_location(module_name, package_root / "text.py")
+    if spec is None or spec.loader is None:
+        raise BaselineError("could not load pinned tiny_voca.text module")
+    reference_text = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = reference_text
+    spec.loader.exec_module(reference_text)
 
     records: list[dict[str, Any]] = []
     for case in read_corpus(corpus_path):
