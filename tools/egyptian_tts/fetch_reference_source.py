@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     except ImportError:
         print(
             "ERROR: install the pinned dependency: "
-            "python -m pip install huggingface_hub==1.16.1",
+            "python -m pip install huggingface_hub==2.8.0",
             file=sys.stderr,
         )
         return 2

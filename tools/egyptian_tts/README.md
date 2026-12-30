@@ -19,7 +19,7 @@ Add `--inspect-onnx` only where Python ONNX Runtime is installed. The inspection
 
 The next Android frontend step must be compared against the upstream source from the model's immutable revision, not a guessed or unrelated Arabic phonemizer.
 
-    python3 -m pip install huggingface_hub==1.16.1
+    python3 -m pip install huggingface_hub==2.8.0
     python3 tools/egyptian_tts/fetch_reference_source.py
 
 Default output:

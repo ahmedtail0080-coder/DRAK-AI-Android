@@ -245,7 +245,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install pinned Hugging Face Hub client
-        run: python3 -m pip install --disable-pip-version-check --no-input "huggingface_hub==1.16.1"
+        run: python3 -m pip install --disable-pip-version-check --no-input "huggingface_hub==2.8.0"
       - name: Fetch immutable Python frontend, Dizione and Cairene eSpeak source
         run: |
           python3 tools/egyptian_tts/fetch_reference_source.py --output build/egyptian-tts-reference-source
