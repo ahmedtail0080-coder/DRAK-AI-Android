@@ -4,7 +4,7 @@ package com.drak.ai.voice.egyptian;
 public final class NativeEgyptianEspeak {
     static { System.loadLibrary("drak_egyptian_espeak"); }
     private NativeEgyptianEspeak() {}
-    /** Pass a directory whose child is named "espeak-ng-data". */
+    /** Pass the exact directory containing eSpeak data files such as phontab and phondata. */
     public static native int nativeInitialize(String dataParentDirectory);
     public static native String nativePhonemize(String text);
     public static native void nativeShutdown();

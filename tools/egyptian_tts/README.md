@@ -80,3 +80,6 @@ The minimal JNI bridge in android_jni/ calls the pinned eSpeak-NG C API with the
 GitHub Actions runs a Java-to-JNI host smoke with IPA assertions, then cross-compiles only arm64-v8a for Android API 27 and publishes the shared library, the corresponding pinned GPL source archive, license notice and build metadata as egyptian-espeak-jni-arm64.
 
 **Important:** this JNI bridge is not a standalone raw-text TTS engine. It does not perform the full Arabic normalizer, numbers, contextual homograph/gender resolution, Dizione, phrase orchestration, ONNX inference or playback. It is not wired to ReplySpeaker and is not bundled in the APK. The linked eSpeak-NG-ARZ code is GPL-3.0; maintain the corresponding source and notice obligations before distribution.
+
+
+**Data path detail:** pass the directory that directly contains eSpeak's compiled files (for example phontab, phondata and voice dictionaries), not its parent folder. The host CI path is build/egyptian-espeak-host/espeak-ng-data.
