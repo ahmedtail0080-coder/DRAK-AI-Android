@@ -72,6 +72,8 @@ class AgentOrchestrator(
     private val audit: AuditStore,
     private val auditHealthy: () -> Boolean,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    /** True only for steps that are safe to repeat automatically (read-only tool, no approval, no side effects). One retry at most. */
+    private val retrySafe: (PlanStep) -> Boolean = { false },
 ) {
     private val _state = MutableStateFlow(OrchState()); val state: StateFlow<OrchState> = _state.asStateFlow()
     @Volatile private var job: Job? = null
@@ -136,9 +138,15 @@ class AgentOrchestrator(
                 val plan = store.plan(planId)!!
                 store.setStep(st.id, PlanStatus.RUNNING, started = clock()); _state.value = OrchState(planId, true, st.id)
                 log(planId, "PLAN_STEP_STARTED", "step=${st.ord + 1} tool=${st.tool ?: "-"}")
-                val out = try { executor(plan, st.copy(status = PlanStatus.RUNNING)) }
+                var out = try { executor(plan, st.copy(status = PlanStatus.RUNNING)) }
                 catch (e: CancellationException) { withContext(NonCancellable) { store.setStep(st.id, if (userStop) PlanStatus.CANCELLED else PlanStatus.OUTCOME_UNKNOWN, error = if (userStop) "أوقفها المستخدم" else "قُطعت أثناء التنفيذ", ended = clock()) }; throw e }
                 catch (e: Exception) { StepOutcome(false, e.message?.take(200) ?: "خطأ") }
+                if (!out.ok && !out.unknown && retrySafe(st)) {
+                    log(planId, "PLAN_STEP_AUTO_RETRY", "step=${st.ord + 1} tool=${st.tool ?: "-"} reason=${out.text.take(80)}")
+                    out = try { executor(plan, st.copy(status = PlanStatus.RUNNING)) }
+                    catch (e: CancellationException) { withContext(NonCancellable) { store.setStep(st.id, if (userStop) PlanStatus.CANCELLED else PlanStatus.OUTCOME_UNKNOWN, error = if (userStop) "أوقفها المستخدم" else "قُطعت أثناء التنفيذ", ended = clock()) }; throw e }
+                    catch (e: Exception) { StepOutcome(false, e.message?.take(200) ?: "خطأ") }
+                }
                 when {
                     out.unknown -> { store.setStep(st.id, PlanStatus.OUTCOME_UNKNOWN, error = out.text.take(300), ended = clock()); log(planId, "PLAN_STEP_OUTCOME_UNKNOWN", "step=${st.ord + 1}"); final = PlanStatus.OUTCOME_UNKNOWN; error = "الخطوة ${st.ord + 1} نتيجتها غير معروفة"; break }
                     out.ok -> { store.setStep(st.id, PlanStatus.SUCCEEDED, result = out.text.take(2000), ended = clock()); log(planId, "PLAN_STEP_SUCCEEDED", "step=${st.ord + 1}") }

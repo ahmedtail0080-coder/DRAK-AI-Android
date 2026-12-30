@@ -82,6 +82,37 @@ class MeetingManager(
     private val _roundActive = MutableStateFlow(false)
     /** True while the current user prompt is being answered by the selected meeting participants. */
     val roundActive: StateFlow<Boolean> = _roundActive.asStateFlow()
+    private val _statuses = MutableStateFlow<Map<String, PStatus>>(emptyMap())
+    /** Real per-participant phase (queued / writing / speaking / done / failed) with real timestamps. */
+    val statuses: StateFlow<Map<String, PStatus>> = _statuses.asStateFlow()
+    private val _events = MutableStateFlow<List<RoomEvent>>(emptyList())
+    /** Unified, ordered room log: messages, phase changes, voice, errors and owner actions. */
+    val events: StateFlow<List<RoomEvent>> = _events.asStateFlow()
+    private val eventSeq = AtomicLong(1)
+
+    private fun event(kind: EventKind, participantId: String?, text: String, messageId: Long? = null) {
+        val e = RoomEvent(eventSeq.getAndIncrement(), System.currentTimeMillis(), kind, participantId, text, messageId)
+        _events.update { it + e }
+    }
+
+    private fun setPhase(id: String, phase: Phase, note: String? = null) {
+        val now = System.currentTimeMillis()
+        _statuses.update { m ->
+            val old = m[id] ?: PStatus()
+            m + (id to when (phase) {
+                Phase.QUEUED -> PStatus(Phase.QUEUED, null, null, note)
+                Phase.WRITING -> PStatus(Phase.WRITING, now, null, note)
+                Phase.SPEAKING -> old.copy(phase = Phase.SPEAKING, note = note)
+                Phase.DONE, Phase.FAILED -> old.copy(phase = phase, endedAt = now, startedAt = old.startedAt ?: now, note = note)
+                Phase.IDLE -> PStatus(Phase.IDLE, old.startedAt, old.endedAt, note)
+            })
+        }
+        event(EventKind.PHASE, id, "${phase.label}" + (note?.let { " — $it" } ?: ""))
+    }
+
+    /** A summary written by Dahrooga (a separate speaker, never fed back to the participants). */
+    fun dahroogaNote(text: String) { if (text.isNotBlank()) event(EventKind.DAHROOGA, null, text.trim()) }
+
     private val _topic = MutableStateFlow("")
     val topic: StateFlow<String> = _topic.asStateFlow()
     private val _enabled = MutableStateFlow(currentParticipants.filter { !it.isManager }.associate { it.id to it.enabled })
@@ -101,6 +132,7 @@ class MeetingManager(
     fun start(topic: String) {
         stop()
         _messages.value = emptyList()
+        _statuses.value = emptyMap(); _events.value = emptyList()
         _topic.value = topic
         _running.value = true
         core?.begin("meeting-room", com.drak.ai.orb.CoreState.MEETING)
@@ -115,6 +147,7 @@ class MeetingManager(
         add(Message(ids.getAndIncrement(), Ids.MANAGER, "المدير", text.trim()))
         val order = (targets?.mapNotNull { t -> ai.firstOrNull { it.id == t } } ?: ai)
         if (order.isEmpty()) { system("لا يوجد نموذج مفعّل للرد."); return }
+        order.forEach { setPhase(it.id, Phase.QUEUED) }
         _roundActive.value = true
         job = scope.launch {
             try { runRound(order) }
@@ -123,7 +156,10 @@ class MeetingManager(
     }
 
     /** Stop whoever is speaking now; the meeting stays open. */
-    fun interrupt() { job?.cancel(); job = null; _speaking.value = null; _roundActive.value = false }
+    fun interrupt() {
+        job?.cancel(); job = null; _speaking.value = null; _roundActive.value = false
+        _statuses.value.filterValues { it.phase == Phase.QUEUED || it.phase == Phase.WRITING || it.phase == Phase.SPEAKING }.keys.forEach { setPhase(it, Phase.IDLE, "قوطع") }
+    }
 
     fun stop() {
         interrupt()
@@ -162,12 +198,13 @@ class MeetingManager(
     private suspend fun speak(p: Participant): Boolean {
         val provider = p.providerId?.let { currentProviders[it] } ?: run { system("لا يوجد مزود لـ ${p.displayName}."); return false }
         _speaking.value = p.id
+        setPhase(p.id, Phase.WRITING)
         core?.begin("meeting", com.drak.ai.orb.CoreState.THINKING)
         try {
             val others = currentParticipants.filter { it.id != p.id && !it.isManager }
             val usageCtx = com.drak.ai.usage.UsageContext(meetingId = meetingId.takeIf { it >= 0 }?.toString(), onWarning = { w -> system("تنبيه ميزانية: $w") })
             val reply = kotlinx.coroutines.withContext(usageCtx) { provider.reply(Prompts.system(p, others, _topic.value), buildTurns(p, _messages.value)) }
-            if (reply.isBlank()) { system("${p.displayName} لم يرد."); return false }
+            if (reply.isBlank()) { setPhase(p.id, Phase.FAILED, "رد فارغ"); system("${p.displayName} لم يرد."); return false }
             val recent = _messages.value.filter { !it.isSystem && it.speakerId != Ids.MANAGER }.takeLast(4).map { it.text }
             val msg = Message(ids.getAndIncrement(), p.id, p.displayName, reply)
             add(msg)
@@ -178,17 +215,23 @@ class MeetingManager(
             if (voiceOn && voice != null) {
                 try {
                     core?.begin("meeting", com.drak.ai.orb.CoreState.SPEAKING)
+                    setPhase(p.id, Phase.SPEAKING)
+                    event(EventKind.VOICE, p.id, "بدأ الصوت")
                     val heard = voice.speakAndHear(reply, p.voice)
                     replace(msg.copy(heardText = heard))
                 } catch (e: CancellationException) { throw e
                 } catch (e: Exception) {
+                    event(EventKind.ERROR, p.id, "فشل الصوت: ${e.message?.take(120)}")
                     system("فشل الصوت (${e.message?.take(120)}); تُمرَّر الرسالة نصيًا.")
                 }
             }
+            setPhase(p.id, Phase.DONE)
             return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            setPhase(p.id, Phase.FAILED, e.message?.take(120))
+            event(EventKind.ERROR, p.id, e.message?.take(200) ?: "خطأ")
             system("خطأ من ${p.displayName}: ${e.message?.take(200)}")
             core?.error("meeting")
             return false
@@ -203,6 +246,8 @@ class MeetingManager(
 
     private fun add(m: Message) {
         _messages.update { it + m }
+        event(when { m.isSystem -> EventKind.SYSTEM; m.speakerId == Ids.MANAGER -> EventKind.OWNER; else -> EventKind.MESSAGE },
+            if (m.isSystem) null else m.speakerId, m.text, m.id)
         runCatching { store?.saveMessage(meetingId, m) }
     }
 

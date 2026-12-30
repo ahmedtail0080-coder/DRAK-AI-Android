@@ -105,6 +105,7 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
             }
         },
         specs = { registry.enabledSpecs() }, audit = db, auditHealthy = { !db.auditHealth.value.degraded },
+        retrySafe = { st -> val t = st.tool; t != null && !st.needsApproval && registry.all.firstOrNull { it.spec.name == t }?.spec?.let { it.readOnly && !it.requiresApproval } == true },
     )
     fun proposePlan(goal: String, onDone: (String?) -> Unit) { viewModelScope.launch { val r = orchestrator.propose(goal, agent.conversationId.value); bump(); onDone(r.exceptionOrNull()?.message) } }
 
