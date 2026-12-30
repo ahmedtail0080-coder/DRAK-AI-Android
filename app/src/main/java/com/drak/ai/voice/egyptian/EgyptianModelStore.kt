@@ -79,7 +79,9 @@ class EgyptianModelStore(
                 "المساحة الداخلية غير كافية لتنزيل نموذج الصوت؛ يلزم نحو 33 ميجابايت فارغة"
             }
             downloadVerified()
-            mirrorToSelectedSdIfMissing()
+            // SD is an optional durable mirror. A removable-card/provider failure
+            // must never make a verified internal model unusable.
+            runCatching { mirrorToSelectedSdIfMissing() }
             _state.value = EgyptianModelState.Ready
             modelFile
         } catch (e: Exception) {
