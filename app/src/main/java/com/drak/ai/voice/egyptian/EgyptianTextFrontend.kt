@@ -212,7 +212,7 @@ object EgyptianTextFrontend {
                 when {
                     current in vowelCharacters -> {
                         phones += EgyptianIpaPhone(
-                            symbol = if (isLong) "$currentː" else current,
+                            symbol = if (isLong) "${current}ː" else current,
                             stress = pendingStress,
                         )
                         pendingStress = 0
