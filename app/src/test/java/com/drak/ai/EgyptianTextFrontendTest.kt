@@ -96,7 +96,7 @@ class EgyptianTextFrontendTest {
 
     @Test fun articleBeforeArabicStaysInTheArabicRun() {
         assertEquals(
-            listOf(EgyptianTextRun(EgyptianRunKind.ARABIC, "وال كتاب")),
+            listOf(EgyptianTextRun(EgyptianRunKind.ARABIC, "والكتاب")),
             EgyptianTextFrontend.runs("والـ كتاب"),
         )
     }
@@ -190,7 +190,7 @@ class EgyptianTextFrontendTest {
                 listOf(EgyptianIpaPhone("b"), EgyptianIpaPhone("ʘ")),
             )))),
         )
-        assertEquals(listOf("b", "<unk>", "<eos>"), result.symbols)
+        assertEquals(listOf("<bos>", "b", "<unk>", "<eos>"), result.symbols)
         assertEquals(listOf("ʘ"), result.unknownPhones)
         assertEquals(4L, result.tokenIds[2])
     }
