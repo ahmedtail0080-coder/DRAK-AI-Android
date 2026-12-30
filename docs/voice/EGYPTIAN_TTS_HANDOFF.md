@@ -125,6 +125,29 @@ The Kotlin frontend primitive layer received three follow-up commits after the f
 
 The six original failures were:  English hyphen/internal-dot normalization; number attachment to English/Arabic runs; protected numeric separators and English decimal expansion; unknown-IPA reporting; and Arabic article attachment. The source changes address the observed defects and align the two stale expectations; a separate regression case now covers the `للـ` form. Only a fresh run can confirm the combined result.
 
+## 6B. Longest-match IPA parsing — 2026-12-30
+
+### Prior CI result confirmed
+
+For head `81f0cc9110972eb54bce0421da20d244c0d95837`, GitHub Actions completed all gates successfully:
+
+- Workflow `52800514660`: build job succeeded. **511/511** unit tests passed (0 failed, 0 skipped), lint passed, DRAK LLM fixture tests passed, Release variant compilation passed, and the OSV dependency audit passed.
+- Workflow `52800514666`: emulator tests passed on API 27, 29 and 34.
+- The same build run's APK job, published-artifact verification and API 27 install/upgrade job all succeeded. The generated artifact `drakai-release-apk` is artifact ID `18263051096` (8,868,676 bytes); side-by-side test APKs are artifact ID `18263015512`.
+- Important signing scope: the workflow signed these deliverables using the configured persistent **test** key and verified against its reference test-certificate digest. The workflow-dispatch GitHub Release publishing step was skipped. This does not prove a separate production release key was used, and no physical OPPO A3s test was performed.
+
+### Implementation commits for the next frontend primitive
+
+- `aa89c2de1027936f331bf1484e7f01c3b3b36924`: replace the character-by-character IPA scan with longest-match parsing over the checkpoint's exact phone symbols. This keeps multi-code-point checkpoint phones intact and attaches primary/secondary stress to the next vowel token.
+- `cdbf88503623e6353918031e64549d7154daa23e`: expose the pinned consonant (IDs 12–43) and vowel/diphthong (IDs 44–83) ranges in the symbol inventory for explicit parser behavior.
+- `509a6c76cb95ace5fd1d5f48d94b93b1b8138d64`: add regression tests for every multi-code-point inventory phone, affricate gemination, stress across consonants and combining diacritics.
+- `0e2693e78f311c3202e8a6dabe948a0c84217a78`: make consonant gemination duplication null-safe.
+- `40182af212bfc08ff51818d5db4f89e34dedc474`: correct the combining-mark fixture to use a real Unicode combining character.
+
+The parser matches the longest exact inventory entry first (including diphthongs, affricates, r-coloured vowels and syllabic consonants). A separate `ː` duplicates a recognized consonant; long-vowel symbols such as `aː` are matched as one checkpoint token. Stress markers remain pending across consonants and attach to the next recognized vowel/diphthong. Unrecognized bases with combining marks stay together for explicit `<unk>` reporting.
+
+**Verification status:** these new commits are pushed but not yet CI-verified at the time of this handoff update. This is still a frontend primitive, not Python-reference parity: generate gold IPA/token/stress fixtures from the pinned Python implementation and compare exact vectors before claiming parity or connecting ONNX Runtime. Re-run unit tests, lint, Release compile, OSV audit and API 27/29/34 emulator tests against the latest branch head.
+
 ## 7. Claude continuation instruction
 
 Continue from this branch and this document. Do not restart the app project or alter unrelated features. The Egyptian neural repository already publishes the complete acoustic/generator ONNX graph; the remaining major component is the exact text frontend. First create a versioned 84-symbol ID table and gold fixtures from the pinned reference. Then port frontend orchestration, build the exact GPL Cairene eSpeak fork as Android ARM64 JNI with license/source compliance, and port/implement Dizione English G2P. Require exact token/stress-vector parity before adding ONNX Runtime to the app. Then integrate the model lifecycle, SD/app-private storage, offline synthesis and ReplySpeaker. Commit each independently testable stage, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after full end-to-end speech works on API 27 and the OPPO A3s should it be merged into `drak-ai-continue`.
