@@ -9,9 +9,7 @@ from __future__ import annotations
 
 import argparse
 import base64
-import gzip
 import hashlib
-import io
 import json
 from pathlib import Path
 
@@ -94,19 +92,13 @@ def generate(*, baseline: Path, reference_root: Path, output: Path) -> dict:
 
     raw = ("\n".join(rows) + "\n").encode("utf-8")
     output.parent.mkdir(parents=True, exist_ok=True)
-    buffer = io.BytesIO()
-    with gzip.GzipFile(filename="", mode="wb", fileobj=buffer, compresslevel=9, mtime=0) as stream:
-        stream.write(raw)
-    encoded_archive = base64.b64encode(buffer.getvalue()) + b"\n"
-    output.write_bytes(encoded_archive)
+    output.write_bytes(raw)
     return {
         "cases": len(records),
         "phrases": phrase_count,
         "runs": run_count,
-        "raw_bytes": len(raw),
-        "archive_bytes": len(encoded_archive),
-        "raw_sha256": hashlib.sha256(raw).hexdigest(),
-        "archive_sha256": hashlib.sha256(encoded_archive).hexdigest(),
+        "output_bytes": len(raw),
+        "sha256": hashlib.sha256(raw).hexdigest(),
     }
 
 
