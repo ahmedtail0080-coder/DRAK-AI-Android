@@ -129,6 +129,11 @@ object Migrations {
             "INSERT INTO meeting_room_events(meeting_id,seq,ts,kind,participant_id,text,message_id) " +
                 "SELECT meeting_id,msg_id,ts,CASE WHEN is_system=1 THEN 'SYSTEM' WHEN speaker='المدير' THEN 'OWNER' ELSE 'REPLY' END,NULL,text,msg_id FROM messages",
         ),
+        // v12: explicit media price per unit and unit identity on usage rows.
+        listOf(
+            "ALTER TABLE price_catalog ADD COLUMN media_micro_per_unit INTEGER",
+            "ALTER TABLE usage_log ADD COLUMN media_unit TEXT",
+        ),
     )
     val LATEST = steps.size
 }
