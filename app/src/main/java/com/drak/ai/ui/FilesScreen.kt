@@ -24,18 +24,6 @@ import com.drak.ai.files.AudioFileRules
 import com.drak.ai.files.FileSearch
 import com.drak.ai.usage.CostCalculator
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.drak.ai.files.FileSearch
 
 /** File Center: import → local text extraction (nothing leaves the phone) → search with snippets → optional, confirmed question to a provider. */
 @Composable
@@ -163,7 +151,7 @@ private fun AudioTranscriptionPanel(vm: MeetingViewModel) {
     val transcript by vm.audioTranscript.collectAsState()
     var confirmUpload by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.inspectAudio(uri, context.applicationContext)
+        if (uri != null) vm.inspectAudio(uri)
     }
     Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
