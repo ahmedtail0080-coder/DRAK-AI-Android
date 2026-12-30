@@ -184,6 +184,25 @@ The job is deliberately independent from Android build/emulator jobs. A source, 
 
 **Owner handoff:** only treat the asset as downloaded and verified after this job succeeds and the artifact is present. Then download the workflow artifact from the matching run if local access is needed. A successful download/checksum/graph inspection still does not establish working TTS; exact text frontend parity, Android ONNX inference integration and API 27/OPPO A3s audio validation remain separate requirements.
 
+## 6E. Owner-supplied ONNX asset received and locally fingerprinted — 2026-12-30
+
+The owner uploaded `tiny-voca-neural-egyptian-fp32.onnx` from the pinned Hugging Face URL. The exact uploaded file was inspected in the working environment:
+
+- File size: **27,285,164 bytes**.
+- SHA-256: `f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64`.
+- Result: **exact digest match** to the pinned publisher digest and immutable revision `608ae27657690b44f18559a44f68b743e7c5604e`.
+
+A read-only ONNX Protobuf wire-level metadata pass extracted the graph contract from the uploaded bytes:
+
+- Producer: PyTorch 2.15.0; ONNX IR version 8; default-domain opset 17.
+- Inputs: `tokens: int64[1,n_tokens]`, `stress: int64[1,n_tokens]`, `voice: int64[1]`, `speed: float32[1]`.
+- Outputs: `audio: float32[dynamic_audio_dim,n_samples]`, `durations: int64[dynamic_audio_dim,n_tokens]`.
+- Graph: 1,539 nodes and 226 initializers; no external initializer data was declared.
+
+**Important verification boundary:** this confirms the uploaded file's exact pinned SHA-256 and extracts its declared protobuf metadata. The local environment could not resolve package hosts, so Python ONNX Runtime could not be installed here. Therefore this is **not** yet an ONNX Runtime session-open result, ONNX checker result, model inference, waveform, or speech-quality test. The existing CI job in section 6D still needs to complete successfully (or a network-enabled environment must run the verifier with `--inspect-onnx`) to provide the official Runtime contract check.
+
+The model file remains outside Git and outside the APK. Do not commit this 27 MB binary to the application repository. The next implementation work remains exact frontend parity (including 84-symbol ID and stress fixtures), then CPU ONNX Runtime integration behind the TTS engine seam. Do not claim that DRAK can speak with this model until the frontend and runtime are integrated and end-to-end audio has been validated on API 27 and the OPPO A3s.
+
 ## 7. Claude continuation instruction
 
 Continue from this branch and this document. Do not restart the app project or alter unrelated features. The Egyptian neural repository already publishes the complete acoustic/generator ONNX graph; the remaining major component is the exact text frontend. First create a versioned 84-symbol ID table and gold fixtures from the pinned reference. Then port frontend orchestration, build the exact GPL Cairene eSpeak fork as Android ARM64 JNI with license/source compliance, and port/implement Dizione English G2P. Require exact token/stress-vector parity before adding ONNX Runtime to the app. Then integrate the model lifecycle, SD/app-private storage, offline synthesis and ReplySpeaker. Commit each independently testable stage, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after full end-to-end speech works on API 27 and the OPPO A3s should it be merged into `drak-ai-continue`.
