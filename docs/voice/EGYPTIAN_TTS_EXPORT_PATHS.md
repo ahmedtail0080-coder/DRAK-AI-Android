@@ -1,83 +1,83 @@
-# Egyptian TTS — export path decision record
+# Egyptian TTS — export and integration path decision
 
-**Status:** Technical assessment only; no model export has been run and no APK runtime dependency has been added.  
-**Target:** Android 8.1 / API 27, OPPO A3s / Snapdragon 450 / 2 GB RAM.
+**Status:** The full acoustic/generator ONNX graph is already published upstream. No ONNX Runtime has been integrated into DRAK yet.  
+**Target:** OPPO A3s CPH1803, Android 8.1 / API 27, Snapdragon 450, 2 GB RAM.
 
-## Why there are two candidate paths
-
-The selected Egyptian model family has an older source-filter implementation and a newer neural-vocoder implementation.
-
-### Path A — newer neural Egyptian model (quality-first)
+## Preferred path — official Egyptian neural model + its ONNX graph
 
 Model: [oddadmix/tiny-voca-neural-egyptian-code-switching](https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching)
 
-- The model card describes 5,731,159 parameters, two voices, an Egyptian frontend, and an architecture made of a text/acoustic predictor plus a neural waveform generator.
-- The neural ONNX exporter merged into the model repository exports `NeuralVocoder` + the ConvNeXt/Vocos generator. Its exported 27.3 MB graph is not a raw-text TTS model.
-- Remaining work: export the text/acoustic predictor and guarantee that its mel/features, pitch/harmonic inputs and timing are exactly compatible with the neural vocoder. Then validate the full chain against the Python reference.
+- 5,731,159 parameters, about 23 MB checkpoint, two synthetic voices: `arzcs_female` and `arzcs_male`.
+- Published ONNX artifact: `tiny-voca-neural-egyptian-fp32.onnx`, 27.3 MB, opset 17.
+- The ONNX exporter is written for the Egyptian checkpoint/source classes. It wraps the entire acoustic model plus neural generator, not just the final vocoder.
+- The graph accepts `tokens`, `stress`, `voice`, `speed`; it outputs `audio`, `durations`.
+- Dynamic axes support variable token and waveform lengths as declared by the exporter.
+- The graph contains no raw-text frontend. The app must still produce exact 84-symbol IDs and stress values.
 
-This remains the preferred final-quality candidate, provided the full mobile path can be exported and performs well on the target phone.
+### Graph contract
 
-### Path B — older Egyptian source-filter model (complete-graph feasibility check)
-
-The newer Egyptian model card says its acoustic model is the one from the older `oddadmix/tiny-voca-egyptian-code-switching` model, while the older Tiny-Voca architecture uses a source-filter waveform synthesizer. The base Tiny-Voca project by `n4ze3m` publishes an ONNX exporter for a **complete one-utterance source-filter synthesis graph for its own English model**. A later source audit found that this exporter is not directly compatible with the Egyptian checkpoint.
-
-The upstream export contract is explicitly:
-
-| Input | Shape / type | Meaning |
+| Input | Type / shape | Meaning |
 |---|---|---|
-| `tokens` | int64 [1, N] | Phoneme IDs, including edge tokens |
-| `stress` | int64 [1, N] | Stress IDs |
-| `voice` | int64 [1] | Index into the checkpoint's speaker list |
-| `speed` | float32 [1] | Speaking-rate control |
-| `pitch_shift` | float32 [1] | Log-F0 shift |
-| `pitch_range` | float32 [1] | Pitch movement scale |
+| `tokens` | int64 [1, N] | Model token IDs, with BOS/EOS |
+| `stress` | int64 [1, N] | Stress vector aligned to tokens |
+| `voice` | int64 [1] | Speaker index from the checkpoint config |
+| `speed` | float32 [1] | Speed multiplier |
 
-Outputs:
-
-| Output | Shape / type | Meaning |
+| Output | Type / shape | Meaning |
 |---|---|---|
-| `audio` | float32 [1, samples] | Synthesized waveform |
-| `durations` | int64 [1, N] | Frames per token |
+| `audio` | float32 [1, samples] | 24 kHz waveform |
+| `durations` | int64 [1, N] | Predicted duration per token |
 
-This describes the upstream graph contract only. The inspected upstream source at commit `e9965de36e9e869b2b25746736dfbfbc4cf47a79` uses 76 English symbols, English eSpeak/Dizione frontend identity, and `F2`/`M2` voices. The Egyptian model uses 84 symbols, an `arz_frontend` and `arzcs_female`/`arzcs_male`. Upstream `Config` rejects a different vocabulary length, `infer.load_model()` checks the stored frontend fingerprint and then loads weights with `strict=True`. Therefore the unmodified English checkpoint loader/exporter is **not a drop-in Egyptian exporter**. Port/adapt the export graph to the Egyptian repository's own Tiny-Voca fork and its exact checkpoint/config; do not change the symbol count as a shortcut.
+The source code in `code/export_neural_onnx.py` explicitly runs:
+1. embeddings + encoder;
+2. duration predictor and frame expansion;
+3. prosody stack/head;
+4. acoustic stack;
+5. mel head + ConvNeXt neural generator + inverse-STFT synthesis.
 
-The source-filter path is described by the project as potentially more buzzy/robotic than the newer neural generator. Therefore treat it as a feasibility/quality comparator, not an automatic replacement for Path A.
+So the remaining critical integration work is **front-end text-to-token processing**, not re-exporting the acoustic network.
 
-Upstream references:
-- Tiny-Voca model architecture: https://github.com/n4ze3m/tiny-voca/blob/main/docs/model.md
-- Tiny-Voca full ONNX exporter: https://github.com/n4ze3m/tiny-voca/blob/main/src/tiny_voca/export.py
-- Tiny-Voca inference/export instructions: https://github.com/n4ze3m/tiny-voca
-- Egyptian model card: https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching
+## Frontend required before the ONNX graph can speak
 
-## Recommended next technical experiment
+The reference Python path includes:
+- `arz_frontend`: Egyptian normalization, number expansion, lexicon, homograph resolution, gendered address, sandhi and IPA post-processing;
+- exact bundled eSpeak-NG fork with Cairene `arz` voice and `arz_dict`;
+- Dizione English phonemizer and its data for Latin-script/code-switched segments;
+- IPA parsing, punctuation/spacing, stress extraction and mapping into the model's append-only 84-symbol token inventory.
 
-Run an offline CPU export/compatibility experiment **outside the Android app**:
+See `EGYPTIAN_TTS_FRONTEND_AUDIT.md` for the module inventory, JNI/Kotlin architecture, license notes and parity test plan.
 
-1. Obtain the immutable revision and file manifest of the older Egyptian source-filter checkpoint and its exact frontend/config. Do not substitute the newer neural checkpoint.
-2. Inspect the Egyptian repository's bundled `code/tiny_voca/` source, 84-symbol inventory, speaker IDs and frontend fingerprint. Pin the English upstream reference at `n4ze3m/tiny-voca@e9965de36e9e869b2b25746736dfbfbc4cf47a79`.
-3. Instantiate the Egyptian model using its own source classes and verify checkpoint keys/config/frontend. Do not call the unmodified English `load_model()` on Egyptian weights.
-4. Adapt the upstream `Exportable` waveform graph to the Egyptian model classes; export a test ONNX and inspect real input/output names, types, dynamic axes and required opset.
-5. Compare ONNX and Egyptian PyTorch outputs for the 30 utterances, for both voices, using deterministic noise or an equivalent parity method.
-6. Listen to all outputs and compare with the neural model. The older source-filter model is viable only if Egyptian pronunciation and voice quality are acceptable; otherwise continue with Path A.
-7. Only after the graph and quality pass should the Android branch add ONNX Runtime and the Kotlin frontend/runtime adapter.
+## Why the old English exporter audit still exists
 
-## Android runtime considerations
+The separate `n4ze3m/tiny-voca` English/source-filter exporter uses a 76-symbol English inventory, different frontend fingerprint and `F2`/`M2` speaker IDs. It cannot directly load an Egyptian checkpoint. That finding is correct **for that old source-filter path**, but is not a blocker for the official Egyptian neural ONNX artifact, whose exporter uses the Egyptian repository's own model classes, 84-symbol vocabulary and speaker mapping.
 
-- Microsoft publishes the Android ONNX Runtime AAR as `com.microsoft.onnxruntime:onnxruntime-android`; pin a specific tested version, never `latest.release`.
-- Start with CPU execution and one inference thread on the OPPO A3s. Test NNAPI separately: the current ONNX Runtime docs state that NNAPI requires Android 8.1 or higher, and recommend Android 9+ for best performance. Do not assume Snapdragon 450 gets a speedup.
-- The app's current `minSdk` is 27 and must remain unchanged.
-- Use the existing Storage Access Framework model folder selected by the user, with checksum verification and app-private fallback. ORT must receive a valid model path or in-memory bytes; do not pass a SAF content URI as if it were a filesystem path.
-- Keep model loading lazy and release ORT sessions/options/environment appropriately.
+The old source-filter Egyptian model may remain a listening-quality comparator only. Do not spend effort adapting the English exporter unless the official neural ONNX path fails a measured technical or quality gate.
 
-## Decision gate
+## Next implementation sequence
 
-Do not choose Path B merely because it exports. Compare both candidate pipelines on:
-- Egyptian listening quality and intelligibility;
-- end-to-end text-to-audio completeness;
-- model + runtime size;
-- cold start and warm inference on ARM64;
-- peak memory and thermal stability on the OPPO A3s;
-- offline operation after assets have been installed;
-- licensing and source-distribution obligations.
+1. Pin the immutable Egyptian repository revision and download/hash the official checkpoint, ONNX graph, eSpeak fork and frontend assets in a development environment (do not bundle them directly in the APK yet).
+2. Generate gold test fixtures from the Python reference for all 30 canonical corpus sentences: normalized runs, IPA, final token IDs, stress IDs, optional-token positions and speaker indices.
+3. Implement the exact 84-symbol mapping + frontend pipeline in a separate Kotlin module; use JNI to invoke the Cairene eSpeak fork for Arabic G2P and a parity-tested Dizione implementation for English. Audit GPL/Apache/CMUdict licenses before packaging.
+4. Require exact token/stress parity against the Python reference on all fixture cases.
+5. Only then add ONNX Runtime Android, verify the real graph metadata/checksum and compare ONNX output to the reference output.
+6. Add lazy model loading, one-thread CPU baseline, SAF-selected SD storage with app-private fallback, checksum verification, recovery and explicit model removal.
+7. Integrate `ReplySpeaker` without changing its existing speaking lifecycle callbacks. Arabic must not silently fall back to non-Egyptian system speech.
+8. Run API 27 instrumentation, airplane-mode tests, then measure cold/warm load, latency, peak memory and thermal behavior on the OPPO A3s.
 
-**Current conclusion:** Path A remains the intended quality target. Path B is a source-code adaptation/export experiment, not a direct use of the English exporter. Neither path is integrated or validated on the phone yet. See `EGYPTIAN_TTS_EXPORT_COMPATIBILITY_AUDIT.md` for the exact incompatibilities.
+## Decision gates
+
+Do not call it complete until:
+- full Arabic/English frontend produces exact reference token and stress vectors;
+- full local ONNX inference returns audible Egyptian speech for both voice indices;
+- offline generation works after model assets are installed;
+- no raw text or audio is sent to a server by the local path;
+- Android API 27, cancellation, storage removal/reinsert and low-memory handling pass;
+- a human listening review accepts Egyptian pronunciation and naturalness;
+- target-phone latency/memory/thermal measurements are recorded.
+
+## References
+
+- Egyptian model card and artifact list: https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching
+- Egyptian exporter: https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching/blob/608ae27657690b44f18559a44f68b743e7c5604e/code/export_neural_onnx.py
+- Egyptian symbol/token code: https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching/blob/608ae27657690b44f18559a44f68b743e7c5604e/code/tiny_voca/text.py
+- Frontend source map: https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching/tree/608ae27657690b44f18559a44f68b743e7c5604e/code/arz_frontend
