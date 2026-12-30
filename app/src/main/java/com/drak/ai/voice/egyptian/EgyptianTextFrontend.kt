@@ -235,7 +235,9 @@ object EgyptianTextFrontend {
                         // A separate length mark after a consonant means gemination.
                         val previous = phones.lastOrNull()
                         val previousId = previous?.symbol?.let(EgyptianSymbolInventory::idOf)
-                        if (previousId != null && EgyptianSymbolInventory.isConsonantId(previousId)) {
+                        if (previous != null && previousId != null &&
+                            EgyptianSymbolInventory.isConsonantId(previousId)
+                        ) {
                             phones += previous.copy(stress = 0)
                         }
                         offset += "ː".length
