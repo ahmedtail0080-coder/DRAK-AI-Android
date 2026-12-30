@@ -126,3 +126,15 @@ The pinned Python frontend generates an Arabic-only reference fixture for the 30
 The fixture is stored as a deterministic compressed Base64 resource at app/src/test/resources/egyptian_arabic_ipa_golden.tsv.gz.b64. A JVM unit test decompresses it, passes every IPA string through Kotlin's EgyptianTextFrontend.tokenizeIpa(), and compares exact phones, word boundaries and stress values. CI regenerates the plain TSV from the pinned upstream source, decompresses the checked-in Base64/GZIP fixture, and compares the decoded bytes with cmp so compression-library versions cannot create false drift.
 
 **Scope:** this verifies IPA tokenization only. It does not prove raw-text normalization/G2P parity, generated contextual gender tags, English Dizione integration, ONNX audio quality, or Android playback.
+
+
+## Python/Kotlin front-end stage differential
+
+The second golden resource compares the early text front-end stages before phonemization:
+- Unicode normalization and protected number separators;
+- pause punctuation and phrase segmentation;
+- Arabic/English run splitting and article prefixes.
+
+The Python reference is evaluated for all 30 canonical sentences. The checked-in compressed resource is decompressed by CI and compared byte-for-byte with a fresh fixture. A JVM unit test compares the Kotlin normalize(), splitPhrases(), and runs() outputs against those pinned expected values.
+
+This is deliberately a differential test. Any mismatch is a real portability gap to fix before raw-text ONNX inference; it is not evidence that Arabic G2P or contextual lexicon behavior is already complete.

@@ -283,6 +283,21 @@ jobs:
             --espeak-root build/egyptian-espeak-source/build \
             --dizione-data build/egyptian-tts-reference-source/phonemizer \
             --output build/egyptian-tts-reference-golden/EGYPTIAN_TTS_REFERENCE_BASELINE_SHAPE_ONLY.json
+      - name: Verify text-normalize/split/runs fixture generator
+        run: python3 -m unittest discover -s tools/egyptian_tts -p 'test_generate_frontend_stages_golden.py' -v
+      - name: Generate 30-sentence text frontend stage golden vectors and compare fixture
+        run: |
+          python3 tools/egyptian_tts/generate_frontend_stages_golden.py --baseline build/egyptian-tts-reference-golden/EGYPTIAN_TTS_REFERENCE_BASELINE_SHAPE_ONLY.json --reference-root build/egyptian-tts-reference-source --output build/egyptian-tts-reference-golden/egyptian_frontend_stages_golden.tsv
+          python3 - <<'PY'
+          import base64
+          import gzip
+          from pathlib import Path
+          packed = Path("app/src/test/resources/egyptian_frontend_stages_golden.tsv.gz.b64").read_bytes()
+          Path("build/egyptian-tts-reference-golden/egyptian_frontend_stages_checked_in.tsv").write_bytes(
+              gzip.decompress(base64.b64decode(packed))
+          )
+          PY
+          cmp build/egyptian-tts-reference-golden/egyptian_frontend_stages_checked_in.tsv build/egyptian-tts-reference-golden/egyptian_frontend_stages_golden.tsv
       - name: Verify Kotlin IPA tokenizer golden-vector generator
         run: python3 -m unittest discover -s tools/egyptian_tts -p 'test_generate_arabic_ipa_golden.py' -v
       - name: Generate ambiguous-lexicon Arabic IPA vectors and check repository fixture
@@ -329,6 +344,7 @@ jobs:
           path: |
             build/egyptian-tts-reference-golden/EGYPTIAN_TTS_REFERENCE_BASELINE_SHAPE_ONLY.json
             build/egyptian-tts-reference-golden/egyptian_arabic_ipa_golden.tsv
+            build/egyptian-tts-reference-golden/egyptian_frontend_stages_golden.tsv
           if-no-files-found: error
           retention-days: 7
 

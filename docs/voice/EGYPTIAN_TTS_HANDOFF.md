@@ -312,6 +312,26 @@ Added:
 
 **Boundary:** this proves only the IPA-string-to-token/stress parser seam, if the Kotlin JUnit and CI fixture comparison pass. It does not establish complete text frontend parity: normalization, Arabic lexicon/homographs, context-sensitive gender/paradigm tags, phrase assembly, English Dizione full pipeline, ONNX inference from complete Egyptian text, waveform listening, Android app integration, or OPPO A3s performance are still outstanding.
 
+## 6O. Python/Kotlin text-front-end stage differential — 2026-12-30
+
+Added a second pinned reference fixture for the three early text stages, generated from the same immutable Tiny-Voca source:
+
+- 30 canonical input sentences.
+- 43 pause-delimited phrases.
+- 58 language runs (Arabic or English).
+- Per case: original input, Python-normalized input, phrase text/punctuation, run kind/text and optional written-article metadata.
+- The fixture is 3,225 bytes as deterministic GZIP+Base64 (11,446 bytes uncompressed TSV), SHA-256 \`e052acd1c84f230da3c706ad0a2ae30f111b15b0ced0b6d29c3075ffab7ba4a5\`.
+
+Added:
+- \`tools/egyptian_tts/generate_frontend_stages_golden.py\` — runs the pinned Python normalize, split_phrases, and runs functions against the 30-case corpus.
+- \`tools/egyptian_tts/test_generate_frontend_stages_golden.py\` — three tests for run serialization.
+- \`app/src/test/resources/egyptian_frontend_stages_golden.tsv.gz.b64\` — compressed Python expected results.
+- \`app/src/test/java/com/drak/ai/EgyptianFrontendStageGoldenTest.kt\` — JUnit comparison of Kotlin normalization, phrase segmentation, and Arabic/English run classification for every sentence.
+- CI regenerates the plain TSV, decompresses the checked-in resource, and uses cmp to prevent drift. The generated TSV is published with the other short-lived reference artifacts.
+
+**Local verification:** generator produces 30 cases, 43 phrases and 58 runs; all three Python helper tests pass. The Kotlin JUnit test and CI regeneration/cmp still need to pass on the latest branch head before this stage is marked green.
+
+**Scope:** this checks normalization, punctuation segmentation, and run classification only. It does not verify the Arabic eSpeak G2P, contextual gender/homograph rules, English Dizione phoneme generation, token assembly, ONNX synthesis, Android audio or OPPO A3s performance.
 ## 7. Claude continuation instruction
 
 Continue from this branch and this document. Do not restart the app project or alter unrelated features. The Egyptian neural repository already publishes the complete acoustic/generator ONNX graph; the remaining major component is the exact text frontend. First create a versioned 84-symbol ID table and gold fixtures from the pinned reference. Then port frontend orchestration, build the exact GPL Cairene eSpeak fork as Android ARM64 JNI with license/source compliance, and port/implement Dizione English G2P. Require exact token/stress-vector parity before adding ONNX Runtime to the app. Then integrate the model lifecycle, SD/app-private storage, offline synthesis and ReplySpeaker. Commit each independently testable stage, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after full end-to-end speech works on API 27 and the OPPO A3s should it be merged into `drak-ai-continue`.
