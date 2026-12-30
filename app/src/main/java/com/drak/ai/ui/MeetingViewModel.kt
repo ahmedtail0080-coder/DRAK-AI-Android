@@ -1,28 +1,42 @@
-package com.drak.ai.ui
 
+package com.drak.ai.ui
 import android.app.Application
+import android.content.Context
+import android.database.Cursor
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.drak.ai.ai.Charter
 import com.drak.ai.ai.DrakAgent
 import com.drak.ai.ai.ProviderKind
+import com.drak.ai.ai.VoiceStyle
 import com.drak.ai.core.DrakApp
-import com.drak.ai.data.BackupManager
 import com.drak.ai.data.BackupException
+import com.drak.ai.data.BackupManager
+import com.drak.ai.files.AudioFileRules
+import com.drak.ai.files.AudioTranscriptionResult
+import com.drak.ai.files.PendingAudioFile
 import com.drak.ai.meeting.MeetingManager
 import com.drak.ai.meeting.RoomEvent
 import com.drak.ai.meeting.RoomMeetingSummary
-import com.drak.ai.ai.Charter
-import com.drak.ai.ai.VoiceStyle
 import com.drak.ai.model.Ids
 import com.drak.ai.model.Participant
+import com.drak.ai.usage.BudgetDecision
+import com.drak.ai.usage.CallInfo
+import com.drak.ai.usage.UsageSample
 import com.drak.ai.voice.OpenAiVoiceChannel
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     private val c = (app as DrakApp).container
@@ -202,7 +216,20 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 
-    // ---- File Center ------------------------------------------------------------------------------
+        private val _pendingAudio = MutableStateFlow<PendingAudioFile?>(null)
+    val pendingAudio = _pendingAudio.asStateFlow()
+    private val _audioBusy = MutableStateFlow(false)
+    val audioBusy = _audioBusy.asStateFlow()
+    private val _audioError = MutableStateFlow<String?>(null)
+    val audioError = _audioError.asStateFlow()
+    private val _audioWarning = MutableStateFlow<String?>(null)
+    val audioWarning = _audioWarning.asStateFlow()
+    private val _audioBudgetOverrideMessage = MutableStateFlow<String?>(null)
+    val audioBudgetOverrideMessage = _audioBudgetOverrideMessage.asStateFlow()
+    private val _audioTranscript = MutableStateFlow<AudioTranscriptionResult?>(null)
+    val audioTranscript = _audioTranscript.asStateFlow()
+    private var audioOverrideCall: CallInfo? = null
+// ---- File Center ------------------------------------------------------------------------------
     /** Reads a user-picked document (bounded), extracts text locally; nothing is sent anywhere. */
     fun importFile(uri: android.net.Uri, projectId: Long?) {
         viewModelScope.launch {
@@ -256,96 +283,198 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- Images (picked or photographed by the user; sent only after the screen's confirmation) ----
+        // ---- Audio transcription (explicit file consent; no automatic upload) --------------------------------
+    fun inspectAudio(uri: Uri) {
+        if (_audioBusy.value) return
+        _audioError.value = null
+        _audioWarning.value = null
+        _audioTranscript.value = null
+        _audioBudgetOverrideMessage.value = null
+        audioOverrideCall = null
+        viewModelScope.launch {
+            try {
+                val pending = withContext(Dispatchers.IO) {
+                    val app = getApplication<Application>()
+                    runCatching { app.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    var name = uri.lastPathSegment?.substringAfterLast('/')?.take(120)?.ifBlank { null } ?: "audio-file"
+                    var declaredSize: Long? = null
+                    app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val ni = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            val si = cursor.getColumnIndex(OpenableColumns.SIZE)
+                            if (ni >= 0) name = cursor.getString(ni)?.take(120)?.ifBlank { name } ?: name
+                            if (si >= 0 && !cursor.isNull(si)) declaredSize = cursor.getLong(si)
+                        }
+                    }
+                    val mime = AudioFileRules.canonicalMime(name, app.contentResolver.getType(uri))
+                        ?: throw IllegalArgumentException("صيغة الملف غير مدعومة. استخدم MP3 أو M4A أو WAV أو FLAC أو OGG أو WebM أو MP4.")
+                    if (declaredSize != null && !AudioFileRules.validSize(declaredSize!!))
+                        throw IllegalArgumentException("حجم الملف يجب أن يكون أكبر من صفر ولا يتجاوز 25 ميجابايت.")
+                    val actualSize = if (declaredSize != null) declaredSize!! else measureAudioBytes(app, uri)
+                    if (!AudioFileRules.validSize(actualSize))
+                        throw IllegalArgumentException("حجم الملف يجب أن يكون أكبر من صفر ولا يتجاوز 25 ميجابايت.")
+                    val retriever = MediaMetadataRetriever()
+                    val durationMs = try {
+                        retriever.setDataSource(app, uri)
+                        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                    } finally { runCatching { retriever.release() } }
+                    val seconds = AudioFileRules.billableSeconds(durationMs)
+                        ?: throw IllegalArgumentException("تعذّر قراءة مدة الملف الصوتي؛ لم يتم رفعه.")
+                    PendingAudioFile(uri, name, mime, actualSize, seconds)
+                }
+                _pendingAudio.value = pending
+            } catch (e: Exception) {
+                _audioError.value = e.message ?: "تعذّر فحص ملف الصوت."
+            }
+        }
+    }
+
+    fun clearAudio() {
+        if (_audioBusy.value) return
+        _pendingAudio.value = null
+        _audioError.value = null
+        _audioWarning.value = null
+        _audioBudgetOverrideMessage.value = null
+        _audioTranscript.value = null
+        audioOverrideCall = null
+    }
+
+    fun transcribePendingAudio() {
+        val pending = _pendingAudio.value ?: return
+        if (_audioBusy.value) return
+        viewModelScope.launch {
+            val provider = providers.info(Ids.CHATGPT)
+            if (provider == null || !provider.config.enabled || provider.kind != ProviderKind.OPENAI || !provider.hasKey) {
+                _audioError.value = "فعّل مزود OpenAI وأضف مفتاحه من إعدادات المزود قبل تفريغ الصوت."
+                return@launch
+            }
+            val call = CallInfo(
+                providerId = Ids.CHATGPT,
+                providerName = "OpenAI",
+                providerKind = provider.kind.name,
+                model = AudioFileRules.MODEL,
+                isLocal = false,
+                taskId = UUID.randomUUID().toString(),
+            )
+            when (val decision = accountant.precheckMedia(call, pending.durationSeconds, AudioFileRules.AUDIO_SECOND)) {
+                is BudgetDecision.Allow -> {
+                    _audioWarning.value = decision.warning
+                    runAudioTranscription(pending, call, decision.reservation)
+                }
+                is BudgetDecision.NeedsOverride -> {
+                    audioOverrideCall = call
+                    _audioBudgetOverrideMessage.value = decision.reason
+                }
+                is BudgetDecision.Block -> _audioError.value = decision.reason
+            }
+        }
+    }
+
+    fun confirmAudioBudgetOverride() {
+        val pending = _pendingAudio.value ?: return
+        val call = audioOverrideCall ?: return
+        if (_audioBusy.value) return
+        _audioBudgetOverrideMessage.value = null
+        audioOverrideCall = null
+        runAudioWithOverride(pending, call)
+    }
+
+    private fun runAudioWithOverride(pending: PendingAudioFile, call: CallInfo) {
+        viewModelScope.launch {
+            val reservation = accountant.reserveOverride(call)
+            runAudioTranscription(pending, call, reservation)
+        }
+    }
+
+    fun cancelAudioBudgetOverride() {
+        audioOverrideCall = null
+        _audioBudgetOverrideMessage.value = null
+    }
+
+    private suspend fun runAudioTranscription(pending: PendingAudioFile, call: CallInfo, reservation: String) {
+        if (_audioBusy.value) { accountant.release(reservation); return }
+        _audioBusy.value = true
+        _audioError.value = null
+        val requestId = UUID.randomUUID().toString()
+        val startedAt = System.currentTimeMillis()
+        var requestStarted = false
+        try {
+            val bytes = withContext(Dispatchers.IO) { readAudioBytes(getApplication<Application>(), pending.uri) }
+            if (bytes.size.toLong() != pending.sizeBytes)
+                throw IllegalStateException("تغيّر حجم الملف بعد المعاينة؛ أعد اختياره لمراجعة التكلفة.")
+            val audited = db.audit(
+                "file", "audio_transcription", "openai.audio.transcriptions",
+                "USER_APPROVED", "UPLOAD_STARTED",
+                "model=${AudioFileRules.MODEL};bytes=${bytes.size};duration_seconds=${pending.durationSeconds}",
+            )
+            if (!audited) throw IllegalStateException("تعذّر تسجيل موافقة الرفع في سجل التدقيق؛ لم يتم إرسال الملف.")
+            requestStarted = true
+            val response = withTimeout(180_000L) {
+                withContext(Dispatchers.IO) { providers.transcribeOpenAi(bytes, pending.fileName, pending.mimeType) }
+            }
+            val sample = UsageSample(
+                mediaUnits = pending.durationSeconds,
+                mediaUnit = AudioFileRules.AUDIO_SECOND,
+                source = "openai.audio.transcriptions.duration_estimate",
+            )
+            accountant.record(reservation, call, requestId, startedAt, "OK", listOf(sample))
+            db.audit("file", "audio_transcription", "openai.audio.transcriptions", "USER_APPROVED", "COMPLETED",
+                "model=${AudioFileRules.MODEL};duration_seconds=${pending.durationSeconds};transcript_chars=${response.text.length}")
+            _audioTranscript.value = AudioTranscriptionResult(
+                fileName = pending.fileName, durationSeconds = pending.durationSeconds,
+                text = response.text, truncated = response.truncated,
+                referenceEstimateMicroUsd = AudioFileRules.referenceEstimateMicroUsd(pending.durationSeconds),
+            )
+        } catch (cancelled: CancellationException) {
+            if (requestStarted) {
+                accountant.record(reservation, call, requestId, startedAt, "UNKNOWN", emptyList(), "تم إلغاء الطلب بعد بدء الرفع؛ حالة المعالجة والفوترة لدى المزود غير معروفة.")
+                db.audit("file", "audio_transcription", "openai.audio.transcriptions", "USER_APPROVED", "UNKNOWN", "request_cancelled_after_upload_started")
+            } else accountant.release(reservation)
+            throw cancelled
+        } catch (e: Exception) {
+            if (requestStarted) {
+                accountant.record(reservation, call, requestId, startedAt, "FAILED", emptyList(), e.javaClass.simpleName)
+                db.audit("file", "audio_transcription", "openai.audio.transcriptions", "USER_APPROVED", "FAILED", "model=${AudioFileRules.MODEL};error=${e.javaClass.simpleName}")
+            } else accountant.release(reservation)
+            _audioError.value = e.message ?: "فشل تفريغ الصوت. قد تكون حالة الطلب غير معروفة إذا بدأ الرفع بالفعل."
+        } finally { _audioBusy.value = false }
+    }
+
+    private fun measureAudioBytes(app: Application, uri: Uri): Long {
+        val input = app.contentResolver.openInputStream(uri) ?: throw IllegalArgumentException("تعذّر فتح الملف.")
+        input.use { stream ->
+            val buffer = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > AudioFileRules.MAX_BYTES) throw IllegalArgumentException("الحد الأقصى لملف الصوت 25 ميجابايت.")
+            }
+            return total
+        }
+    }
+
+    private fun readAudioBytes(app: Application, uri: Uri): ByteArray {
+        val input = app.contentResolver.openInputStream(uri) ?: throw IllegalArgumentException("تعذّر فتح الملف.")
+        input.use { stream ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > AudioFileRules.MAX_BYTES) throw IllegalArgumentException("تجاوز الملف الحد الأقصى أثناء القراءة.")
+                output.write(buffer, 0, count)
+            }
+            if (total == 0) throw IllegalArgumentException("ملف الصوت فارغ.")
+            return output.toByteArray()
+        }
+    }
+// ---- Images (picked or photographed by the user; sent only after the screen's confirmation) ----
     val pendingImage = MutableStateFlow<com.drak.ai.model.ImagePart?>(null)
     val imageAnswer = MutableStateFlow<FileAnswer?>(null)
-    /** Meeting image is one-shot and memory-only; it is never persisted into the meeting database. */
-    val pendingMeetingImage = MutableStateFlow<com.drak.ai.model.ImagePart?>(null)
-    fun supportsMeetingImages(providerId: String): Boolean = providers.info(providerId)?.caps?.images == true
-    fun meetingImageDestination(providerId: String): String = providers.info(providerId)?.let {
-        "${it.config.displayName} (${it.kind.label})"
-    } ?: providerId
-    fun clearMeetingImageForRoom() { pendingMeetingImage.value = null }
-    /** Document extraction is local-only; only the bounded extracted text may be sent after a separate confirmation. */
-    val pendingMeetingDocument = MutableStateFlow<com.drak.ai.model.MeetingDocumentPart?>(null)
-    fun clearMeetingDocumentForRoom() { pendingMeetingDocument.value = null }
-
-    fun loadMeetingDocumentForRoom(uri: Uri) {
-        viewModelScope.launch {
-            val prepared = withContext(Dispatchers.IO) {
-                runCatching {
-                    val resolver = getApplication<Application>().contentResolver
-                    val mime = resolver.getType(uri)
-                    var name = "document"
-                    // A few SAF providers omit DISPLAY_NAME or reject metadata queries; keep a safe fallback name.
-                    runCatching {
-                        resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                            val column = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                            if (column >= 0 && cursor.moveToFirst()) name = cursor.getString(column) ?: name
-                        }
-                    }
-                    if (name.isBlank()) name = "document"
-                    val limits = com.drak.ai.files.Limits(maxChars = MEETING_DOCUMENT_SEND_LIMIT)
-                    val bytes = resolver.openInputStream(uri)!!.use { input ->
-                        val out = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(16 * 1024)
-                        var total = 0L
-                        var count: Int
-                        while (input.read(buffer).also { count = it } > 0) {
-                            total += count
-                            require(total <= limits.maxBytes) {
-                                "الملف يتجاوز حد غرفة الاجتماع البالغ ${limits.maxBytes / 1024 / 1024} ميغابايت"
-                            }
-                            out.write(buffer, 0, count)
-                        }
-                        out.toByteArray()
-                    }
-                    val extracted = com.drak.ai.files.FileExtract.extract(name, mime, bytes, limits)
-                    require(extracted.supported && extracted.text.isNotBlank()) {
-                        extracted.note ?: "لم يُستخرج نص قابل للاستخدام من الملف"
-                    }
-                    com.drak.ai.model.MeetingDocumentPart(
-                        name = name.take(160),
-                        text = extracted.text.take(MEETING_DOCUMENT_SEND_LIMIT),
-                        truncated = extracted.truncated || extracted.text.length > MEETING_DOCUMENT_SEND_LIMIT,
-                        note = extracted.note,
-                    )
-                }
-            }
-            prepared.onSuccess {
-                pendingMeetingDocument.value = it
-                notice.value = "اُستخرج نص الملف محليًا؛ لن يُرسل إلا بعد موافقتك."
-            }.onFailure {
-                notice.value = "تعذّر تجهيز ملف الاجتماع: ${it.message?.take(140)}"
-            }
-        }
-    }
-    fun loadMeetingImageForRoom(uri: Uri) {
-        viewModelScope.launch {
-            val prepared = withContext(Dispatchers.IO) {
-                try {
-                    getApplication<Application>().contentResolver.openInputStream(uri)!!.use { input ->
-                        val out = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(16 * 1024)
-                        var total = 0
-                        var count: Int
-                        while (input.read(buffer).also { count = it } > 0) {
-                            total += count
-                            require(total <= com.drak.ai.files.ImagePrep.MAX_INPUT) { "الصورة أكبر من الحد المسموح" }
-                            out.write(buffer, 0, count)
-                        }
-                        com.drak.ai.files.ImagePrep.prepare(out.toByteArray())
-                    }
-                } catch (e: Exception) { Result.failure(e) }
-            }
-            prepared.onSuccess {
-                pendingMeetingImage.value = it
-                notice.value = "الصورة جاهزة لغرفة الاجتماع؛ لن تُرسل قبل تأكيدك."
-            }.onFailure {
-                notice.value = "تعذّر تجهيز صورة الاجتماع: ${it.message?.take(100)}"
-            }
-        }
-    }
     val screenShare get() = c.screenShare
     /** Takes one still frame from the active screen-share session and queues it as the pending image (nothing is sent). */
     fun attachScreenFrame() {
@@ -468,6 +597,5 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-const val MEETING_DOCUMENT_SEND_LIMIT = 20_000
 const val FILE_SEND_LIMIT = 30_000
 const val MAX_RESTORE_BYTES = 64L * 1024 * 1024
