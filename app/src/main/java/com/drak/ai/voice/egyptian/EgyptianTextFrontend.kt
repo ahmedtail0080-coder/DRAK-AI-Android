@@ -134,7 +134,8 @@ object EgyptianTextFrontend {
 
     fun runs(phrase: String): List<EgyptianTextRun> {
         val result = mutableListOf<EgyptianTextRun>()
-        for (originalWord in phrase.trim().split(whitespace).filter { it.isNotEmpty() }) {
+        val normalizedPhrase = normalize(phrase)
+        for (originalWord in normalizedPhrase.split(whitespace).filter { it.isNotEmpty() }) {
             val articleMatch = articleToken.matchEntire(originalWord)
             if (articleMatch != null) {
                 val prefix = articleMatch.groupValues[1].ifEmpty { articleMatch.groupValues[3] }
@@ -168,7 +169,7 @@ object EgyptianTextFrontend {
 
             val last = result.lastOrNull()
             if (last != null && last.article == null && last.text.isNotEmpty() && last.kind == kind) {
-                result[result.lastIndex] = last.copy(text = "\${last.text} $word")
+                result[result.lastIndex] = last.copy(text = "${last.text} $word")
             } else {
                 val pendingArticle = if (last != null && last.text.isEmpty() && last.article != null) {
                     result.removeAt(result.lastIndex).article
