@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drak.ai.meeting.RoomEvent
+import com.drak.ai.meeting.RoomMeetingSummary
 import com.drak.ai.model.Ids
 import com.drak.ai.model.Message
 
@@ -42,6 +43,69 @@ fun RoomLogDialog(events: List<RoomEvent>, nameOf: (String) -> String, onOpenMes
                         Text(e.text.take(200), fontSize = 12.sp)
                     }
                 }
+            }
+        },
+    )
+}
+
+@Composable
+fun RoomHistoryDialog(
+    meetings: List<RoomMeetingSummary>,
+    selectedMeetingId: Long?,
+    events: List<RoomEvent>,
+    nameOf: (String) -> String,
+    onSelectMeeting: (Long) -> Unit,
+    onBack: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val selected = meetings.firstOrNull { it.id == selectedMeetingId }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(selected?.topic?.ifBlank { "اجتماع بدون عنوان" } ?: "سجلات الاجتماعات المحفوظة") },
+        text = {
+            if (selected == null) {
+                if (meetings.isEmpty()) Text("لا توجد سجلات اجتماعات محفوظة بعد.")
+                else LazyColumn(
+                    Modifier.heightIn(max = 420.dp).testTag("drak-room-history"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(meetings, key = { it.id }) { meeting ->
+                        Column(
+                            Modifier.fillMaxWidth().clickable { onSelectMeeting(meeting.id) }.padding(vertical = 8.dp),
+                        ) {
+                            Text(meeting.topic.ifBlank { "اجتماع بدون عنوان" }, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(
+                                "${android.text.format.DateFormat.format("yyyy-MM-dd HH:mm", meeting.startedAt)} • ${meeting.eventCount} حدث",
+                                fontSize = 10.sp,
+                            )
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            } else if (events.isEmpty()) {
+                Text("لا توجد أحداث محفوظة في هذا الاجتماع.")
+            } else {
+                LazyColumn(
+                    Modifier.heightIn(max = 420.dp).testTag("drak-room-history-events"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(events, key = { it.seq }) { event ->
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(
+                                "${clock(event.timestamp)} • ${event.participantId?.let(nameOf) ?: event.kind.label} • ${event.kind.label}",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(event.text.take(600), fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row {
+                if (selected != null) TextButton(onClick = onBack) { Text("رجوع") }
+                TextButton(onClick = onClose) { Text("إغلاق") }
             }
         },
     )
