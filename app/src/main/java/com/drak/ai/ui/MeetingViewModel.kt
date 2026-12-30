@@ -10,7 +10,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.drak.ai.ai.Charter
 import com.drak.ai.ai.DrakAgent
-import com.drak.ai.ai.Ids
 import com.drak.ai.ai.ProviderKind
 import com.drak.ai.ai.VoiceStyle
 import com.drak.ai.core.DrakApp
@@ -32,6 +31,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
