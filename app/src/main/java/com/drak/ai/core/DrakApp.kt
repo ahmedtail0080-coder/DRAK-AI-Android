@@ -2,6 +2,7 @@ package com.drak.ai.core
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import com.drak.ai.data.DrakDb
 import com.drak.ai.usage.UnknownCostPolicy
 import com.drak.ai.usage.UsageAccountant
@@ -29,6 +30,12 @@ class AppContainer(val app: Application) {
     val db by lazy { DrakDb(app, anchor = AuditAnchor(KeystoreMacKey("drak_audit_anchor_hmac"), PrefsAnchorStorage(app))) }
     val keys by lazy { KeyStore(app) }
     val sdMemory by lazy { com.drak.ai.storage.SdMemoryService(app, db) }
+    /** Verified local Egyptian ONNX model cache; reuses the user-selected SAF SD tree when available. */
+    val egyptianModelStore by lazy {
+        com.drak.ai.voice.egyptian.EgyptianModelStore(app) {
+            runCatching { db.getSetting("sd.tree")?.takeIf { it.isNotBlank() }?.let(Uri::parse) }.getOrNull()
+        }
+    }
     val core by lazy { CoreController(appScope) }
     val apps by lazy { AndroidAppCatalog(app) }
     val accountant by lazy {
