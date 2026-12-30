@@ -77,8 +77,9 @@ def expected_shapes(settings: dict[str, Any]) -> dict[str, tuple[int, ...]]:
             shapes[f"gru__bias_ih_l{layer}{suffix}"] = (3 * hidden,)
             shapes[f"gru__bias_hh_l{layer}{suffix}"] = (3 * hidden,)
         input_width = 2 * hidden
-    shapes["out__weight"] = (symbols, 2 * hidden)
-    shapes["out__bias"] = (symbols,)
+    # Dizione reserves output class 0 for CTC blank; CMU symbols use IDs 1..N.
+    shapes["out__weight"] = (symbols + 1, 2 * hidden)
+    shapes["out__bias"] = (symbols + 1,)
     return shapes
 
 

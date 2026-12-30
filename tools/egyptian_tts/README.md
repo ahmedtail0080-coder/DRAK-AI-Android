@@ -105,3 +105,6 @@ The pinned Dizione unknown-word network has 458,682 float32 parameters and is se
 The exporter writes `dizione-g2p-weights.f32le`, a JSON configuration, and a tensor manifest containing stable tensor ordering, shapes, byte offsets and SHA-256 digests. It rejects unexpected tensor names/shapes, non-finite values and non-empty output directories. CI also generates reference predictions for 22 representative English words, including ChatGPT, OpenAI, iPhone, Android and Cairo.
 
 This is the unknown-word spelling-to-CMU-phone network only. It does not include the English dictionary, text normalizer, phrase/homograph rules, morphology, aligner or phone conversion stage. Those are the next separate Kotlin-port tasks.
+
+
+**CTC output detail:** the neural output layer has 70 classes for 69 CMUdict symbols because class 0 is the CTC blank. The exporter validates this extra output row explicitly; Dizione's greedy decoder removes blank and repeated labels.

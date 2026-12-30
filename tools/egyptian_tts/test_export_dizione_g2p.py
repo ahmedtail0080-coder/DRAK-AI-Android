@@ -32,8 +32,9 @@ def tiny_fixture(source: Path):
             shapes[f"gru__bias_ih_l{layer}{suffix}"] = (381,)
             shapes[f"gru__bias_hh_l{layer}{suffix}"] = (381,)
         input_width = 254
-    shapes["out__weight"] = (2, 254)
-    shapes["out__bias"] = (2,)
+    # Output class 0 is CTC blank, followed by the two CMU fixture symbols.
+    shapes["out__weight"] = (3, 254)
+    shapes["out__bias"] = (3,)
     settings["parameters"] = sum(int(np.prod(shape)) for shape in shapes.values())
     source.mkdir(parents=True, exist_ok=True)
     (source / "g2p.json").write_text(json.dumps(settings), encoding="utf-8")

@@ -323,3 +323,6 @@ Added `tools/egyptian_tts/export_dizione_g2p.py` to export NPZ tensors in a fixe
 Added `generate_dizione_g2p_vectors.py` to produce 22 pinned Python reference predictions (meeting, OpenAI, ChatGPT, iPhone, Android, Ahmed, Cairo and other unknown words). CI now publishes the portable weights/config/manifest and reference vectors as `dizione-english-g2p-portable` for 7 days.
 
 **Boundary:** this export does not yet run inside Kotlin or Android. It only prepares the Dizione neural fallback. The dictionary, text normalization, phrase handling, homographs, morphology, aligner and CMU-to-IPA conversion remain separate parts of the Dizione pipeline.
+
+
+The first export attempt correctly rejected an apparent output tensor mismatch: the G2P config lists 69 CMU phones but the trained projection has 70 output classes. Source inspection of Dizione's CTC decoder shows class 0 is the blank label and classes 1..69 map to the CMU phone list. Updated the expected projection shape to `(len(symbols)+1, 2*hidden)` and adjusted the synthetic fixture. This preserves the exact reference decoder contract rather than dropping or reshaping model weights.
