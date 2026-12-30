@@ -287,12 +287,12 @@ jobs:
         run: python3 -m unittest discover -s tools/egyptian_tts -p 'test_export_dizione_g2p.py' -v
       - name: Export portable Dizione unknown-word G2P weights
         run: |
-          python3 tools/egyptian_tts/export_dizione_g2p.py \\
-            --phonemizer-dir build/egyptian-tts-reference-source/phonemizer \\
+          python3 tools/egyptian_tts/export_dizione_g2p.py \
+            --phonemizer-dir build/egyptian-tts-reference-source/phonemizer \
             --output-dir build/dizione-g2p-portable
-          python3 tools/egyptian_tts/generate_dizione_g2p_vectors.py \\
-            --phonemizer-dir build/egyptian-tts-reference-source/phonemizer \\
-            --code-root build/egyptian-tts-reference-source/code \\
+          python3 tools/egyptian_tts/generate_dizione_g2p_vectors.py \
+            --phonemizer-dir build/egyptian-tts-reference-source/phonemizer \
+            --code-root build/egyptian-tts-reference-source/code \
             --output build/dizione-g2p-portable/DIZIONE_G2P_REFERENCE_VECTORS.json
       - name: Publish portable Dizione G2P weights and reference vectors
         uses: actions/upload-artifact@v4
