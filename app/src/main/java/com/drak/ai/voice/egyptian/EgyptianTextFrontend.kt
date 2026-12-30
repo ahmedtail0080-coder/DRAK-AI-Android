@@ -84,7 +84,7 @@ object EgyptianTextFrontend {
                 else -> match.value
             }
         }
-        text = Regex("ـ(?!\\s*[A-Za-z0-9])").replace(text, "")
+        text = Regex("(?<!ال)ـ(?!\\s*[A-Za-z0-9])").replace(text, "")
         text = trailingDoublePlus.replace(text, " plus plus")
         text = surroundedPlus.replace(text, " plus ")
         text = englishAnd.replace(text, " and ").replace("&", " و ")
@@ -258,7 +258,7 @@ object EgyptianTextFrontend {
                     result += EgyptianIpaPhone("i", optional = true)
                 }
             }
-            else -> throw IllegalArgumentException("Unsupported Egyptian article form: \${article.article}")
+            else -> throw IllegalArgumentException("Unsupported Egyptian article form: ${article.article}")
         }
         result += EgyptianIpaPhone(if (firstPhone in sunEnglishOnsets) firstPhone else "l")
         return result
