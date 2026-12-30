@@ -37,24 +37,34 @@ Facts stated by the model card:
 
 Official model card: https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching
 
-## 3. Critical ONNX distinction — do not skip this
+## 3. ONNX model availability and actual graph boundary
 
-There is a merged Hugging Face change that adds:
+A mobile-oriented ONNX export is already published in the Egyptian model repository. The earlier notes incorrectly described it as a standalone neural vocoder. Source inspection of the merged `code/export_neural_onnx.py` shows that its `ExportableNeural.forward(tokens, stress, voice, speed)` includes the full trained acoustic path plus the neural waveform generator:
 
-- Exporter commit: `a564d6b761d347053c801a5ceb3437d10785b549`
-- ONNX file commit: `80ec5c9a0297ea6c03c41e5eb78ef979c4b20b37`
-- Artifact: `tiny-voca-neural-egyptian-fp32.onnx`, 27.3 MB.
+1. token/stress/voice embeddings and text encoder;
+2. duration prediction and frame expansion;
+3. prosody prediction;
+4. acoustic stack;
+5. mel head, ConvNeXt generator and inverse-STFT waveform synthesis.
 
-The exporter change explicitly describes the exported graph as `NeuralVocoder` + ConvNeXt/Vocos waveform generator. It does **not** establish that the complete text-to-speech pipeline is exported. The source model's normal inference path still includes the acoustic/text model and the Arabic/English frontend. Therefore:
+Published artifact:
+- `tiny-voca-neural-egyptian-fp32.onnx`, 27.3 MB;
+- opset 17;
+- standard real ONNX operations, no custom ONNX ops claimed by the exporter;
+- inputs `tokens: int64[1,N]`, `stress: int64[1,N]`, `voice: int64[1]`, `speed: float32[1]`;
+- outputs `audio: float32[1,samples]`, `durations: int64[1,N]`;
+- dynamic axes for token count, output samples and durations.
 
-**Do not wire this one ONNX file as if it accepts raw Arabic text or represents the complete TTS model.** Inspect its actual input/output tensor contract and source inference code. The next engineering task is to export/port the remaining acoustic model and frontend, or build a validated split pipeline whose outputs are tensor-compatible with this vocoder.
+The ONNX graph is **phoneme-sequence-to-waveform**, not raw-text-to-waveform. It contains the acoustic model and neural generator, but it does not contain the Egyptian/English text frontend that creates the 84-symbol token IDs and stress vector. DRAK does not need to re-export the acoustic model before starting Android integration; it must pin, checksum and verify the existing graph, then implement the missing frontend.
 
-The merged PR discussion reports ARM64 benchmarks for the vocoder test: FP32 ONNX 27.3 MB, 88.8 ms at one thread and 41.1 ms at four threads for its stated test input, with exact tested duration parity and 99.8 dB waveform SNR. These are not measurements on the OPPO A3s and must not be presented as device results.
+Source revision inspected: `608ae27657690b44f18559a44f68b743e7c5604e`. Exporter file was introduced in commit `715ae05`. The Hugging Face model-card sentence saying "no ONNX export is included" is stale/inconsistent with the current repository file list and merged exporter; use the actual committed artifact and source code as the technical reference.
+
+The exporter discussion reports ARM64 performance and waveform parity for its benchmark input. Those measurements are not OPPO A3s measurements and must not be presented as target-device results.
 
 References:
+- Model card/file listing: https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching
+- Exporter source: https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching/blob/608ae27657690b44f18559a44f68b743e7c5604e/code/export_neural_onnx.py
 - Exporter discussion: https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching/discussions/1
-- Exporter commit: https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching/commit/a564d6b761d347053c801a5ceb3437d10785b549
-- ONNX artifact commit: https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching/commit/80ec5c9a0297ea6c03c41e5eb78ef979c4b20b37
 
 ## 4. Required architecture for DRAK
 
@@ -65,12 +75,12 @@ Keep the app runtime Kotlin/Android. No Python interpreter or PyTorch runtime in
    - Match the model's 84-symbol inventory and token IDs exactly; never invent a new phoneme ordering.
    - Preserve Arabic diacritization, stress, gemination, Egyptian numbers and the `الـ` article behavior.
    - Build/port the required Cairene `arz` eSpeak fork for Android ARM64 if that remains the selected GPL-compliant route. Resolve GPL source/license obligations before distributing the binary. Stock eSpeak voice data is not a substitute.
-2. **Acoustic prediction**
-   - Inspect checkpoint/config and source `tiny_voca_neural` / `tiny_voca` inference path.
-   - Export the text/acoustic prediction path to ONNX (or another documented Android-compatible representation) and validate every tensor boundary against Python reference outputs.
-3. **Waveform synthesis**
-   - Integrate the matching ONNX vocoder with ONNX Runtime Android only after its real input/output tensor contract has been confirmed.
-   - Prefer FP32 as a baseline; the published dynamic INT8 result was smaller but slower on the reported ARM64 test. Re-evaluate on the target device.
+2. **Existing acoustic ONNX graph**
+   - Pin the Egyptian model revision and verify the published `tiny-voca-neural-egyptian-fp32.onnx` artifact SHA-256 before use.
+   - Add a host-side contract/parity check against the exact checkpoint using tokens, stress and both voice IDs.
+3. **Android ONNX runtime**
+   - Integrate the full phoneme-to-waveform graph through ONNX Runtime Android after confirming the actual downloaded graph's input/output metadata and opset.
+   - Start with CPU execution and one thread; profile FP32 and only then evaluate quantization/NNAPI on OPPO A3s. Published ARM64 numbers are not this phone's performance.
 4. **Storage and lifecycle**
    - Store downloaded model assets in the app-private area or a user-selected SAF folder on SD; do not assume removable SD can be used as a normal filesystem path.
    - Use immutable revision URLs, SHA-256 verification, temporary files + atomic finalization, free-space checks, download progress, retry/resume and clear model-removal controls.
@@ -97,9 +107,10 @@ Keep the app runtime Kotlin/Android. No Python interpreter or PyTorch runtime in
 - **Step 1:** Architecture and source/license handoff documented in commit `81b6939640c4dad608666ebb20eedf5c5f3b47c3`.
 - **Step 2:** Added the 30-sentence Egyptian regression corpus in `docs/voice/EGYPTIAN_TTS_TEST_CORPUS.md` (commit `9b87ffd14f232d75ede73e3406fea0a6903079fe`). It covers colloquial forms, negation, numbers, the `مية` homograph, Arabic-English code switching, names, commands and long mixed sentences.
 - **Step 3:** Compared export strategies in `docs/voice/EGYPTIAN_TTS_EXPORT_PATHS.md` (initial commit `1877163adcb2734695fe2dd665ccf75b6843e507`, compatibility correction commit `9dbf080c315978cf4f67fdfb32e7a300f8a49ada`). The full source-filter ONNX wrapper in upstream Tiny-Voca is for its own English model and cannot load the Egyptian weights unchanged.
-- **Step 4:** Added `docs/voice/EGYPTIAN_TTS_EXPORT_COMPATIBILITY_AUDIT.md` (commit `7b8c6703202d078bd783353fbc146ceb14d2a7f6`). Static code inspection pinned upstream Tiny-Voca at `e9965de36e9e869b2b25746736dfbfbc4cf47a79` and confirmed the direct compatibility blockers: 76 vs 84 symbols, English vs Egyptian frontend fingerprint, F2/M2 vs arzcs voices, and strict checkpoint validation. The next step must adapt the exporter to the Egyptian model's own source fork.
-- **Not done yet:** no TTS runtime code changed, no ONNX model added to the Android app, no Egyptian checkpoint downloaded or loaded, no ONNX model generated, no APK built for this feature, no corpus audio generated/scored, and no OPPO device test performed.
+- **Step 4:** Added `docs/voice/EGYPTIAN_TTS_EXPORT_COMPATIBILITY_AUDIT.md` (commit `7b8c6703202d078bd783353fbc146ceb14d2a7f6`). This correctly shows that the unmodified English/source-filter exporter is not a drop-in loader for an Egyptian checkpoint; however, it is not the preferred route because the Egyptian neural repository already includes its own compatible full acoustic ONNX exporter and artifact.
+- **Step 5:** Added `docs/voice/EGYPTIAN_TTS_FRONTEND_AUDIT.md` (commit `07419d41051c66653f8eaeb8d6862273bd6a5510`). Static inspection confirmed the official ONNX graph includes the text/acoustic predictor and neural generator, while the Egyptian/English frontend remains outside the graph. It documents the exact 84-symbol token boundary, `arz_frontend`, eSpeak-NG `arz`, Dizione, JNI/Kotlin split and parity tests.
+- **Not done yet:** no TTS runtime code changed; no ONNX model or frontend assets added to the Android app; no Egyptian checkpoint loaded in the DRAK build environment; no end-to-end Android audio generated/scored; no APK built for this feature; no OPPO device test performed.
 
 ## 7. Claude continuation instruction
 
-Continue from this branch and this document. Do not restart the app project and do not alter unrelated features. First obtain the immutable Egyptian source-filter model revision and inspect its bundled `code/tiny_voca/` fork, checkpoint/config, symbol inventory and frontend. Adapt the full-graph source-filter ONNX exporter to those exact Egyptian model classes rather than using the English loader. Then validate against the Egyptian PyTorch reference and 30-sentence corpus. Commit each smallest independently testable stage to this branch, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after the entire end-to-end pipeline works should it be merged into `drak-ai-continue`. Never claim Egyptian offline speech is complete until the acceptance criteria above are satisfied.
+Continue from this branch and this document. Do not restart the app project or alter unrelated features. The Egyptian neural repository already publishes the complete acoustic/generator ONNX graph; the remaining major component is the exact text frontend. First create a versioned 84-symbol ID table and gold fixtures from the pinned reference. Then port frontend orchestration, build the exact GPL Cairene eSpeak fork as Android ARM64 JNI with license/source compliance, and port/implement Dizione English G2P. Require exact token/stress-vector parity before adding ONNX Runtime to the app. Then integrate the model lifecycle, SD/app-private storage, offline synthesis and ReplySpeaker. Commit each independently testable stage, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after full end-to-end speech works on API 27 and the OPPO A3s should it be merged into `drak-ai-continue`.
