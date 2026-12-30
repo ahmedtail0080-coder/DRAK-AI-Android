@@ -103,9 +103,44 @@ class MeetingManager(
     )
     val memberActivity: StateFlow<Map<String, MeetingMemberActivity>> = _memberActivity.asStateFlow()
 
-    private fun setMemberActivity(id: String, activity: MeetingMemberActivity) {
-        _memberActivity.update { it + (id to activity) }
+    private val _events = MutableStateFlow<List<RoomEvent>>(emptyList())
+    /** Unified ordered log of the live meeting (messages, participant state changes, voice). */
+    val events: StateFlow<List<RoomEvent>> = _events.asStateFlow()
+    private val _turnTimes = MutableStateFlow<Map<String, TurnTimes>>(emptyMap())
+    val turnTimes: StateFlow<Map<String, TurnTimes>> = _turnTimes.asStateFlow()
+    private val eventSeq = AtomicLong(1)
+
+    private fun record(kind: RoomEventKind, participantId: String?, text: String, messageId: Long? = null) {
+        val event = RoomEvent(eventSeq.getAndIncrement(), System.currentTimeMillis(), kind, participantId, text, messageId)
+        _events.update { (it + event).takeLast(ROOM_LOG_LIMIT) }
     }
+
+    /** Every live state change goes through here so the log and the turn times cannot drift from what the cards show. */
+    private fun transition(change: (Map<String, MeetingMemberActivity>) -> Map<String, MeetingMemberActivity>) {
+        var before: Map<String, MeetingMemberActivity>
+        var after: Map<String, MeetingMemberActivity>
+        do {
+            before = _memberActivity.value
+            after = change(before)
+        } while (!_memberActivity.compareAndSet(before, after))
+        after.forEach { (id, state) ->
+            if (before[id] == state) return@forEach
+            val now = System.currentTimeMillis()
+            _turnTimes.update { times ->
+                val old = times[id] ?: TurnTimes()
+                when (state) {
+                    MeetingMemberActivity.WAITING -> times - id
+                    MeetingMemberActivity.THINKING -> times + (id to TurnTimes(now))
+                    MeetingMemberActivity.DONE, MeetingMemberActivity.FAILED, MeetingMemberActivity.STOPPED ->
+                        if (old.startedAt != null && old.endedAt == null) times + (id to old.copy(endedAt = now)) else times
+                    else -> times
+                }
+            }
+            record(RoomEventKind.STATE, id, state.logLabel())
+        }
+    }
+
+    private fun setMemberActivity(id: String, activity: MeetingMemberActivity) = transition { it + (id to activity) }
 
     /** Allow AIs to answer each other after the manager's message. */
     @Volatile var debate: Boolean = false
@@ -129,6 +164,8 @@ class MeetingManager(
     fun start(topic: String) {
         stop()
         _messages.value = emptyList()
+        _events.value = emptyList()
+        _turnTimes.value = emptyMap()
         _memberActivity.value = currentParticipants.filterNot { it.isManager }.associate { participant ->
             participant.id to if (_enabled.value[participant.id] == true) MeetingMemberActivity.READY else MeetingMemberActivity.DISABLED
         }
@@ -156,7 +193,7 @@ class MeetingManager(
             return
         }
         val selected = order.mapTo(HashSet()) { it.id }
-        _memberActivity.update { current ->
+        transition { current ->
             currentParticipants.filterNot { it.isManager }.associate { participant ->
                 participant.id to when {
                     _enabled.value[participant.id] != true -> MeetingMemberActivity.DISABLED
@@ -180,7 +217,7 @@ class MeetingManager(
     fun interrupt() {
         job?.cancel()
         job = null
-        _memberActivity.update { current ->
+        transition { current ->
             current.mapValues { (_, state) ->
                 if (state == MeetingMemberActivity.WAITING || state == MeetingMemberActivity.THINKING || state == MeetingMemberActivity.SPEAKING)
                     MeetingMemberActivity.STOPPED else state
@@ -281,8 +318,10 @@ class MeetingManager(
                     core?.begin("meeting", com.drak.ai.orb.CoreState.SPEAKING)
                     val heard = voice.speakAndHear(reply, p.voice)
                     replace(msg.copy(heardText = heard))
+                    record(RoomEventKind.VOICE, p.id, "انتهى تشغيل صوت الرد", msg.id)
                 } catch (e: CancellationException) { throw e
                 } catch (e: Exception) {
+                    record(RoomEventKind.VOICE, p.id, "تعذّر الصوت", msg.id)
                     system("فشل الصوت (${e.message?.take(120)}); تُمرَّر الرسالة نصيًا.")
                 }
             }
@@ -308,6 +347,10 @@ class MeetingManager(
 
     private fun add(m: Message) {
         _messages.update { it + m }
+        record(
+            when { m.isSystem -> RoomEventKind.SYSTEM; m.speakerId == Ids.MANAGER -> RoomEventKind.OWNER; else -> RoomEventKind.REPLY },
+            if (m.isSystem || m.speakerId == Ids.MANAGER) null else m.speakerId, m.text, m.id,
+        )
         runCatching { store?.saveMessage(meetingId, m) }
     }
 
