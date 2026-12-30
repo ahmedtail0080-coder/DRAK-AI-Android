@@ -6,6 +6,10 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.drak.ai.meeting.MeetingStore
+import com.drak.ai.meeting.RoomEvent
+import com.drak.ai.meeting.RoomEventKind
+import com.drak.ai.meeting.RoomMeetingSummary
+import com.drak.ai.meeting.ROOM_LOG_LIMIT
 import com.drak.ai.model.Message
 import com.drak.ai.usage.*
 import com.drak.ai.security.AnchorStatus
@@ -45,6 +49,68 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
             },
             SQLiteDatabase.CONFLICT_REPLACE,
         )
+    }
+
+    override fun saveEvent(meetingId: Long, event: RoomEvent) {
+        if (meetingId < 0L) return
+        val d = writableDatabase
+        d.beginTransaction()
+        try {
+            d.insertWithOnConflict(
+                "meeting_room_events", null,
+                ContentValues().apply {
+                    put("meeting_id", meetingId); put("seq", event.seq); put("ts", event.timestamp)
+                    put("kind", event.kind.name)
+                    event.participantId?.let { put("participant_id", it) } ?: putNull("participant_id")
+                    put("text", event.text)
+                    event.messageId?.let { put("message_id", it) } ?: putNull("message_id")
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+            d.execSQL(
+                "DELETE FROM meeting_room_events WHERE meeting_id=? AND seq NOT IN " +
+                    "(SELECT seq FROM meeting_room_events WHERE meeting_id=? ORDER BY seq DESC LIMIT $ROOM_LOG_LIMIT)",
+                arrayOf(meetingId.toString(), meetingId.toString()),
+            )
+            d.setTransactionSuccessful()
+        } finally { d.endTransaction() }
+    }
+
+    override fun listRoomMeetings(limit: Int): List<RoomMeetingSummary> {
+        val safeLimit = limit.coerceIn(1, 100)
+        return readableDatabase.rawQuery(
+            "SELECT m.id,COALESCE(m.topic,''),COALESCE(m.started_at,0),COUNT(e.seq) " +
+                "FROM meetings m JOIN meeting_room_events e ON e.meeting_id=m.id " +
+                "WHERE m.kind='LEGACY' GROUP BY m.id ORDER BY m.id DESC LIMIT $safeLimit",
+            null,
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) add(RoomMeetingSummary(c.getLong(0), c.getString(1), c.getLong(2), c.getInt(3)))
+            }
+        }
+    }
+
+    override fun loadRoomEvents(meetingId: Long, limit: Int): List<RoomEvent> {
+        val safeLimit = limit.coerceIn(1, ROOM_LOG_LIMIT)
+        return readableDatabase.rawQuery(
+            "SELECT seq,ts,kind,participant_id,text,message_id FROM meeting_room_events " +
+                "WHERE meeting_id=? ORDER BY seq DESC LIMIT $safeLimit",
+            arrayOf(meetingId.toString()),
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val kind = RoomEventKind.values().firstOrNull { it.name == c.getString(2) } ?: RoomEventKind.SYSTEM
+                    add(RoomEvent(
+                        seq = c.getLong(0),
+                        timestamp = c.getLong(1),
+                        kind = kind,
+                        participantId = c.getString(3),
+                        text = c.getString(4) ?: "",
+                        messageId = if (c.isNull(5)) null else c.getLong(5),
+                    ))
+                }
+            }.asReversed()
+        }
     }
 
     /** Plain-text export of the latest meeting log. */
@@ -390,6 +456,7 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
         try {
             val a = arrayOf(id.toString())
             d.delete("meeting_calls", "meeting_id=?", a); d.delete("meeting_members", "meeting_id=?", a)
+            d.delete("meeting_room_events", "meeting_id=?", a)
             d.delete("messages", "meeting_id=?", a); d.delete("meetings", "id=?", a)
             d.setTransactionSuccessful()
         } finally { d.endTransaction() }
@@ -558,7 +625,7 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
         val db = writableDatabase
         db.beginTransaction()
         try {
-            listOf("settings", "memories", "notes", "tasks", "chat_messages", "messages", "meeting_calls", "meeting_members", "meetings",
+            listOf("settings", "memories", "notes", "tasks", "chat_messages", "meeting_room_events", "messages", "meeting_calls", "meeting_members", "meetings",
                 "conv_messages", "conversations", "project_tasks", "project_events", "project_checkpoints", "projects", "memory_blocks").forEach { db.delete(it, null, null) }
             // v1-v3 backups predate lesson backup support; preserve current lessons when restoring them.
             if (s.lessons != null) db.delete("lessons", null, null)
@@ -612,6 +679,11 @@ class DrakDb(context: Context, name: String = "drak_meetings.db", private val an
                     put("source", m.source); put("topic", m.topic); m.expiresAt?.let { put("expires_at", it) }; m.updatedAt?.let { put("updated_at", it) } }) }
                 w.blocks.forEach { b -> db.insertWithOnConflict("memory_blocks", null, ContentValues().apply { put("pattern", b) }, SQLiteDatabase.CONFLICT_IGNORE) }
             }
+            // Rebuild transcript entries for restored backups. Older backup formats contain messages, not event transitions.
+            db.execSQL(
+                "INSERT OR REPLACE INTO meeting_room_events(meeting_id,seq,ts,kind,participant_id,text,message_id) " +
+                    "SELECT meeting_id,msg_id,ts,CASE WHEN is_system=1 THEN 'SYSTEM' WHEN speaker='المدير' THEN 'OWNER' ELSE 'REPLY' END,NULL,text,msg_id FROM messages",
+            )
             s.structured.forEach { b ->
                 // a backup taken mid-run cannot contain a live meeting: it is restored as INTERRUPTED with unknown in-flight calls
                 val rec = if (b.meeting.status == MeetingStatus.RUNNING) b.meeting.copy(status = MeetingStatus.INTERRUPTED, stopReason = "APP_STOPPED") else b.meeting
