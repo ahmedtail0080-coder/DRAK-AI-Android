@@ -236,6 +236,30 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  egyptian-reference-source:
+    name: Fetch pinned Egyptian frontend reference source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned Hugging Face Hub client
+        run: python3 -m pip install --disable-pip-version-check --no-input "huggingface_hub==2.8.0"
+      - name: Fetch immutable Python frontend, Dizione and Cairene eSpeak source
+        run: |
+          python3 tools/egyptian_tts/fetch_reference_source.py --output build/egyptian-tts-reference-source
+          test -s build/egyptian-tts-reference-source/SOURCE_MANIFEST.json
+          test -s build/egyptian-tts-reference-source/SHA256SUMS.txt
+          cat build/egyptian-tts-reference-source/SOURCE_INFO.txt
+      - name: Publish pinned reference source bundle (inspection only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: egyptian-tts-reference-source
+          path: build/egyptian-tts-reference-source/
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: publish GitHub Release
     if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true

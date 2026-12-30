@@ -1,35 +1,39 @@
-# Egyptian Tiny-Voca ONNX asset verifier
+# Egyptian Tiny-Voca asset and reference-source tooling
 
-This developer-side helper acquires the **pinned** Egyptian model artifact and checks its SHA-256 before making the destination visible. It does not place weights in the Android APK and does not execute synthesis.
+## Verify the owner-supplied ONNX file
 
-## Download and verify
+The owner uploaded the model and its SHA-256 was independently recomputed. Exact result:
 
-From the repository root:
+- File: `tiny-voca-neural-egyptian-fp32.onnx`
+- Size: `27,285,164` bytes
+- SHA-256: `f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64`
 
-    python3 tools/egyptian_tts/verify_model_asset.py
-
-The default output is ignored by Git:
-
-    build/egyptian-tts/tiny-voca-neural-egyptian-fp32.onnx
-
-Choose another location with --output PATH. The tool uses the immutable upstream revision in verify_model_asset.py, streams in bounded chunks, enforces a 40 MiB ceiling, checks the pinned SHA-256, and uses an atomic replacement only after successful verification. A failed or interrupted download leaves an existing destination untouched and removes its temporary .part file.
-
-## Verify an existing file
+To verify a local copy:
 
     python3 tools/egyptian_tts/verify_model_asset.py \
-      --verify-existing build/egyptian-tts/tiny-voca-neural-egyptian-fp32.onnx
+      --verify-existing /path/to/tiny-voca-neural-egyptian-fp32.onnx
 
-## Inspect the ONNX graph metadata (optional)
+Add `--inspect-onnx` only where Python ONNX Runtime is installed. The inspection opens the graph and validates metadata; it does not run inference or synthesize speech.
 
-Install Python ONNX Runtime, then add --inspect-onnx to either command:
+## Fetch the exact Python frontend reference
 
-    python3 -m pip install onnxruntime
-    python3 tools/egyptian_tts/verify_model_asset.py \
-      --verify-existing build/egyptian-tts/tiny-voca-neural-egyptian-fp32.onnx \
-      --inspect-onnx
+The next Android frontend step must be compared against the upstream source from the model's immutable revision, not a guessed or unrelated Arabic phonemizer.
 
-Inspection checks the expected input/output names, tensor types and ranks. It opens the graph but deliberately does **not** run inference or synthesize audio.
+    python3 -m pip install huggingface_hub==2.8.0
+    python3 tools/egyptian_tts/fetch_reference_source.py
+
+Default output:
+
+    build/egyptian-tts-reference-source/
+
+The script downloads only `README.md`, `config.json`, `code/**`, `phonemizer/**`, and `espeak-ng-arz.tar.gz` from revision `608ae27657690b44f18559a44f68b743e7c5604e`. It verifies required components exist and emits:
+
+- `SOURCE_MANIFEST.json`: pinned repository/revision and per-file SHA-256/byte counts.
+- `SHA256SUMS.txt`: a conventional per-file checksum list.
+- `SOURCE_INFO.txt`: concise provenance and licensing boundary.
+
+GitHub Actions also fetches this exact snapshot and publishes it as the temporary artifact `egyptian-tts-reference-source` for 7 days. The archive is a reference/inspection artifact only; it is not added to the APK or the application repository.
 
 ## Important boundary
 
-The file is a phoneme/stress-to-waveform graph, not a raw-text TTS frontend. Egyptian and English text-to-phoneme parity against the pinned Python implementation is still required before adding ONNX Runtime to the Android app. Do not treat successful asset verification as working Egyptian speech.
+The source-acquisition tests validate the manifest and required-path checks only. They do not prove Kotlin/Python frontend parity. The existing Kotlin code is still a partial primitive; Arabic G2P, contextual Egyptian lexicon/homograph handling, gendered address, and English Dizione integration must be ported from this pinned source and compared on golden IPA/token/stress vectors before ONNX Runtime is connected to `ReplySpeaker`.

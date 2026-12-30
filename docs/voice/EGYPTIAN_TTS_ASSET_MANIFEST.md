@@ -1,7 +1,7 @@
 # Egyptian TTS — pinned asset manifest
 
-**Purpose:** Reproducible source identity and expected integrity metadata for the official Egyptian neural TTS assets.  
-**Manifest status:** Metadata only. The ONNX download was not completed in this work session, so its SHA-256 below is the publisher's repository metadata value, not a locally recomputed digest.
+**Updated:** 2026-12-30  
+**Purpose:** Reproducible source identity and expected integrity metadata for the official Egyptian neural TTS assets.
 
 ## Model source
 
@@ -19,13 +19,13 @@
 
 ## Asset records
 
-| Asset | Approximate size | Immutable source URL | Expected integrity |
+| Asset | Approximate size | Immutable source URL | Integrity/status |
 |---|---:|---|---|
-| `tiny-voca-neural-egyptian-fp32.onnx` | 27.3 MB | `https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching/resolve/608ae27657690b44f18559a44f68b743e7c5604e/tiny-voca-neural-egyptian-fp32.onnx` | SHA-256: `f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64` |
-| `tiny-voca-neural-egyptian-code-switching.pt` | about 23 MB | Same repository/revision | Not recorded yet; do not download as a production dependency unless a Python reference tool is needed |
-| `espeak-ng-arz.tar.gz` | 54.1 MB compressed | Same repository/revision | Not recorded yet; source is GPL-3.0 and must be reviewed before packaging |
-| `code/arz_frontend/**` | source modules | Same repository/revision | Pin whole-revision commit; verify per-file hashes when producing the Android source bundle |
-| `code/dizione/**` and `phonemizer/**` | source + data | Same repository/revision | Pin whole-revision commit; include CMUdict's separate license notice |
+| `tiny-voca-neural-egyptian-fp32.onnx` | 27.3 MB | `https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching/resolve/608ae27657690b44f18559a44f68b743e7c5604e/tiny-voca-neural-egyptian-fp32.onnx` | **Owner-uploaded file SHA-256 independently matched:** `f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64`; size `27,285,164` bytes |
+| `tiny-voca-neural-egyptian-code-switching.pt` | about 23 MB | Same repository/revision | Not acquired; not an Android runtime dependency |
+| `espeak-ng-arz.tar.gz` | about 54.1 MB compressed | Same repository/revision | Source acquisition is automated in CI; GPL-3.0; not packaged in this step |
+| `code/arz_frontend/**` | source modules | Same repository/revision | Exact source snapshot acquisition is automated in CI |
+| `code/dizione/**` and `phonemizer/**` | source + data | Same repository/revision | Exact source snapshot acquisition is automated in CI; review CMUdict's separate license notice |
 
 ## Download and install requirements
 
@@ -45,8 +45,6 @@
 - Text frontend is not included in the ONNX file. The 84-symbol IDs and stress vector must be produced by the matching `arzcs-1` frontend before inference.
 - The ONNX graph is an acoustic-model-plus-neural-generator graph, not a standalone vocoder and not a raw-text endpoint.
 
-## Integrity source
+## Verification boundary
 
-The ONNX file page reports the SHA-256 above and says the Xet object is approximately 27.3 MB. The local download attempt in the current engineering session failed before bytes were obtained, so no locally computed checksum or ONNX Runtime smoke test is claimed.
-
-Source: https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching/blob/main/tiny-voca-neural-egyptian-fp32.onnx
+The uploaded ONNX file's size and SHA-256 are verified. A read-only Protobuf metadata inspection was also recorded in the handoff, but this is not an ONNX Runtime session-open result, model inference, or audio test. Those remain required on a network-enabled CI runner. The Python frontend, Cairene eSpeak source, and Dizione source are not yet part of the Android app.

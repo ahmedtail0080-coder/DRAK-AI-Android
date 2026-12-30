@@ -203,6 +203,31 @@ A read-only ONNX Protobuf wire-level metadata pass extracted the graph contract 
 
 The model file remains outside Git and outside the APK. Do not commit this 27 MB binary to the application repository. The next implementation work remains exact frontend parity (including 84-symbol ID and stress fixtures), then CPU ONNX Runtime integration behind the TTS engine seam. Do not claim that DRAK can speak with this model until the frontend and runtime are integrated and end-to-end audio has been validated on API 27 and the OPPO A3s.
 
+## 6F. Pinned Python frontend source acquisition — 2026-12-30
+
+The ONNX model file is now owner-supplied and its exact SHA-256 is verified (section 6E). The next dependency for a truthful Kotlin port is the matching Python reference source, not another hand-written approximation.
+
+Added `tools/egyptian_tts/fetch_reference_source.py` to fetch the exact upstream revision `608ae27657690b44f18559a44f68b743e7c5604e`. It requests only:
+
+- `code/**`, including `arz_frontend`, `tiny_voca`, `tiny_voca_neural.py`, and Dizione;
+- `phonemizer/**` and its phonemizer data/license files;
+- `espeak-ng-arz.tar.gz`, the GPL-3.0 Cairene eSpeak-NG fork source;
+- `README.md` and `config.json`.
+
+The helper validates the presence of the required source components and generates a deterministic sorted file manifest with byte sizes and SHA-256 hashes. It removes Hugging Face local-download bookkeeping before manifesting. Four new standard-library unit tests cover required-path validation, missing components, sorted checksum manifest generation, cache exclusion, and provenance output.
+
+A separate GitHub Actions job installs `huggingface_hub==2.8.0`, fetches the immutable source snapshot, and uploads `egyptian-tts-reference-source` for 7 days. This avoids committing upstream source archives or GPL source into the Android app repo. The artifact is a source-inspection handoff only; it does not run G2P, compile JNI, execute ONNX, or generate speech.
+
+**Local verification:** the four new source-bundle tests pass. The full suite (including the existing model-asset tests) is still required in Actions. The Actions run is not complete until the artifact is visible and the source manifest is inspected.
+
+**Next exact implementation milestone after source artifact retrieval:**
+1. Inspect and map the pinned `arz_frontend`, Dizione, and `tiny_voca` text orchestration APIs.
+2. Run the official Python reference on the existing 30-sentence corpus and save golden per-run IPA, token IDs, and stress IDs for both voice IDs where the frontend is speaker-independent.
+3. Port the reference steps in dependency order, preserving Arabic normalizer/lexicon/homograph/gender rules, the Cairene eSpeak fork, and Dizione English G2P.
+4. Add strict Kotlin-vs-Python vector tests. Do not claim parity from Kotlin-only unit tests or from inventory round-trip tests.
+5. Only after exact frontend parity, add Android ONNX Runtime CPU inference and wire it to `ReplySpeaker`.
+
+**Current boundary:** this is source-acquisition infrastructure, not a working Egyptian TTS engine. No raw-text-to-audio path exists in DRAK yet, and the owner’s OPPO A3s has not been tested.
 ## 7. Claude continuation instruction
 
 Continue from this branch and this document. Do not restart the app project or alter unrelated features. The Egyptian neural repository already publishes the complete acoustic/generator ONNX graph; the remaining major component is the exact text frontend. First create a versioned 84-symbol ID table and gold fixtures from the pinned reference. Then port frontend orchestration, build the exact GPL Cairene eSpeak fork as Android ARM64 JNI with license/source compliance, and port/implement Dizione English G2P. Require exact token/stress-vector parity before adding ONNX Runtime to the app. Then integrate the model lifecycle, SD/app-private storage, offline synthesis and ReplySpeaker. Commit each independently testable stage, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after full end-to-end speech works on API 27 and the OPPO A3s should it be merged into `drak-ai-continue`.
