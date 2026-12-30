@@ -84,7 +84,7 @@ object EgyptianTextFrontend {
                 else -> match.value
             }
         }
-        text = Regex("(?<!ال)ـ(?!\\s*[A-Za-z0-9])").replace(text, "")
+        text = Regex("(?<!ال)(?<!لل)ـ(?!\\s*[A-Za-z0-9])").replace(text, "")
         text = trailingDoublePlus.replace(text, " plus plus")
         text = surroundedPlus.replace(text, " plus ")
         text = englishAnd.replace(text, " and ").replace("&", " و ")
