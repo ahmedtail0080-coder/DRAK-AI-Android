@@ -97,6 +97,17 @@ class EgyptianTextFrontendTest {
         )
     }
 
+    @Test fun mergesFollowingEnglishWordsIntoOneArticleRun() {
+        assertEquals(
+            listOf(EgyptianTextRun(EgyptianRunKind.ENGLISH, "AI model", EgyptianArticlePrefix("", "ال"))),
+            EgyptianTextFrontend.runs("الـ AI model"),
+        )
+        assertEquals(
+            listOf(EgyptianTextRun(EgyptianRunKind.ENGLISH, "web page", EgyptianArticlePrefix("و", "ال"))),
+            EgyptianTextFrontend.runs("والـ web page"),
+        )
+    }
+
     @Test fun attachesConjunctionAndPrepositionToEnglishArticle() {
         assertEquals(
             listOf(EgyptianTextRun(EgyptianRunKind.ENGLISH, "email", EgyptianArticlePrefix("ب", "ال"))),
