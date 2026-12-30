@@ -13,6 +13,13 @@ data class RoomEvent(
 )
 
 /** Real start/end of a participant's latest turn. [endedAt] stays null while the turn is running. */
+data class RoomMeetingSummary(
+    val id: Long,
+    val topic: String,
+    val startedAt: Long,
+    val eventCount: Int,
+)
+
 data class TurnTimes(val startedAt: Long? = null, val endedAt: Long? = null) {
     val durationMs: Long? get() = if (startedAt != null && endedAt != null) (endedAt - startedAt).coerceAtLeast(0) else null
 }
