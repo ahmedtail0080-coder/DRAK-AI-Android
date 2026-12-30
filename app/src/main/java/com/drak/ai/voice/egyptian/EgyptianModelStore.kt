@@ -45,9 +45,10 @@ class EgyptianModelStore(
         .build(),
     private val downloadUrl: String = MODEL_URL,
     private val expectedSha256: String = EgyptianOnnxContract.MODEL_SHA256,
+    private val modelDirectoryOverride: File? = null,
 ) {
     private val appContext = context.applicationContext
-    private val modelDir = File(appContext.filesDir, "models/egyptian")
+    private val modelDir = modelDirectoryOverride ?: File(appContext.filesDir, "models/egyptian")
     private val modelFile = File(modelDir, MODEL_FILE_NAME)
     private val partFile = File(modelDir, "$MODEL_FILE_NAME.part")
     private val _state = MutableStateFlow<EgyptianModelState>(EgyptianModelState.Idle)
@@ -61,7 +62,7 @@ class EgyptianModelStore(
             require(modelDir.isDirectory && modelDir.canWrite()) { "مساحة التطبيق غير قابلة للكتابة" }
 
             if (isVerified(modelFile)) {
-                mirrorToSelectedSdIfMissing()
+                runCatching { mirrorToSelectedSdIfMissing() }
                 _state.value = EgyptianModelState.Ready
                 return@withContext modelFile
             }
@@ -69,7 +70,7 @@ class EgyptianModelStore(
             // Prefer a previously saved SD copy, but never trust it without re-hashing.
             if (importFromSelectedSd()) {
                 _state.value = EgyptianModelState.Ready
-                mirrorToSelectedSdIfMissing()
+                runCatching { mirrorToSelectedSdIfMissing() }
                 return@withContext modelFile
             }
 
@@ -132,13 +133,13 @@ class EgyptianModelStore(
 
     private fun importFromSelectedSd(): Boolean {
         val tree = selectedTree() ?: return false
-        if (!hasPersistedPermission(tree)) return false
-        val source = findInTree(tree, MODEL_FILE_NAME) ?: return false
         modelDir.mkdirs()
         partFile.delete()
         val digest = MessageDigest.getInstance("SHA-256")
         var total = 0L
         try {
+            if (!hasPersistedPermission(tree)) return false
+            val source = findInTree(tree, MODEL_FILE_NAME) ?: return false
             appContext.contentResolver.openInputStream(source)?.use { raw ->
                 copyVerifiedStream(raw, partFile, digest) { count -> total = count }
             } ?: return false

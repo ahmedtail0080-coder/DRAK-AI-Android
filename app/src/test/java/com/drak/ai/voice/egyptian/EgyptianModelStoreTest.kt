@@ -1,12 +1,13 @@
 package com.drak.ai.voice.egyptian
 
 import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import android.content.ContextWrapper
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -18,13 +19,13 @@ class EgyptianModelStoreTest {
         val server = MockWebServer()
         server.enqueue(MockResponse().setBody(MODEL_BYTES.toString(Charsets.UTF_8)))
         server.start()
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val dir = File(context.filesDir, "model-store-test-${System.nanoTime()}")
+        val root = createTempDir(prefix = "drak-model-store-")
         val store = EgyptianModelStore(
-            context = context,
+            context = TestContext(root),
             selectedTree = { null },
             downloadUrl = server.url("/model").toString(),
             expectedSha256 = sha256(MODEL_BYTES),
+            modelDirectoryOverride = root,
         )
         try {
             val first = store.ensureAvailable()
@@ -34,8 +35,7 @@ class EgyptianModelStoreTest {
             assertEquals(1, server.requestCount)
             assertEquals(EgyptianModelState.Ready, store.state.value)
         } finally {
-            File(context.filesDir, "models/egyptian/${EgyptianModelStore.MODEL_FILE_NAME}").delete()
-            dir.deleteRecursively()
+            root.deleteRecursively()
             server.shutdown()
         }
     }
@@ -45,31 +45,37 @@ class EgyptianModelStoreTest {
         val server = MockWebServer()
         server.enqueue(MockResponse().setBody("tampered-model"))
         server.start()
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val destination = File(context.filesDir, "models/egyptian/${EgyptianModelStore.MODEL_FILE_NAME}")
-        destination.parentFile?.mkdirs()
+        val root = createTempDir(prefix = "drak-model-store-")
+        val destination = File(root, EgyptianModelStore.MODEL_FILE_NAME)
         val original = "previous-copy".toByteArray()
         destination.writeBytes(original)
         val store = EgyptianModelStore(
-            context = context,
+            context = TestContext(root),
             selectedTree = { null },
             downloadUrl = server.url("/model").toString(),
             expectedSha256 = sha256(MODEL_BYTES),
+            modelDirectoryOverride = root,
         )
         try {
             var failed = false
             try { store.ensureAvailable() } catch (_: IllegalArgumentException) { failed = true }
             assertTrue("tampered download must be rejected", failed)
             assertArrayEquals(original, destination.readBytes())
-            assertEquals(false, File(destination.parentFile, "${destination.name}.part").exists())
+            assertFalse(File(root, "${destination.name}.part").exists())
         } finally {
-            destination.delete()
+            root.deleteRecursively()
             server.shutdown()
         }
     }
 
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private class TestContext(root: File) : ContextWrapper(null) {
+        private val files = root
+        override fun getApplicationContext(): Context = this
+        override fun getFilesDir(): File = files
+    }
 
     private companion object {
         val MODEL_BYTES = "tiny-test-onnx-payload".toByteArray()
