@@ -104,21 +104,6 @@ class MeetingViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val _pendingAudio = MutableStateFlow<PendingAudioFile?>(null)
-    val pendingAudio = _pendingAudio.asStateFlow()
-    private val _audioBusy = MutableStateFlow(false)
-    val audioBusy = _audioBusy.asStateFlow()
-    private val _audioError = MutableStateFlow<String?>(null)
-    val audioError = _audioError.asStateFlow()
-    private val _audioWarning = MutableStateFlow<String?>(null)
-    val audioWarning = _audioWarning.asStateFlow()
-    private val _audioBudgetOverrideMessage = MutableStateFlow<String?>(null)
-    val audioBudgetOverrideMessage = _audioBudgetOverrideMessage.asStateFlow()
-    private val _audioTranscript = MutableStateFlow<AudioTranscriptionResult?>(null)
-    val audioTranscript = _audioTranscript.asStateFlow()
-    private var audioOverrideCall: CallInfo? = null
-
-
 
     /** Refresh the meeting roster after adding, deleting or enabling a provider. */
     fun refreshMeetingParticipants(): Boolean {
