@@ -56,4 +56,10 @@ object EgyptianSymbolInventory {
 
     /** Phones are IDs 12..83; unknown is a special token but is treated as a phone by the reference. */
     fun isPhoneId(id: Int): Boolean = id == UNKNOWN_ID || id in 12 until VOCAB_SIZE
+
+    /** Consonant phones occupy the pinned checkpoint range 12..43. */
+    fun isConsonantId(id: Int): Boolean = id in 12..43
+
+    /** Vowels, diphthongs and r-coloured vowels occupy the pinned range 44..83. */
+    fun isVowelId(id: Int): Boolean = id in 44 until VOCAB_SIZE
 }
