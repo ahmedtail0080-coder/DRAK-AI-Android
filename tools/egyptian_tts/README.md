@@ -108,3 +108,12 @@ This is the unknown-word spelling-to-CMU-phone network only. It does not include
 
 
 **CTC output detail:** the neural output layer has 70 classes for 69 CMUdict symbols because class 0 is the CTC blank. The exporter validates this extra output row explicitly; Dizione's greedy decoder removes blank and repeated labels.
+
+
+## Kotlin Dizione G2P implementation and parity test
+
+DizioneUnknownWordG2P.kt implements the pinned two-layer bidirectional GRU and CTC greedy decoder in Kotlin, including NFKD spelling normalization, slot/letter embeddings, SHA-256-verified little-endian float32 weight loading, exact tensor-shape/order validation and CTC blank/repeat collapse.
+
+The optional CI parity test loads the exported Python weights/config/manifest plus 22 Python reference predictions and compares every Kotlin CMU phone sequence exactly. It runs in the dedicated dizione-kotlin-parity job, after the reference-source job has published the weights and vectors.
+
+This proves only Dizione's unknown-word spelling-to-CMU G2P stage. It does not yet implement the full English Dizione pipeline, CMU-to-IPA conversion or Egyptian mixed-run orchestration.

@@ -326,3 +326,21 @@ Added `generate_dizione_g2p_vectors.py` to produce 22 pinned Python reference pr
 
 
 The first export attempt correctly rejected an apparent output tensor mismatch: the G2P config lists 69 CMU phones but the trained projection has 70 output classes. Source inspection of Dizione's CTC decoder shows class 0 is the blank label and classes 1..69 map to the CMU phone list. Updated the expected projection shape to `(len(symbols)+1, 2*hidden)` and adjusted the synthetic fixture. This preserves the exact reference decoder contract rather than dropping or reshaping model weights.
+
+
+## 6M. Kotlin Dizione unknown-word G2P implementation — 2026-12-30
+
+Added app/src/main/java/com/drak/ai/voice/egyptian/DizioneUnknownWordG2P.kt. It mirrors the pinned code/dizione/g2p.py path:
+
+- NFKD + lowercase spelling normalization, known-letter filtering and apostrophe trimming;
+- two slot embeddings per letter;
+- two bidirectional GRU layers using the checkpoint's reset/update/new gate ordering;
+- output projection with the extra class-0 CTC blank;
+- greedy CTC repeat/blank collapse to CMUdict symbols with stress digits;
+- strict file, revision, config, parameter-count, tensor-order, tensor-shape, offsets, float32, per-tensor SHA-256 and whole-weight SHA-256 validation before inference.
+
+Added DizioneUnknownWordG2PTest.kt, which loads the exact exported weight/config/manifest and compares Kotlin predictions against all records in the pinned Python reference JSON. It also checks non-Latin input returns no CMU phones. The test is skipped in ordinary app builds unless DRAK_DIZIONE_G2P_DIR is supplied.
+
+A dedicated CI job, dizione-kotlin-parity, downloads the weight artifact produced by the Python reference job and runs this test on the repository's Android/Kotlin project.
+
+**Boundary:** the Kotlin engine is a component-level unknown-word G2P implementation. It is not yet wired into the Dizione frontend or the app. The lexicon, text normalization, abbreviations, morphology, homographs, phrase rules and CMU-to-model-IPA conversion remain separate steps. Exact parity remains unconfirmed until the new CI job passes.
