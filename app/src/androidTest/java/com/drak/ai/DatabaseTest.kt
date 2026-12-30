@@ -8,6 +8,7 @@ import com.drak.ai.model.Message
 import com.drak.ai.meeting.RoomEvent
 import com.drak.ai.meeting.RoomEventKind
 import com.drak.ai.meeting.ROOM_LOG_LIMIT
+import com.drak.ai.usage.*
 import com.drak.ai.learning.Lesson
 import com.drak.ai.learning.LessonRights
 import com.drak.ai.learning.LessonStage
