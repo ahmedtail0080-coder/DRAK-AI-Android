@@ -276,6 +276,21 @@ Corrected the generator to load the pinned `code/tiny_voca/text.py` module direc
 
 **Verified locally after correction:** the full pinned frontend ran again successfully: 30/30 canonical sentences, 1,414 tokens, zero unknown phones, including Dizione English paths and the Cairene `arz` voice. This local baseline still runs with `ARZ_LEXICON=off`; generated context lexicon remains disabled.
 
+
+## 6J. Cairene eSpeak JNI bridge and Android ARM64 build — 2026-12-30
+
+Added a minimal JNI bridge under tools/egyptian_tts/android_jni/:
+
+- CMake compiles the pinned eSpeak-ng source statically into libdrak_egyptian_espeak.so.
+- Java-native methods initialize the data directory, select the exact arz voice, convert an Arabic-only run to IPA with espeak_TextToPhonemes, and shut down the global instance safely.
+- A mutex serializes eSpeak global state; input length is bounded; clause output is copied before the eSpeak scratch buffer is reused; no audio playback API is called.
+
+**Host proof completed locally:** the bridge was compiled as a JNI shared library against the pinned source and invoked from Java. It returned exact IPA ʔˈahlan bˈiːk for أهلا بيك, ʕˈaːmil at the start of عامل إيه النهارده؟, and a non-empty IPA sequence for ماتقلقش، هراجع الموضوع وأقولك اللي وصلت له.
+
+A separate GitHub Actions job repeats the Java-to-JNI host smoke and then cross-compiles the shared library for **arm64-v8a / Android API 27** using NDK 29. It publishes the .so, pinned GPL source archive, COPYING notice, JNI C source, CMake instructions and SHA-256 as egyptian-espeak-jni-arm64.
+
+**Boundary:** this JNI layer only turns an already prepared Arabic text run into IPA. It is not the full arz_frontend, does not resolve context/homographs/gender/numbers by itself, does not process English (Dizione must do that), does not call ONNX, does not produce audio and is not integrated into the app. eSpeak-linked code is GPL-3.0; full source and notice compliance must be maintained before distribution.
+
 ## 7. Claude continuation instruction
 
 Continue from this branch and this document. Do not restart the app project or alter unrelated features. The Egyptian neural repository already publishes the complete acoustic/generator ONNX graph; the remaining major component is the exact text frontend. First create a versioned 84-symbol ID table and gold fixtures from the pinned reference. Then port frontend orchestration, build the exact GPL Cairene eSpeak fork as Android ARM64 JNI with license/source compliance, and port/implement Dizione English G2P. Require exact token/stress-vector parity before adding ONNX Runtime to the app. Then integrate the model lifecycle, SD/app-private storage, offline synthesis and ReplySpeaker. Commit each independently testable stage, run focused tests/build checks, and update this handoff with exact commit IDs/results. Only after full end-to-end speech works on API 27 and the OPPO A3s should it be merged into `drak-ai-continue`.
