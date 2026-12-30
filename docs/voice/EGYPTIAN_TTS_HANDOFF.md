@@ -312,3 +312,14 @@ This data subset initialized the native `arz` voice and returned IPA for Arabic 
 Added `tools/egyptian_tts/package_espeak_data.py` and four standard-library tests. The tool copies only the required file set, emits a deterministic tar.gz, writes a per-file SHA-256 manifest and refuses incomplete input or a non-empty output directory. GitHub Actions tests the packager and runs Java/JNI smoke against the minimized data package itself before publishing it alongside the ARM64 library and GPL source.
 
 **Boundary:** no data bundle has yet been integrated into Android or downloaded through the app's SAF/SD storage flow. The APK remains unchanged.
+
+
+## 6L. Portable Dizione neural G2P weight export — 2026-12-30
+
+Inspected the pinned Dizione G2P implementation. It is a pure-NumPy unknown-word model with 458,682 float32 parameters, width 64, two letter slots, and a two-layer bidirectional GRU (hidden size 127); the pinned config has `convs=0`. The compressed source weights are about 1.84 MB.
+
+Added `tools/egyptian_tts/export_dizione_g2p.py` to export NPZ tensors in a fixed, versioned order into a little-endian float32 stream. Its manifest records every tensor's shape, offset, length and SHA-256, plus the configuration fingerprint. Four unit tests cover order/offsets, missing arrays, non-finite weights and output-directory protection.
+
+Added `generate_dizione_g2p_vectors.py` to produce 22 pinned Python reference predictions (meeting, OpenAI, ChatGPT, iPhone, Android, Ahmed, Cairo and other unknown words). CI now publishes the portable weights/config/manifest and reference vectors as `dizione-english-g2p-portable` for 7 days.
+
+**Boundary:** this export does not yet run inside Kotlin or Android. It only prepares the Dizione neural fallback. The dictionary, text normalization, phrase handling, homographs, morphology, aligner and CMU-to-IPA conversion remain separate parts of the Dizione pipeline.

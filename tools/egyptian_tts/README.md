@@ -92,3 +92,16 @@ The JNI build packages only the data required for the Arabic eSpeak path: core p
 Non-Arabic dictionaries (including the English dictionary) are excluded because DRAK sends English runs through Dizione. The build runs the Java/JNI smoke against the minimized data directory itself before publishing it. The temporary artifact contains `espeak-ng-arz-data.tar.gz`, `ESPEAK_DATA_MANIFEST.json`, data SHA-256, the JNI library and its GPL-3.0 corresponding-source archive.
 
 Local measurement: approximately 41 MB uncompressed and 16 MB compressed. The exact CI values are written to BUILD_INFO. No data bundle is included in the APK by this step.
+
+
+## Portable Dizione unknown-word G2P weights
+
+The pinned Dizione unknown-word network has 458,682 float32 parameters and is separate from the full English text frontend. Use:
+
+    python3 tools/egyptian_tts/export_dizione_g2p.py \
+      --phonemizer-dir build/egyptian-tts-reference-source/phonemizer \
+      --output-dir build/dizione-g2p-portable
+
+The exporter writes `dizione-g2p-weights.f32le`, a JSON configuration, and a tensor manifest containing stable tensor ordering, shapes, byte offsets and SHA-256 digests. It rejects unexpected tensor names/shapes, non-finite values and non-empty output directories. CI also generates reference predictions for 22 representative English words, including ChatGPT, OpenAI, iPhone, Android and Cairo.
+
+This is the unknown-word spelling-to-CMU-phone network only. It does not include the English dictionary, text normalizer, phrase/homograph rules, morphology, aligner or phone conversion stage. Those are the next separate Kotlin-port tasks.
