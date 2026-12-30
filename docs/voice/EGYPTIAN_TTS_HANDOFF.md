@@ -297,3 +297,18 @@ Continue from this branch and this document. Do not restart the app project or a
 
 
 The JNI initializer expects the exact data directory containing files such as phontab and phondata, rather than the parent build directory. Host CI uses build/egyptian-espeak-host/espeak-ng-data.
+
+
+## 6K. Minimized eSpeak data bundle — 2026-12-30
+
+The full eSpeak data directory contained roughly 70 MB of compiled files, mostly dictionaries for unrelated languages. A reduced data selection was manually built and validated with the Java/JNI bridge:
+- core `phondata`, `phondata-manifest`, `phonindex`, `phontab`, `intonations`;
+- Arabic and Cairene dictionaries `ar_dict` and `arz_dict`;
+- language metadata `lang/sem/ar` and `lang/sem/arz`;
+- shared voice profiles `voices/!v`.
+
+This data subset initialized the native `arz` voice and returned IPA for Arabic host-smoke sentences. The compressed local package measured approximately 16 MB (41 MB uncompressed). English dictionaries are not included because English runs must go through Dizione.
+
+Added `tools/egyptian_tts/package_espeak_data.py` and four standard-library tests. The tool copies only the required file set, emits a deterministic tar.gz, writes a per-file SHA-256 manifest and refuses incomplete input or a non-empty output directory. GitHub Actions tests the packager and runs Java/JNI smoke against the minimized data package itself before publishing it alongside the ARM64 library and GPL source.
+
+**Boundary:** no data bundle has yet been integrated into Android or downloaded through the app's SAF/SD storage flow. The APK remains unchanged.

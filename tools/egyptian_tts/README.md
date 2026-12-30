@@ -83,3 +83,12 @@ GitHub Actions runs a Java-to-JNI host smoke with IPA assertions, then cross-com
 
 
 **Data path detail:** pass the directory that directly contains eSpeak's compiled files (for example phontab, phondata and voice dictionaries), not its parent folder. The host CI path is build/egyptian-espeak-host/espeak-ng-data.
+
+
+## Minimized Cairene eSpeak data bundle
+
+The JNI build packages only the data required for the Arabic eSpeak path: core phoneme data and intonation tables, Arabic base and Cairene dictionaries (`ar_dict`, `arz_dict`), the `ar`/`arz` language metadata, and standard eSpeak voice profiles.
+
+Non-Arabic dictionaries (including the English dictionary) are excluded because DRAK sends English runs through Dizione. The build runs the Java/JNI smoke against the minimized data directory itself before publishing it. The temporary artifact contains `espeak-ng-arz-data.tar.gz`, `ESPEAK_DATA_MANIFEST.json`, data SHA-256, the JNI library and its GPL-3.0 corresponding-source archive.
+
+Local measurement: approximately 41 MB uncompressed and 16 MB compressed. The exact CI values are written to BUILD_INFO. No data bundle is included in the APK by this step.

@@ -331,17 +331,21 @@ jobs:
             -DJAVA_HOME="$JAVA_HOME" -DCMAKE_BUILD_TYPE=Release
           cmake --build build/egyptian-espeak-jni-host --target drak_egyptian_espeak --parallel 2
           mkdir -p build/jni-host-classes
-          javac -encoding UTF-8 -d build/jni-host-classes \
-            tools/egyptian_tts/android_jni/host_smoke/com/drak/ai/voice/egyptian/NativeEgyptianEspeak.java \
-            tools/egyptian_tts/android_jni/host_smoke/TestBridge.java
+          python3 -m unittest discover -s tools/egyptian_tts -p 'test_package_espeak_data.py' -v
           PHONTAB="$(find "$PWD/build/egyptian-espeak-host" -type f -name phontab -print -quit)"
           test -n "$PHONTAB"
           ESPEAK_DATA_DIR="$(dirname "$PHONTAB")"
           test -s "$ESPEAK_DATA_DIR/phondata"
-          echo "Using compiled eSpeak data: $ESPEAK_DATA_DIR"
+          python3 tools/egyptian_tts/package_espeak_data.py \
+            --data-dir "$ESPEAK_DATA_DIR" \
+            --output-dir build/egyptian-espeak-minimal-data
+          echo "Using minimized eSpeak data package: $PWD/build/egyptian-espeak-minimal-data/espeak-ng-data"
+          javac -encoding UTF-8 -d build/jni-host-classes \
+            tools/egyptian_tts/android_jni/host_smoke/com/drak/ai/voice/egyptian/NativeEgyptianEspeak.java \
+            tools/egyptian_tts/android_jni/host_smoke/TestBridge.java
           java -Dfile.encoding=UTF-8 \
             -Djava.library.path="$PWD/build/egyptian-espeak-jni-host" \
-            -cp build/jni-host-classes TestBridge "$ESPEAK_DATA_DIR"
+            -cp build/jni-host-classes TestBridge "$PWD/build/egyptian-espeak-minimal-data/espeak-ng-data"
       - name: Cross-compile the JNI bridge for Android API 27 arm64-v8a
         run: |
           NDK="$ANDROID_HOME/ndk/29.0.14206865"
@@ -359,6 +363,9 @@ jobs:
           "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$SO" | grep -q 'AArch64'
           mkdir -p dist/egyptian-espeak-jni-arm64
           cp "$SO" dist/egyptian-espeak-jni-arm64/
+          cp build/egyptian-espeak-minimal-data/espeak-ng-arz-data.tar.gz dist/egyptian-espeak-jni-arm64/
+          cp build/egyptian-espeak-minimal-data/ESPEAK_DATA_MANIFEST.json dist/egyptian-espeak-jni-arm64/
+          cp build/egyptian-espeak-minimal-data/SHA256SUMS.txt dist/egyptian-espeak-jni-arm64/ESPEAK_DATA_SHA256SUMS.txt
           cp build/egyptian-tts-reference-source/espeak-ng-arz.tar.gz dist/egyptian-espeak-jni-arm64/
           cp build/egyptian-espeak-source/COPYING dist/egyptian-espeak-jni-arm64/COPYING.GPL-3.0
           cp tools/egyptian_tts/android_jni/CMakeLists.txt dist/egyptian-espeak-jni-arm64/
@@ -370,7 +377,10 @@ jobs:
             echo "upstream_revision=608ae27657690b44f18559a44f68b743e7c5604e"
             echo "JNI_library=libdrak_egyptian_espeak.so"
             echo "license=GPL-3.0 (eSpeak-ng-ARZ linked code); inspect all bundled notices before app distribution"
-            echo "host_jni_smoke=passed (Java -> JNI -> espeak_TextToPhonemes; Arabic IPA assertions)"
+            echo "host_jni_smoke=passed on minimized arz-only data (Java -> JNI -> eSpeak; Arabic IPA assertions)"
+            echo "data_archive=espeak-ng-arz-data.tar.gz"
+            echo "data_uncompressed_bytes=$(du -sb build/egyptian-espeak-minimal-data/espeak-ng-data | cut -f1)"
+            echo "non_arabic_dictionary_files=excluded"
             echo "app_integration=NO"
             echo "natural_sentence_tts=NO (bridge maps Arabic runs to IPA; arz_frontend orchestration still required)"
           } > dist/egyptian-espeak-jni-arm64/BUILD_INFO.txt
