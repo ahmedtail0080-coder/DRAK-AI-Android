@@ -24,7 +24,7 @@ class ChatMessageActionsUiTest {
         rule.setContent {
             Column {
                 ChatMessageBody(
-                    text = "https://example.com/help",
+                    text = "[مركز المساعدة](https://example.com/help)",
                     color = Color.White,
                     fontSize = 14.sp,
                     lineHeight = 22.sp,
