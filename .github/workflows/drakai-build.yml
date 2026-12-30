@@ -201,6 +201,35 @@ jobs:
           target: default
           script: bash ci/install-test.sh base/DRAKAI-release-8c9b0a6.apk new/DRAKAI-release-*.apk
 
+  egyptian-onnx-asset:
+    name: Download and verify pinned Egyptian ONNX asset
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download from the immutable upstream revision and verify SHA-256
+        run: |
+          python3 tools/egyptian_tts/verify_model_asset.py --output build/egyptian-tts/tiny-voca-neural-egyptian-fp32.onnx
+          mkdir -p build/egyptian-tts
+          cat > build/egyptian-tts/ASSET_INFO.txt <<'EOF'
+          Model: oddadmix/tiny-voca-neural-egyptian-code-switching
+          Revision: 608ae27657690b44f18559a44f68b743e7c5604e
+          File: tiny-voca-neural-egyptian-fp32.onnx
+          Expected SHA-256: f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64
+          This artifact is stored as a workflow asset only; it is not bundled into the Android APK.
+          EOF
+      - name: Publish verified model as a temporary workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: egyptian-tts-onnx-verified
+          path: |
+            build/egyptian-tts/tiny-voca-neural-egyptian-fp32.onnx
+            build/egyptian-tts/ASSET_INFO.txt
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: publish GitHub Release
     if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
