@@ -49,12 +49,31 @@ object EgyptianTextFrontend {
     private val surroundedPlus = Regex("(?<=[A-Za-z0-9])\\s*\\+\\s*(?=[A-Za-z0-9])")
     private val trailingDoublePlus = Regex("(?<=[A-Za-z0-9])\\+\\+")
 
-    private val vowelCharacters = setOf("a", "i", "u", "e", "o", "ɑ")
-    private val arabicConsonants = setOf(
-        "b", "t", "d", "k", "ɡ", "q", "ʔ", "f", "v", "p", "s", "z",
-        "ʃ", "ʒ", "x", "ɣ", "ħ", "ʕ", "h", "m", "n", "l", "r", "w", "j",
-    )
     private val stressMarks = mapOf("ˈ" to 1, "ˌ" to 2)
+    /**
+     * IPA can contain one-symbol phones made from multiple Unicode code points
+     * (for example tʃ, eɪ, ɑːɹ and n̩). Match the longest checkpoint symbol first.
+     */
+    private val phoneSymbolsByLongestMatch = EgyptianSymbolInventory.symbols
+        .drop(12)
+        .sortedWith(
+            compareByDescending<String> { it.codePointCount(0, it.length) }
+                .thenByDescending { it.length },
+        )
+
+    private fun consumeCombiningMarks(value: String, start: Int): Int {
+        var end = start
+        while (end < value.length) {
+            val codePoint = value.codePointAt(end)
+            val type = Character.getType(codePoint)
+            val isCombining = type == Character.NON_SPACING_MARK.toInt() ||
+                type == Character.COMBINING_SPACING_MARK.toInt() ||
+                type == Character.ENCLOSING_MARK.toInt()
+            if (!isCombining) break
+            end += Character.charCount(codePoint)
+        }
+        return end
+    }
     private val sunEnglishOnsets = setOf("t", "d", "s", "z", "n", "l", "ɹ", "ʃ", "θ", "ð")
 
     private val prefixes = mapOf(
@@ -195,38 +214,70 @@ object EgyptianTextFrontend {
         if (ipa.isBlank()) return emptyList()
         val result = mutableListOf<EgyptianIpaWord>()
         for (word in whitespace.split(ipa.trim()).filter { it.isNotEmpty() }) {
-            val codePoints = word.codePoints().toArray()
             val phones = mutableListOf<EgyptianIpaPhone>()
             var pendingStress = 0
-            var index = 0
-            while (index < codePoints.size) {
-                val current = String(Character.toChars(codePoints[index]))
-                if (stressMarks.containsKey(current)) {
-                    pendingStress = stressMarks.getValue(current)
-                    index++
-                    continue
-                }
+            var offset = 0
 
-                val isLong = index + 1 < codePoints.size &&
-                    String(Character.toChars(codePoints[index + 1])) == "ː"
-
+            while (offset < word.length) {
                 when {
-                    current in vowelCharacters -> {
-                        phones += EgyptianIpaPhone(
-                            symbol = if (isLong) "${current}ː" else current,
-                            stress = pendingStress,
-                        )
-                        pendingStress = 0
+                    word.startsWith("ˈ", offset) -> {
+                        pendingStress = stressMarks.getValue("ˈ")
+                        offset += "ˈ".length
+                        continue
                     }
-                    current in arabicConsonants -> {
-                        phones += EgyptianIpaPhone(current)
-                        if (isLong) phones += EgyptianIpaPhone(current)
+                    word.startsWith("ˌ", offset) -> {
+                        pendingStress = stressMarks.getValue("ˌ")
+                        offset += "ˌ".length
+                        continue
                     }
-                    current == "ː" -> Unit
-                    else -> phones += EgyptianIpaPhone(current)
+                    word.startsWith("ː", offset) -> {
+                        // The checkpoint stores long vowels as one symbol (aː, iː, ...).
+                        // A separate length mark after a consonant means gemination.
+                        val previous = phones.lastOrNull()
+                        val previousId = previous?.symbol?.let(EgyptianSymbolInventory::idOf)
+                        if (previousId != null && EgyptianSymbolInventory.isConsonantId(previousId)) {
+                            phones += previous.copy(stress = 0)
+                        }
+                        offset += "ː".length
+                        continue
+                    }
                 }
-                index += if (isLong) 2 else 1
+
+                val matched = phoneSymbolsByLongestMatch.firstOrNull { candidate ->
+                    word.startsWith(candidate, offset)
+                }
+
+                if (matched != null) {
+                    val baseEnd = offset + matched.length
+                    val endWithMarks = consumeCombiningMarks(word, baseEnd)
+                    if (endWithMarks > baseEnd) {
+                        // A diacritic not present in the pinned inventory changes the
+                        // phone: keep it together as one explicit unknown, not a known
+                        // base phone followed by a silently detached mark.
+                        phones += EgyptianIpaPhone(word.substring(offset, endWithMarks))
+                        offset = endWithMarks
+                        continue
+                    }
+
+                    val id = EgyptianSymbolInventory.idOf(matched)
+                    val stress = if (id != null && EgyptianSymbolInventory.isVowelId(id)) {
+                        pendingStress.also { pendingStress = 0 }
+                    } else {
+                        0
+                    }
+                    phones += EgyptianIpaPhone(matched, stress = stress)
+                    offset = baseEnd
+                } else {
+                    // Preserve an unknown IPA base and any following Unicode combining
+                    // marks as one item so assemble() can report one meaningful <unk>.
+                    val codePoint = word.codePointAt(offset)
+                    val baseEnd = offset + Character.charCount(codePoint)
+                    val endWithMarks = consumeCombiningMarks(word, baseEnd)
+                    phones += EgyptianIpaPhone(word.substring(offset, endWithMarks))
+                    offset = endWithMarks
+                }
             }
+
             if (phones.isNotEmpty()) result += EgyptianIpaWord(phones)
         }
         return result
