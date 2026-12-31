@@ -274,11 +274,9 @@ jobs:
           api-level: 27
           arch: x86_64
           target: default
-          script: |
-            set -o pipefail
-            ./gradlew :app:connectedDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=com.drak.ai.voice.egyptian.EgyptianOnnxModelSmokeTest \
-              --no-daemon 2>&1 | tee onnx-android-smoke.log
+          # One line on purpose: android-emulator-runner runs each line of `script` separately,
+          # so a backslash-continued command reaches Gradle as the task "\" (run 53039023145).
+          script: bash -o pipefail -c "./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.drak.ai.voice.egyptian.EgyptianOnnxModelSmokeTest --no-daemon 2>&1 | tee onnx-android-smoke.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
