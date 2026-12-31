@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Runs instrumented tests, then always collects the DRAK_PERF lines; exits with the test result.
 set -u
-./gradlew :app:connectedDebugAndroidTest --no-daemon
+# The Egyptian playback test needs the verified model in androidTest assets, which only the
+# dedicated ONNX job adds (drakai-build.yml). It runs there strictly (fails, never skips).
+./gradlew :app:connectedDebugAndroidTest --no-daemon -Pandroid.testInstrumentationRunnerArguments.notClass=com.drak.ai.voice.egyptian.EgyptianTtsEngineInstrumentedTest
 code=$?
 mkdir -p app/build/perf
 adb logcat -d -s DRAK_PERF DRAK_TEST DRAK_UI > app/build/perf/perf.txt 2>&1 || true
