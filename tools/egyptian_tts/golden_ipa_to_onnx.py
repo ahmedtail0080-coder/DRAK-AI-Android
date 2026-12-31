@@ -9,9 +9,8 @@ unknown phone is reported and the run fails.
 usage: golden_ipa_to_onnx.py MODEL.onnx GOLDEN.tsv CASE_ID OUT_DIR
 """
 import re, sys, json, pathlib
-import numpy as np
-import onnxruntime as ort
-from scipy.io import wavfile
+# numpy / onnxruntime / scipy are imported inside main() so that the tokenizer (and
+# test_golden_stress.py) run on a plain Python 3 with the standard library only.
 
 KT = pathlib.Path(__file__).resolve().parents[2] / "app/src/main/java/com/drak/ai/voice/egyptian/EgyptianSymbolInventory.kt"
 SAMPLE_RATE = 24000  # pinned model config (per the upstream card); recorded, not read from the ONNX file
@@ -89,6 +88,9 @@ def golden_runs(tsv, case):
 
 
 def main(model, tsv, case, out):
+    import numpy as np
+    import onnxruntime as ort
+    from scipy.io import wavfile
     out = pathlib.Path(out); out.mkdir(parents=True, exist_ok=True)
     runs = golden_runs(tsv, case)
     assert runs, f"no golden rows for {case}"
