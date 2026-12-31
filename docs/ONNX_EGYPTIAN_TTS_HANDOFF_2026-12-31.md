@@ -76,3 +76,18 @@ The neural Egyptian TTS task is complete only when all of the following are evid
 - CI, APK signing, compatibility checks, and the final artifact are verified and documented.
 
 Until then, describe this as **model inspected; integration not yet proven**, not as a working Egyptian voice.
+
+## Follow-up (2026-12-31, second session)
+
+- The `.onnx` file is not in the repository or in the working environment, so it was not executed.
+- **Candidate public source, not yet verified:** Hugging Face `oddadmix/tiny-voca-neural-egyptian-code-switching`.
+  The size matches its sibling Saudi export only approximately and **no SHA-256 comparison was possible**
+  (huggingface.co is blocked from the working sandbox).
+- What that model card lists for the front end: `code/arz_frontend/` (Egyptian text normalization and G2P),
+  an **espeak-ng fork with an `arz` voice (GPL-3.0)**, `code/dizione/` for English, an 84-symbol inventory,
+  voices `arzcs_female` / `arzcs_male`; weights and Python code Apache-2.0; 24 kHz. A stored copy of the card
+  said no ONNX export was included, while a third-party wrapper downloads ONNX from that repository, so the
+  relation to the owner's file is unconfirmed.
+- Consequences for Android: the Python front end needs a Kotlin port (or an embedded Python runtime) and the
+  espeak-ng fork needs an NDK build; bundling GPL-3.0 code is an owner licensing decision.
+- Fixed here: missing `TTS_SERVICE` `<queries>` entry (affects Android 11+ only, not the API 27 target phone).
