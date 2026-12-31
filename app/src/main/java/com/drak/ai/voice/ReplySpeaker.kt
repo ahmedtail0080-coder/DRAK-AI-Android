@@ -74,7 +74,40 @@ class AndroidTts(context: Context, onInit: (Int) -> Unit, private val events: Tt
             onInit(code)
         }
     }
-    override fun setLanguage(locale: Locale): Int = tts?.setLanguage(locale) ?: TextToSpeech.LANG_NOT_SUPPORTED
+    /**
+     * Pick an installed embedded voice. A language match alone is not enough:
+     * some engines expose network voices or voices that still need data downloads.
+     * Android's Voice API is available from API 21; this app's minimum is API 27.
+     */
+    override fun setLanguage(locale: Locale): Int {
+        val service = tts ?: return TextToSpeech.LANG_NOT_SUPPORTED
+        val platformVoices = runCatching { service.voices?.toList().orEmpty() }
+            .getOrElse { return TextToSpeech.LANG_NOT_SUPPORTED }
+        if (platformVoices.isEmpty()) return TextToSpeech.LANG_MISSING_DATA
+
+        val candidates = platformVoices.map { voice ->
+            val features = runCatching { voice.features }.getOrNull()
+            OfflineTtsVoiceCandidate(
+                name = voice.name,
+                localeTag = voice.locale.toLanguageTag(),
+                quality = voice.quality,
+                requiresNetwork = voice.isNetworkConnectionRequired,
+                needsAdditionalData = features == null ||
+                    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in features,
+            )
+        }
+        val selected = OfflineTtsVoiceSelector.choose(candidates, locale)
+            ?: return TextToSpeech.LANG_MISSING_DATA
+        val platformVoice = platformVoices.firstOrNull { it.name == selected.name }
+            ?: return TextToSpeech.LANG_MISSING_DATA
+        val result = runCatching { service.setVoice(platformVoice) }
+            .getOrDefault(TextToSpeech.ERROR)
+        if (result != TextToSpeech.SUCCESS) return TextToSpeech.LANG_MISSING_DATA
+
+        return if (locale.country.isNotBlank() &&
+            platformVoice.locale.country.equals(locale.country, ignoreCase = true)
+        ) TextToSpeech.LANG_COUNTRY_AVAILABLE else TextToSpeech.LANG_AVAILABLE
+    }
     override fun setRateAndPitch(rate: Float, pitch: Float) { tts?.setSpeechRate(rate); tts?.setPitch(pitch) }
     override fun speak(text: String, volume: Float, id: String): Boolean {
         val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
