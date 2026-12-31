@@ -414,6 +414,7 @@ jobs:
           done
           ls -l build/owner-sentences
           cat build/owner-sentences/owner_sentences_lexicon_on.json
+          cat build/owner-sentences/owner_sentences_lexicon_off.json
       - name: Publish owner-sentence reference audio and frontend outputs
         uses: actions/upload-artifact@v4
         with:
