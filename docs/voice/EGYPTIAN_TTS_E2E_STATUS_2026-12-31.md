@@ -69,3 +69,45 @@ I have not changed this.
 - **Listening review.** Nobody has listened to a Dahrooga sample.
 - **OPPO A3s hardware test.** Not run. Emulator results do not predict device behaviour.
 - **Release publish and PR merge.** Not done. Publish is gated; merge needs owner approval after the gates pass.
+
+## Update 2027-01-01 — evidence on branch `work/egyptian-tts-end-to-end-2026-12-31` (head `9e7faa4`)
+
+Everything below is from CI logs. Nothing was run on the owner's phone or on any ARM64 device.
+
+### What now exists
+- Owner-sentence reference (OWN01–OWN03, lexicon on/off): pinned frontend + ONNX on CI. OWN01 126 tokens, OWN02 99 tokens, OWN03 64 tokens. The model SHA check passed.
+- Kotlin frontend parity: `EgyptianOwnerSentenceParityTest` matches OWN01 and OWN02 exactly (symbols, token IDs, stress IDs). OWN03 is `Unsupported`, because the English Dizione path is not ported to Android yet.
+- `EgyptianAudioPlayer` (AudioTrack, float PCM, API 26+ builder) and `EgyptianTtsEngine` (a `TtsEngine`). The engine reports ready only when a real Arabic G2P and the model are present. The current build has no Arabic G2P, so it never speaks and never claims Egyptian.
+- Instrumented `EgyptianTtsEngineInstrumentedTest` (two tests). Its playback test runs OWN01 through the Kotlin frontend, ONNX, AudioTrack, and `onStart`/`onDone`. It fails if the model asset is missing; it does not skip.
+- CI runs the new class only in the dedicated ONNX API 27 job. The general emulator workflow excludes it with `notClass`, because it has no model.
+
+### CI evidence (commit `9e7faa4`, push run `53049215642`)
+| Check | Result |
+|---|---|
+| build (unit tests, Kotlin compile) | success |
+| Run pinned Egyptian ONNX model on Android API 27 | success — `Starting 3 tests`, `(0 skipped) (0 failed)`, includes the playback test |
+| Verify Kotlin Dizione G2P against pinned vectors | success |
+| apk (release arm64-v8a) | success — `ZIPALIGN=OK`, `APK_ABIS=arm64-v8a`, `CERT_MATCH=OK` (cert `cee0b95e…`) |
+| x86_64 DEBUG smoke, API 27 (debug APK, not release) | success — `X86_SMOKE_RESULT=PASS` |
+| RELEASE arm64-v8a install + upgrade, API 27 | **failure by design (blocker)**: `ARM64_EMULATOR_BLOCKED` — no Android emulator package for the ubuntu-24.04-arm runner and no `/dev/kvm`. **Not tested.** |
+| publish GitHub Release | skipped (gated; requires the arm64 install test and owner approval) |
+| emulator tests API 29 / 27 / 34 (general) | success — API 29: 144 tests, 142 passed, 0 failed, 2 skipped (pre-existing) |
+
+Release APK for `9e7faa4`: `DRAKAI-release-9e7faa4.apk`, **45,926,411 bytes**, SHA-256 `c646e6e359ccbce1162d0ab531e11328187ea2dbe129396e79dbbe87bb8d6d9c`.
+
+**Correction:** earlier notes said "23,242,261 bytes". That number was not a measured release APK. The release APK has been 45.9 MB since `b9b3654` (45,910,027 bytes). The arm64-only exclusion is in effect, but the 46 MB composition is not yet broken down. The next step is to list the APK entries by size.
+
+### Still not done
+1. **Release install test on ARM64.** There is no ARM64 emulator on the available runners. The owner's physical ARM64 phone (OPPO A3s, Android 8.1) is the only real option. Until that is tested, the release is not install-verified on the target.
+2. **Audible Egyptian speech inside the app.** Not possible yet: no on-device Arabic G2P. The GPL eSpeak-NG path must stay out of the APK and be a separate optional process with source and notices, pending licence review. Nothing in this branch changes that.
+3. **ReplySpeaker wiring.** Not wired. The engine is never ready in this build, so wiring it would be dead code that cannot be checked on a device.
+4. **English path (OWN03).** Dizione G2P is not ported to Android.
+5. **Audio content.** The playback test confirms the path completes. It does not check that the samples are non-silent or intelligible. The Python reference job checks non-silence for the WAVs it writes. Nobody has listened to the output.
+
+### Completion (honest estimate)
+- Frontend (text → phones, Arabic on-device): ~45% — the Kotlin frontend matches the reference for OWN01/OWN02, but the Arabic IPA stage is not on the device.
+- ONNX engine on device: ~70% — loads, runs, and feeds playback on API 27 emulator. Not verified on hardware.
+- ReplySpeaker integration: ~15% — engine implements the seam; no factory wiring.
+- Complete Egyptian TTS audible in the app: ~25%.
+
+PR #30 stays a draft. Nothing is merged and no Release is published.
