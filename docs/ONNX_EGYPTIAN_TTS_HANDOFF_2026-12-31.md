@@ -91,3 +91,38 @@ Until then, describe this as **model inspected; integration not yet proven**, no
 - Consequences for Android: the Python front end needs a Kotlin port (or an embedded Python runtime) and the
   espeak-ng fork needs an NDK build; bundling GPL-3.0 code is an owner licensing decision.
 - Fixed here: missing `TTS_SERVICE` `<queries>` entry (affects Android 11+ only, not the API 27 target phone).
+
+
+## Fourth session (2026-12-31): real text-to-ONNX waveform generation
+
+**This section supersedes the earlier statements above that no inference or WAV sample had yet been produced.** Those statements describe the earlier inspection session only.
+
+### What was actually executed
+
+- Recovered the workflow artifact `egyptian-tts-onnx-verified` and verified the extracted model bytes locally: 27,285,164 bytes, SHA-256 `f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64`.
+- Recovered the pinned reference-source artifact `egyptian-tts-reference-source` for revision `608ae27657690b44f18559a44f68b743e7c5604e`.
+- Built that archive's eSpeak-NG 1.53.0 source and verified its `arz` voice is available.
+- Ran the pinned `arzcs-1` Python frontend with `DIZIONE_DATA` against the three owner sentences. Token counts were 126, 99 and 64; token/stress lengths matched; all three had zero unknown symbols.
+- Executed the exact ONNX model through the installed ONNX Runtime 1.21.0 native C API (API v21), CPU provider, one intra-op thread, CPU memory arena disabled.
+- Produced six non-empty mono PCM16 WAV files at 24 kHz: three texts × two voice IDs. Voice 0 maps to `arzcs_male`; voice 1 maps to `arzcs_female` in the pinned model config.
+- All output waveforms passed finite-value and non-empty checks. The exact WAV hashes, tensor shapes, token IDs, stress IDs, inference times and text are in `docs/EGYPTIAN_TTS_REAL_TEXT_AUDIO_2026-12-31.md` and the owner-delivered ZIP `dahrooga_egyptian_tts_samples_2026-12-31.zip`.
+
+### Real-text sample measurements
+
+| Text | Tokens | Male audio / inference | Female audio / inference |
+|---|---:|---:|---:|
+| Introduction | 126 | 8.683 s / 0.1918 s | 8.864 s / 0.1893 s |
+| Egyptian explanation | 99 | 6.432 s / 0.1131 s | 6.571 s / 0.1161 s |
+| English + Egyptian code-switch | 64 | 5.600 s / 0.0944 s | 5.664 s / 0.0951 s |
+
+These timings are from a cloud x86_64 host and are not Android/OPPO A3s benchmarks.
+
+### Remaining acceptance gates
+
+- Human listening review and, ideally, an independent ASR pass are not yet complete. Valid WAV tensors do not prove subjective naturalness or correct pronunciation.
+- No PyTorch checkpoint comparison was done; the recovered reference package did not include the `.pt` checkpoint.
+- No OPPO A3s / API 27 ARM64 run has been performed.
+- The exact Arabic frontend currently relies on the pinned GPL-3.0 Cairene eSpeak fork. It was used only in the external reference environment; no GPL source/binary was added to the APK and no app integration was performed.
+- No Android playback integration or new APK was produced by this session.
+
+**Current status:** model verified; exact reference frontend executed; real Arabic/code-switched text was passed through ONNX and six WAV files were generated. Egyptian speech quality and physical-device compatibility remain unapproved.
