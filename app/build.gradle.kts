@@ -61,6 +61,17 @@ android {
     lint { abortOnError = false; checkReleaseBuilds = false }
 }
 
+// Production Release APK ships ARM64 native libraries only (OPPO A3s = Snapdragon 450, arm64-v8a).
+// onnxruntime-android bundles every ABI, which is what grew the APK; debug and test variants keep
+// x86_64 so the API 27 emulator tests still run. The ONNX model itself is never inside the APK.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.add("lib/armeabi-v7a/**")
+        variant.packaging.jniLibs.excludes.add("lib/x86/**")
+        variant.packaging.jniLibs.excludes.add("lib/x86_64/**")
+    }
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.09.00"))
     implementation("androidx.compose.ui:ui")
