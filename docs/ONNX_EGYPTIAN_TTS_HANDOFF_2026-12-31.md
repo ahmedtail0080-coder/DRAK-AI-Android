@@ -91,3 +91,40 @@ Until then, describe this as **model inspected; integration not yet proven**, no
 - Consequences for Android: the Python front end needs a Kotlin port (or an embedded Python runtime) and the
   espeak-ng fork needs an NDK build; bundling GPL-3.0 code is an owner licensing decision.
 - Fixed here: missing `TTS_SERVICE` `<queries>` entry (affects Android 11+ only, not the API 27 target phone).
+
+## Third session (2026-12-31): the owner's file was received and executed
+
+### Verified on the attached file (x86 cloud sandbox, onnxruntime 1.29.0, 1 thread)
+- Size 27,285,164 bytes; SHA-256 `f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64` (matches).
+- IR 8, opset 17, producer PyTorch 2.15.0. No custom metadata (no symbol table, voice names or sample rate).
+- Token ids accepted: 0..83 (84 symbols). Voice ids: 0, 1. Stress values: 0..2. Hop: 256 samples per duration frame.
+  These agree with the public Egyptian model card (84-symbol inventory, two voices), which is evidence of
+  compatibility, **not** proof of identity. Which voice id is female/male is unconfirmed.
+- Load 0.25 s. Inference real-time factor about 0.02-0.03 on the server CPU (not a phone estimate).
+- Peak process memory with `enable_cpu_mem_arena=False`: 100 MB loaded; 103 MB at 40 tokens, 124 MB at 120,
+  174 MB at 200, 243 MB at 300, 374 MB at 400, 562 MB at 512. Running several lengths up to 512 in one process
+  with the default arena reached about 1.9 GB. **On the 2 GB phone: disable the arena and split text into
+  chunks of at most ~200 tokens.**
+- Only placeholder token ids were used. **No Egyptian speech has been produced and no WAV sample exists.**
+
+### Not done, and why
+- Published-file SHA comparison and front-end execution: huggingface.co is blocked in the sandbox, and an
+  automated safety check denied pushing a GitHub Actions workflow that would have downloaded the pinned
+  revision `80ec5c9a0297ea6c03c41e5eb78ef979c4b20b37` on a runner. It was not attempted another way.
+- PyTorch reference comparison, Egyptian/English pronunciation checks, phone measurements.
+
+### Components needed for real audio (from the public model card; not yet verified file by file)
+| Component | Runs as | Licence |
+|---|---|---|
+| this ONNX graph | ONNX Runtime | Apache-2.0 per the card |
+| `code/arz_frontend/` (Egyptian normalisation, lexicon, G2P) | Python | Apache-2.0 per the card |
+| espeak-ng fork with the `arz` voice | native binary | **GPL-3.0** |
+| `code/dizione/`, `phonemizer/` (English runs) | Python | Apache-2.0; CMUdict licence file |
+| symbol inventory, stress map, voice names | inside the Python code | Apache-2.0 per the card |
+
+No GPL component has been added to this repository or the APK; doing so is an owner decision.
+
+### To continue
+Put a copy of the front end (the files above at the pinned revision) where the developer can read it, or
+explicitly approve a CI job that downloads it. Then: run the front end on the three owner sentences, feed the
+ids to this ONNX file for both voices, compare with the `.pt` reference, and publish the WAVs.
