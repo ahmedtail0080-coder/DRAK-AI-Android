@@ -1,0 +1,71 @@
+# Egyptian TTS end-to-end — status (2026-12-31)
+
+Branch: `work/egyptian-tts-end-to-end-2026-12-31`
+Head: `bf78db1`
+Target: `drak-ai-continue` (not changed by this work; not merged)
+
+**Status: not complete. No Egyptian speech has been verified by listening. Not ready to merge.**
+
+## 1. CI
+
+| Run | Head | Result | Notes |
+|---|---|---|---|
+| `53032725834` (DRAK AI build) | `38febe6` | failure | Two causes, fixed below |
+| `53032725843` (emulator tests) | `38febe6` | success | |
+| `53039023145` (DRAK AI build) | `173c1c0` | cancelled | superseded by `bf78db1` |
+| `53039630566` (DRAK AI build) | `bf78db1` | **success** | all jobs except the gated GitHub Release publish (skipped by design) |
+| `53039630725` (emulator tests) | `bf78db1` | success | |
+
+Causes fixed in this branch:
+
+1. `test_golden_stress.py` imported `onnxruntime` at module load. The CI step is stdlib-only. Fix: numpy, onnxruntime and scipy are now imported inside `main()`.
+2. The ONNX-on-emulator job had no KVM step, so the emulator started with `-accel off` and never booted. Fix: same KVM step the other emulator jobs use.
+3. The Gradle command was backslash-continued inside `script:`, which android-emulator-runner runs line by line, so Gradle received the task `\`. Fix: one bash line with `pipefail`.
+
+## 2. Results that CI produced (from job logs)
+
+- **Unit tests:** 531 tests, 529 passed, 0 failed, 2 skipped.
+- **LLM tests:** 41 OK.
+- **Dizione G2P:** `DizioneUnknownWordG2PTest` passes against the pinned Python vectors.
+- **eSpeak JNI (arm64-v8a):** `libdrak_egyptian_espeak.so`, built as a separate artifact, not app-integrated. It is GPL-linked material and is not in the APK.
+- **ONNX model on Android API 27 emulator (x86_64, Android 8.1.0):** `EgyptianOnnxModelSmokeTest` ran (`Starting 1 tests … Finished 1 tests`). The model SHA-256 matches. It loads and produces waveforms for both voices. Input is a **synthetic** sequence (BOS, /b/, /a/, EOS). This is a graph-boundary test, not Egyptian G2P.
+- **Signed release APK:** `CERT_MATCH=OK`, package `com.drak.ai`, versionName `0.4.3`, minSdk 27. Published-artifact check: `PUBLISHED_ARTIFACT_VERIFIED=OK cert=cee0b95e91a8c5bfad58a6d6409cb443768c867047b5b6bab5972d2dfa754d23 versionName=0.4.3 apk_sha256=3277185b196ab452a855626b3df919f8e06a5b1709b0c20327c65ca99e4c1f61`.
+- **Install and upgrade on API 27 emulator:** success.
+
+## 3. Artifacts (digests as printed in download logs)
+
+These artifacts exist on run `53039630566` / `53032725834`. I could **not** download their contents from this environment: the storage host returns HTTP 403, and the proxy does not allow testing other hosts. The digests below are the ones the download steps printed. They are not verified against the files.
+
+| Artifact | Size (bytes) | Expected digest (from log) |
+|---|---:|---|
+| `dizione-english-g2p-portable` | 1,704,487 | sha256:7c8a9506cbe4758c677e410ae7a2336d06db47e880a6701f49aacd8ee40010a4 |
+| `egyptian-tts-onnx-verified` | 24,941,718 | sha256:d5d6b39acd24bf26297c14f1d94f053a369354d815308a81885b892a96b291b0 |
+| `drakai-release-apk` (bf78db1) | 69,475,057 | sha256:5e1716bc9dd4dd7ed32183f6dcdf580d80bdfc328f953a3a0502f80785cdbc06 |
+| `egyptian-espeak-jni-arm64` | 70,352,072 | (uploaded; digest in run log) |
+| `egyptian-tts-reference-source` | 56,074,709 | 59 files from `oddadmix/tiny-voca-neural-egyptian-code-switching` @ `608ae27657690b44f18559a44f68b743e7c5604e`; per-file SHA-256 printed in the job log |
+| `egyptian-tts-reference-golden` | 14,308 | shape-only baseline (`…_SHAPE_ONLY.json`); not the owner's three-sentence output |
+
+The ONNX file itself was SHA-256 checked in CI: `f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64`.
+
+## 4. APK size — needs owner decision
+
+The release APK grew from about 8.7 MB to **69.5 MB**. The cause is the dependency `com.microsoft.onnxruntime:onnxruntime-android:1.32.0` (added in commit `be715ef` on the voice branch). It bundles native libraries for several ABIs.
+
+Options (owner decides):
+
+- Keep it as is. The app is much heavier than the "light app" requirement.
+- Limit ABIs to `arm64-v8a`. This suits the OPPO A3s (Snapdragon 450, arm64), but it breaks the x86_64 emulator tests, which need native libraries too.
+- Use a smaller ONNX Runtime build. The Android package options need checking.
+
+I have not changed this.
+
+## 5. Not done
+
+- **Frontend parity for the three owner sentences.** The Arabic G2P needs the Cairene eSpeak-arz voice run on the x86 CI runner, which this workflow does not do. Egyptian and English token IDs for the three sentences have not been generated, and nothing has been guessed.
+- **GPL decision.** The eSpeak package is built separately, but the separate optional download, its source offer, and its licence review are not implemented.
+- **ReplySpeaker integration.** Not started. No AudioTrack playback path, no cancel or stop path, and no model download flow on device.
+- **Animation sync with `CoreState.SPEAKING`.** Not started.
+- **API 29 and 34 tests for the Egyptian voice.** Not written.
+- **Listening review.** Nobody has listened to a Dahrooga sample.
+- **OPPO A3s hardware test.** Not run. Emulator results do not predict device behaviour.
+- **Release publish and PR merge.** Not done. Publish is gated; merge needs owner approval after the gates pass.
