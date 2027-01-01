@@ -28,10 +28,10 @@ object EgyptianVoiceRoute {
 }
 
 object EgyptianVoiceGate {
-    const val MODEL_FILE_NAME = "tiny-voca-neural-egyptian-fp32.onnx"
+    const val MODEL_FILE_NAME = EgyptianModelStore.MODEL_FILE_NAME
 
-    /** The model is not shipped in the APK. It must be placed in the app's private files dir, under egyptian/. */
-    fun modelFile(context: Context): File = File(File(context.filesDir, "egyptian"), MODEL_FILE_NAME)
+    /** The model is kept outside the APK at the exact path managed by EgyptianModelStore. */
+    fun modelFile(context: Context): File = EgyptianModelStore.modelFileFor(context)
 
     /** Pure decision, unit-tested. */
     fun decide(companionInstalled: Boolean, signatureMatches: Boolean, modelExists: Boolean, modelBytes: Long): Boolean =
