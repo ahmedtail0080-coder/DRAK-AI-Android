@@ -64,11 +64,14 @@ class PhraseAndRunTests(unittest.TestCase):
                 runs = f.split_runs(token + "كتاب")
                 self.assertEqual([(r.kind, r.text) for r in runs], [("ARABIC", token[0:-1] + "كتاب")])
 
-        # A standalone وـ or فـ must not be misclassified as an article token.
+        # Standalone وـ and فـ are not article tokens. Normalization removes
+        # their non-article tatweel before run classification, matching Kotlin.
+        self.assertEqual(f.normalize("مصر وـ"), "مصر و")
+        self.assertEqual(f.normalize("مصر فـ"), "مصر ف")
         runs = f.split_runs("مصر وـ")
-        self.assertEqual([(r.kind, r.text) for r in runs], [("ARABIC", "مصر وـ")])
+        self.assertEqual([(r.kind, r.text) for r in runs], [("ARABIC", "مصر و")])
         runs = f.split_runs("مصر فـ")
-        self.assertEqual([(r.kind, r.text) for r in runs], [("ARABIC", "مصر فـ")])
+        self.assertEqual([(r.kind, r.text) for r in runs], [("ARABIC", "مصر ف")])
 
 
 
