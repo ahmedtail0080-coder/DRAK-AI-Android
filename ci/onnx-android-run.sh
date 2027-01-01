@@ -10,3 +10,7 @@ test -s companion/espeak-companion-debug.apk
 ./gradlew :app:connectedDebugAndroidTest --no-daemon \
   -Pandroid.testInstrumentationRunnerArguments.class=com.drak.ai.voice.egyptian.EgyptianOnnxModelSmokeTest,com.drak.ai.voice.egyptian.EgyptianTtsEngineInstrumentedTest,com.drak.ai.voice.egyptian.EspeakCompanionIpcTest \
   2>&1 | tee onnx-android-smoke.log
+code=${PIPESTATUS[0]}
+"$ADB" logcat -d -s DrakEspeak:* AndroidRuntime:E > companion-logcat.txt 2>&1 || true
+tail -120 companion-logcat.txt
+exit "$code"

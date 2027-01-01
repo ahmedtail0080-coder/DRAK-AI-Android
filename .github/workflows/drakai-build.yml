@@ -315,6 +315,10 @@ jobs:
         with:
           name: egyptian-tts-onnx-verified
           path: app/src/androidTest/assets
+      - name: Set up test signing key (same certificate as the companion APK, so the signature permission matches)
+        run: |
+          echo "${{ secrets.DRAKAI_TEST_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/test.jks"
+          echo "DRAKAI_TEST_KEYSTORE_PATH=$RUNNER_TEMP/test.jks" >> $GITHUB_ENV
       - name: Fetch the separate eSpeak companion APK (installed on the emulator; not part of DRAK AI)
         uses: actions/download-artifact@v4
         with:
@@ -327,6 +331,10 @@ jobs:
           sha256sum app/src/androidTest/assets/tiny-voca-neural-egyptian-fp32.onnx
       - name: Run real model inference on Android API 27 emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          DRAKAI_TEST_KEYSTORE_PASSWORD: ${{ secrets.DRAKAI_TEST_KEYSTORE_PASSWORD }}
+          DRAKAI_TEST_KEY_ALIAS: ${{ secrets.DRAKAI_TEST_KEY_ALIAS }}
+          DRAKAI_TEST_KEY_PASSWORD: ${{ secrets.DRAKAI_TEST_KEY_PASSWORD }}
         with:
           api-level: 27
           arch: x86_64
