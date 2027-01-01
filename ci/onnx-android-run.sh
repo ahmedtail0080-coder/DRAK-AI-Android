@@ -7,32 +7,32 @@ ADB="${ANDROID_HOME:?}/platform-tools/adb"
 test -s companion/espeak-companion-debug.apk
 "$ADB" install -r companion/espeak-companion-debug.apk
 "$ADB" shell pm list packages | grep -q 'package:com.drak.ai.espeak'
-"$ADB" shell rm -f /data/local/tmp/dahrooga-own01-male-companion.wav || true
+"$ADB" shell rm -f /sdcard/Download/dahrooga-own01-male-companion.wav || true
 ./gradlew :app:connectedDebugAndroidTest --no-daemon \
   -Pandroid.testInstrumentationRunnerArguments.class=com.drak.ai.voice.egyptian.EgyptianOnnxModelSmokeTest,com.drak.ai.voice.egyptian.EgyptianTtsEngineInstrumentedTest,com.drak.ai.voice.egyptian.EspeakCompanionIpcTest,com.drak.ai.voice.egyptian.EgyptianRealAudioTest \
   2>&1 | tee onnx-android-smoke.log
 code=${PIPESTATUS[0]}
 
-# The instrumentation test exports to shell-owned /data/local/tmp before Gradle tears down the target APK.
+# The instrumented test creates a temporary MediaStore item in Downloads before Gradle tears down the app.
 mkdir -p wav-samples
 wav_ok=0
 WAV_NAME=dahrooga-own01-male-companion.wav
 WAV_LOCAL="wav-samples/$WAV_NAME"
-REMOTE_WAV="/data/local/tmp/$WAV_NAME"
+REMOTE_WAV="/sdcard/Download/$WAV_NAME"
 RIFF_HEX=52494646
 valid_wav() {
   test -s "$WAV_LOCAL" &&
   [ "$(od -An -t x1 -N4 "$WAV_LOCAL" | tr -d ' \\n')" = "$RIFF_HEX" ]
 }
 
-echo "== Pull WAV exported by instrumentation before app teardown"
+echo "== Pull temporary MediaStore WAV exported by instrumentation"
 if "$ADB" pull "$REMOTE_WAV" "$WAV_LOCAL" && valid_wav; then
   wav_ok=1
-  echo "WAV_ARTIFACT=OK method=instrumentation-run-as-to-local-tmp path=$WAV_LOCAL bytes=$(stat -c %s "$WAV_LOCAL")"
+  echo "WAV_ARTIFACT=OK method=instrumentation-mediastore-downloads path=$WAV_LOCAL bytes=$(stat -c %s "$WAV_LOCAL")"
   "$ADB" shell rm -f "$REMOTE_WAV" || true
 else
   echo "::error::WAV_EXPORT_FAILED: no non-empty RIFF WAV was exported to $REMOTE_WAV"
-  "$ADB" shell ls -l "$REMOTE_WAV" || true
+  "$ADB" shell ls -l /sdcard/Download/ || true
   "$ADB" logcat -d -s DrakEgyptianTts:I AndroidRuntime:E || true
 fi
 ls -l wav-samples

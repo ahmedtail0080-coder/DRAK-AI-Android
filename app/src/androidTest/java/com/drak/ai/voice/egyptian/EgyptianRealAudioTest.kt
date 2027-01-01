@@ -1,5 +1,10 @@
 package com.drak.ai.voice.egyptian
 
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.drak.ai.voice.TtsEvents
@@ -27,8 +32,8 @@ import kotlin.math.sqrt
  *
  * Checks the waveform itself, not only that a call returned: finite samples, no clipping, not silent,
  * not constant, and length/peak/RMS close to the pinned reference WAV statistics in the fixture
- * (male voice, same model). The WAV is written to app-private storage; CI exports it with `adb exec-out run-as`
- * into the egyptian-wav-samples artifact without relying on shared Downloads permissions. Passing these checks proves the sound is non-silent and close to the
+ * (male voice, same model). The WAV is written to app-private storage first, then exported only by this
+ * instrumented CI test as a temporary MediaStore Downloads item for artifact collection. Passing these checks proves the sound is non-silent and close to the
  * reference. It does NOT prove it sounds good: that needs a human to listen.
  * The companion must be installed; a missing companion FAILS the test. Nothing here skips.
  */
@@ -141,26 +146,89 @@ class EgyptianRealAudioTest {
     }
 
     /**
-     * Gradle may remove the target APK after connectedDebugAndroidTest on some runners.
-     * Export while it is still installed, to shell-owned temporary storage.
-     * This is CI-only and does not expose the WAV through Android shared storage.
+     * Gradle removes the target app after connectedDebugAndroidTest. Export this synthetic CI-only
+     * review sample through MediaStore Downloads so it survives that teardown. No app manifest
+     * storage permission is added; API 27 uses the instrumentation shell permission identity only.
      */
     private fun exportWavForCi(source: File) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val packageName = instrumentation.targetContext.packageName
-        val shellPath = "/data/local/tmp/$WAV_NAME"
-        val command = "run-as $packageName cat '${source.absolutePath}' > '$shellPath' && echo WAV_COPY_OK || echo WAV_COPY_FAILED"
-        val copyFd = instrumentation.uiAutomation.executeShellCommand(command)
-        val copyResult = android.os.ParcelFileDescriptor.AutoCloseInputStream(copyFd)
-            .bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
-        assertEquals("WAV export from app-private storage failed: $copyResult", "WAV_COPY_OK", copyResult)
+        val context = instrumentation.targetContext
+        val resolver = context.contentResolver
+        val downloadsPath = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            WAV_NAME,
+        )
 
-        val verifyFd = instrumentation.uiAutomation.executeShellCommand("test -s '$shellPath' && od -An -t x1 -N4 '$shellPath'")
-        val header = android.os.ParcelFileDescriptor.AutoCloseInputStream(verifyFd)
-            .bufferedReader(Charsets.UTF_8).use { it.readText() }
-            .trim().split(Regex("\\s+")).joinToString(" ")
-        assertEquals("shell-owned WAV must be a RIFF file", "52 49 46 46", header)
-        android.util.Log.i("DrakEgyptianTts", "WAV_SHELL_EXPORT=OK path=$shellPath bytes=${source.length()}")
+        val uri: Uri
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            resolver.delete(
+                collection,
+                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                arrayOf(WAV_NAME, Environment.DIRECTORY_DOWNLOADS + "/"),
+            )
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, WAV_NAME)
+                put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            uri = resolver.insert(collection, values)
+                ?: error("MediaStore could not create the CI WAV item")
+        } else {
+            val automation = instrumentation.uiAutomation
+            automation.adoptShellPermissionIdentity()
+            try {
+                downloadsPath.parentFile?.mkdirs()
+                val collection = MediaStore.Files.getContentUri("external")
+                resolver.delete(
+                    collection,
+                    "${MediaStore.MediaColumns.DATA} = ?",
+                    arrayOf(downloadsPath.absolutePath),
+                )
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DATA, downloadsPath.absolutePath)
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, WAV_NAME)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
+                }
+                uri = resolver.insert(collection, values)
+                    ?: error("MediaStore could not create the API 27 CI WAV item")
+            } finally {
+                automation.dropShellPermissionIdentity()
+            }
+        }
+
+        try {
+            resolver.openOutputStream(uri, "w")?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: error("MediaStore returned no output stream for the CI WAV")
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                check(resolver.update(uri, ready, null, null) == 1) {
+                    "MediaStore could not publish the CI WAV item"
+                }
+            }
+
+            val header = resolver.openInputStream(uri)?.use { input ->
+                ByteArray(4).also { bytes ->
+                    var offset = 0
+                    while (offset < bytes.size) {
+                        val count = input.read(bytes, offset, bytes.size - offset)
+                        check(count > 0) { "CI WAV ended before the RIFF header" }
+                        offset += count
+                    }
+                }
+            } ?: error("MediaStore returned no input stream for the CI WAV")
+            assertTrue("MediaStore WAV must begin with RIFF", header.contentEquals(byteArrayOf(0x52, 0x49, 0x46, 0x46)))
+            android.util.Log.i(
+                "DrakEgyptianTts",
+                "WAV_MEDIASTORE_EXPORT=OK uri=$uri bytes=${source.length()} path=${downloadsPath.absolutePath}",
+            )
+        } catch (failure: Throwable) {
+            resolver.delete(uri, null, null)
+            throw failure
+        }
     }
     private data class Reference(val text: String, val samples: Int, val peak: Float, val rms: Double)
 
