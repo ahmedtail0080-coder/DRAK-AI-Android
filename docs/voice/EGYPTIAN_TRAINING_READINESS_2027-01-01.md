@@ -1,6 +1,6 @@
 # Egyptian voice: training path, Python frontend parity and readiness (2027-01-01)
 
-Branch: \`work/egyptian-tts-end-to-end-2026-12-31\`. The work in this report changes only Python tooling, tests and documentation. No Android source, signing configuration, model file or application runtime was changed. No model was trained, and no paid service or GPU was used.
+Branch: `work/egyptian-tts-end-to-end-2026-12-31`. This work branch contains Python tooling/tests/docs plus a guarded Android TTS route. No change has been made to `main` or `drak-ai-continue`. The ONNX model is stored outside the APK; no physical OPPO A3s test or production release has been completed. No model was trained, and no paid service or GPU was used.
 
 ## 1. Bottom line
 
@@ -77,7 +77,7 @@ Model file: \`tiny-voca-neural-egyptian-fp32.onnx\`, 27,285,164 bytes, SHA-256 \
 - The PyTorch checkpoint is now available and passes the official strict loader (`tvn.load(..., check_frontend=True)`) with 5,731,159 parameters. Four same-token comparisons (two real-text inputs × male/female voices) match ONNX durations exactly; waveform SNR is 101.194–105.987 dB and maximum absolute error is below 8.7e-6.
 - This is **inference parity only**. The pinned Egyptian source snapshot does not provide a verified training entry point/objective for this custom NeuralVocoder. The generic Tiny-Voca trainer must not be assumed compatible. No optimizer step, fine-tuning, or CPU overfit has been run; no GPU has been used or approved.
 
-The CI reference-source workflow has successfully fetched the pinned source snapshot and generated its 30-case baseline. That confirms the GitHub Actions environment can reach the pinned source path even though this local sandbox could not. It does **not** by itself prove that the checkpoint loads in PyTorch or that training works.
+The pinned source and separate checkpoint-fetch workflows both succeeded; strict PyTorch loading and numerical ONNX parity are recorded in section 8. This proves the checkpoint's inference path only; it does not prove that a compatible training recipe exists or that training works.
 
 ## 6. Quality test harness
 
@@ -105,7 +105,7 @@ Each component is scored by the fraction of its required deliverables that exist
 | Data tooling | 10% | 90% | 9.0 | Validator, manifest gate, split and adapter exist; only generated fixtures have been exercised. |
 | Frontend / dataset preparation path | 15% | 70% | 10.5 | Python parity for normalize/split/IPA tokenization/assembly is golden-checked; bulk G2P and English Dizione are incomplete. |
 | Base ONNX inference model | 10% | 70% | 7.0 | CPU inference works; naturalness and device performance not measured. |
-| Training feasibility | 15% | 10% | 1.5 | PyTorch load, parity and CPU overfit not proven. |
+| Training feasibility | 15% | 10% | 1.5 | Strict checkpoint load and inference parity now pass; a compatible training recipe and actual CPU overfit remain unproven. |
 | Evaluation | 10% | 30% | 3.0 | Metrics and corpus exist; no ASR connection, human reference listening or native rating. |
 | **Total** | **100%** | | **40.0%** | |
 
@@ -148,7 +148,7 @@ Checkpoint artifact `egyptian-pytorch-checkpoint-verified` (artifact ID `1842321
 - No human or licensed-film dialogue has been admitted; eligible rows remain zero.
 - No bulk dataset G2P generation or English Dizione completion has been claimed.
 - No model training, optimizer step, CPU overfit, or ONNX-to-PyTorch conversion was run. The official PyTorch checkpoint **was** strictly loaded and passed inference parity against ONNX.
-- No Android change, model replacement, APK release, GPU or paid service use.
+- A guarded Android route exists on this work branch, but no production model replacement/release or physical OPPO A3s validation is complete. No GPU or paid service was used.
 - No claim that the voice sounds natural or is ready for the OPPO A3s.
 
 
@@ -168,6 +168,7 @@ The source-only CI artifact did not include the `.pt` file because the existing 
 
 The new `fetch_checkpoint.py` downloads that one exact revision and fails closed on missing file, size-bound failure, digest mismatch or changed bytes during copy. The new `verify_checkpoint.py` calls the official upstream `tvn.load(..., check_frontend=True)` strict loader and compares PyTorch outputs with the already-pinned ONNX graph for the same real-text phoneme IDs, stress, speed and both speaker IDs. A dedicated CI job runs this verification and uploads the weights as a one-day artifact only; it never commits the checkpoint.
 
-**This does not mean checkpoint verification has already passed.** The actual byte download, strict state-dict load, and PyTorch/ONNX numerical parity remain pending until the new CI job completes. No training or Android model integration has occurred. The qualified human-recording count remains zero, so the training gate remains closed.
+**This initial checkpoint-discovery note is superseded by the completed verification in section 8.** The exact pinned checkpoint was downloaded, its SHA-256 was verified, the official upstream strict state-dict/frontend loader passed, and PyTorch/ONNX numerical parity passed for both speaker IDs. This remains inference verification only; no training, fine-tuning, or owner-voice adaptation has occurred. Eligible human-recording rows remain zero.
 
+The complete repository TTS Python suite on the verified run passed **174 tests, 0 failures, 1 optional skip**. The skip is the ONNX graph-summary test that requires a local `DRAK_ONNX_MODEL` path. The Android unit-test summary was 542 total, 540 passed, 0 failed and 2 skipped. The latest run and exact limitations are documented in section 8.
 The preceding full Python suite passed **167 tests, 0 failures, 1 skipped**, including 16 dataset-adapter tests against the repository's real validators. The new checkpoint-fetch tests and verification job are additional gates and will be recorded separately.
