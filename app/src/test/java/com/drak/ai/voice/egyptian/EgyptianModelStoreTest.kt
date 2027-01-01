@@ -15,6 +15,23 @@ import java.security.MessageDigest
 
 class EgyptianModelStoreTest {
     @Test
+    fun modelStoreAndVoiceGateUseTheSamePrivateFile() {
+        val root = createTempDir(prefix = "drak-model-path-")
+        val context = TestContext(root)
+        try {
+            val stored = EgyptianModelStore.modelFileFor(context)
+            val gated = EgyptianVoiceGate.modelFile(context)
+            assertEquals(stored.absolutePath, gated.absolutePath)
+            assertEquals(
+                File(root, "models/egyptian/${EgyptianModelStore.MODEL_FILE_NAME}").absolutePath,
+                stored.absolutePath,
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun downloadsVerifiesAndReusesPrivateModelFile() = runBlocking {
         val server = MockWebServer()
         server.enqueue(MockResponse().setBody(MODEL_BYTES.toString(Charsets.UTF_8)))
