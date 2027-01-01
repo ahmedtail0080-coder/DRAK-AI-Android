@@ -454,6 +454,19 @@ jobs:
           path: build/dizione-g2p-portable/
           if-no-files-found: error
           retention-days: 7
+      - name: Package verified Dizione data-only assets for the Android port
+        run: |
+          python3 tools/egyptian_tts/package_dizione_android_assets.py \
+            --reference-root build/egyptian-tts-reference-source \
+            --output-dir build/dizione-android-assets
+          cat build/dizione-android-assets/DIZIONE_ANDROID_ASSET_MANIFEST.json
+      - name: Publish Dizione data-only Android runtime assets (not Kotlin code)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dizione-english-runtime-assets
+          path: build/dizione-android-assets/
+          if-no-files-found: error
+          retention-days: 7
       - name: Publish pinned reference source bundle (inspection only)
         uses: actions/upload-artifact@v4
         with:
