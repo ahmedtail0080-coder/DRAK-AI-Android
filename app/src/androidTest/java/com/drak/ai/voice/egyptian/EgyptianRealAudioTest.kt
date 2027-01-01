@@ -149,9 +149,12 @@ class EgyptianRealAudioTest {
 
     private fun sentences(array: JSONArray): List<JSONObject> = (0 until array.length()).map { array.getJSONObject(it) }
 
+    /**
+     * Private app files dir, not external storage: on Android 8.1 the shell user cannot read another
+     * app's /sdcard/Android/data/<pkg>/, so CI copies this file out with `adb shell run-as` (debug build).
+     */
     private fun wavFile(): File {
-        val dir = InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null)
-            ?: error("no external files dir for WAV output")
+        val dir = InstrumentationRegistry.getInstrumentation().targetContext.filesDir
         return File(dir, "dahrooga-own01-male-companion.wav")
     }
 

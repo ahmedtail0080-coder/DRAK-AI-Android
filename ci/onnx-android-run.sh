@@ -11,13 +11,17 @@ test -s companion/espeak-companion-debug.apk
   -Pandroid.testInstrumentationRunnerArguments.class=com.drak.ai.voice.egyptian.EgyptianOnnxModelSmokeTest,com.drak.ai.voice.egyptian.EgyptianTtsEngineInstrumentedTest,com.drak.ai.voice.egyptian.EspeakCompanionIpcTest,com.drak.ai.voice.egyptian.EgyptianRealAudioTest \
   2>&1 | tee onnx-android-smoke.log
 code=${PIPESTATUS[0]}
-# Pull the WAV samples the real-audio test wrote (for listening). Missing WAVs are reported, not fatal:
-# the test itself is the gate.
+# Copy the WAV samples the real-audio test wrote (for listening) out of the debug app's private files dir.
+# On Android 8.1 the shell user cannot read /sdcard/Android/data/<pkg>/, so run-as is used (debug build only).
+# A missing WAV is reported, not fatal: the test itself is the gate.
 mkdir -p wav-samples
-"$ADB" shell 'find /sdcard/Android/data -name "dahrooga-*.wav" 2>/dev/null' | tr -d '\r' | while read -r f; do
-  [ -n "$f" ] && "$ADB" pull "$f" wav-samples/ >/dev/null
-done
-ls -l wav-samples || echo "WAV_MISSING: no dahrooga-*.wav pulled from the device"
+if "$ADB" shell run-as com.drak.ai cat files/dahrooga-own01-male-companion.wav > wav-samples/dahrooga-own01-male-companion.wav 2> wav-pull.err \
+   && [ -s wav-samples/dahrooga-own01-male-companion.wav ]; then
+  ls -l wav-samples
+else
+  rm -f wav-samples/dahrooga-own01-male-companion.wav
+  echo "WAV_MISSING: could not copy dahrooga-own01-male-companion.wav with run-as"; cat wav-pull.err || true
+fi
 "$ADB" logcat -d -s DrakEspeak:* AndroidRuntime:E > companion-logcat.txt 2>&1 || true
 tail -120 companion-logcat.txt
 exit "$code"
