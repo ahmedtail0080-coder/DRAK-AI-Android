@@ -11,11 +11,11 @@ test -s companion/espeak-companion-debug.apk
   -Pandroid.testInstrumentationRunnerArguments.class=com.drak.ai.voice.egyptian.EgyptianOnnxModelSmokeTest,com.drak.ai.voice.egyptian.EgyptianTtsEngineInstrumentedTest,com.drak.ai.voice.egyptian.EspeakCompanionIpcTest,com.drak.ai.voice.egyptian.EgyptianRealAudioTest \
   2>&1 | tee onnx-android-smoke.log
 code=${PIPESTATUS[0]}
-# Pull the WAV samples the real-audio test wrote to Downloads (for listening). The test runs before
-# connectedDebugAndroidTest uninstalls the app, so the file stays on the emulator's shared storage.
-# A missing WAV is reported, not fatal: the test itself is the gate.
+# Pull the WAV samples the real-audio test wrote to shared Downloads for human listening review.
+# The test asserts a WAV_COPY_OK sentinel before this pull; the artifact must exist on every API.
 mkdir -p wav-samples
-"$ADB" pull /sdcard/Download/dahrooga-own01-male-companion.wav wav-samples/ || echo "WAV_MISSING: dahrooga-own01-male-companion.wav not on device"
+"$ADB" pull /sdcard/Download/dahrooga-own01-male-companion.wav wav-samples/
+test -s wav-samples/dahrooga-own01-male-companion.wav
 ls -l wav-samples
 "$ADB" logcat -d -s DrakEspeak:* AndroidRuntime:E > companion-logcat.txt 2>&1 || true
 tail -120 companion-logcat.txt
