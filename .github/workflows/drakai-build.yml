@@ -508,6 +508,72 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  egyptian-pytorch-checkpoint:
+    name: Fetch strict-load and compare pinned Egyptian PyTorch checkpoint
+    needs: [ egyptian-reference-source, egyptian-onnx-asset ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download the pinned source snapshot
+        uses: actions/download-artifact@v4
+        with:
+          name: egyptian-tts-reference-source
+          path: build/egyptian-tts-reference-source
+      - name: Download the SHA-256-verified ONNX reference
+        uses: actions/download-artifact@v4
+        with:
+          name: egyptian-tts-onnx-verified
+          path: build/owner-model
+      - name: Install pinned CPU verification dependencies
+        run: |
+          python3 -m pip install --disable-pip-version-check --no-input \
+            "huggingface_hub==2.8.0" "numpy==1.26.4" "onnxruntime==1.21.0"
+          python3 -m pip install --disable-pip-version-check --no-input \
+            --index-url https://download.pytorch.org/whl/cpu "torch==2.10.0"
+      - name: Fetch pinned PyTorch checkpoint and verify SHA-256 (never commit weights)
+        run: |
+          mkdir -p build/egyptian-pytorch
+          python3 tools/egyptian_tts/fetch_checkpoint.py \
+            --output build/egyptian-pytorch/tiny-voca-neural-egyptian-code-switching.pt
+          cat build/egyptian-pytorch/CHECKPOINT_INFO.json
+      - name: Build the exact pinned Cairene eSpeak frontend for fingerprint and G2P
+        run: |
+          mkdir -p build/egyptian-espeak-source
+          tar -xzf build/egyptian-tts-reference-source/espeak-ng-arz.tar.gz \
+            -C build/egyptian-espeak-source
+          cmake -S build/egyptian-espeak-source -B build/egyptian-espeak-source/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DUSE_LIBPCAUDIO=OFF -DUSE_LIBSONIC=OFF -DUSE_MBROLA=OFF \
+            -DENABLE_TESTS=OFF -DUSE_SPEECHPLAYER=OFF -DUSE_ASYNC=OFF
+          cmake --build build/egyptian-espeak-source/build --parallel 2
+      - name: Strict state-dict load and PyTorch-vs-ONNX parity on real Egyptian/code-switch text
+        env:
+          PYTHONPATH: \${{ github.workspace }}/build/egyptian-tts-reference-source/code
+          ARZ_ESPEAK_ROOT: \${{ github.workspace }}/build/egyptian-espeak-source/build
+          ESPEAK_DATA_PATH: \${{ github.workspace }}/build/egyptian-espeak-source/build
+          DIZIONE_DATA: \${{ github.workspace }}/build/egyptian-tts-reference-source/phonemizer
+        run: |
+          python3 tools/egyptian_tts/verify_checkpoint.py \
+            --checkpoint build/egyptian-pytorch/tiny-voca-neural-egyptian-code-switching.pt \
+            --onnx build/owner-model/tiny-voca-neural-egyptian-fp32.onnx \
+            --reference-root build/egyptian-tts-reference-source \
+            --report build/egyptian-pytorch/CHECKPOINT_VERIFY.json
+          cat build/egyptian-pytorch/CHECKPOINT_VERIFY.json
+      - name: Publish short-retention verified checkpoint for authorized follow-up only
+        uses: actions/upload-artifact@v4
+        with:
+          name: egyptian-pytorch-checkpoint-verified
+          path: |
+            build/egyptian-pytorch/tiny-voca-neural-egyptian-code-switching.pt
+            build/egyptian-pytorch/CHECKPOINT_INFO.json
+            build/egyptian-pytorch/CHECKPOINT_VERIFY.json
+          if-no-files-found: error
+          retention-days: 1
+
   egyptian-espeak-jni-arm64:
     name: Build Cairene eSpeak JNI for Android arm64-v8a (not app-integrated)
     runs-on: ubuntu-latest
