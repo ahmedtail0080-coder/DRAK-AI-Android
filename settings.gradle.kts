@@ -14,3 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "DRAK-AI-Android"
 include(":app")
+// Separate GPL-3.0 eSpeak-NG companion package (its own APK and process; never linked into :app).
+include(":espeak-companion")

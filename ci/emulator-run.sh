@@ -3,7 +3,7 @@
 set -u
 # The Egyptian playback test needs the verified model in androidTest assets, which only the
 # dedicated ONNX job adds (drakai-build.yml). It runs there strictly (fails, never skips).
-./gradlew :app:connectedDebugAndroidTest --no-daemon -Pandroid.testInstrumentationRunnerArguments.notClass=com.drak.ai.voice.egyptian.EgyptianTtsEngineInstrumentedTest
+./gradlew :app:connectedDebugAndroidTest --no-daemon -Pandroid.testInstrumentationRunnerArguments.notClass=com.drak.ai.voice.egyptian.EgyptianTtsEngineInstrumentedTest,com.drak.ai.voice.egyptian.EspeakCompanionIpcTest
 code=$?
 mkdir -p app/build/perf
 adb logcat -d -s DRAK_PERF DRAK_TEST DRAK_UI > app/build/perf/perf.txt 2>&1 || true

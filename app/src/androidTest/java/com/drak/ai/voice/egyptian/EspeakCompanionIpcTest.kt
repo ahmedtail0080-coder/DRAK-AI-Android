@@ -1,0 +1,75 @@
+package com.drak.ai.voice.egyptian
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Real Arabic G2P through the separate eSpeak companion process (com.drak.ai.espeak), on the device under test.
+ * The companion must be installed first (CI installs it). A missing companion FAILS this test; it never skips.
+ *
+ * Checks, against the pinned reference outputs:
+ *  1. every owner Arabic run: companion raw eSpeak IPA + Kotlin post-processing == reference run IPA;
+ *  2. OWN01 through the full Egyptian pipeline with the companion as G2P: token IDs and stress IDs == reference.
+ */
+@RunWith(AndroidJUnit4::class)
+class EspeakCompanionIpcTest {
+    private lateinit var client: EspeakCompanionClient
+
+    @Before
+    fun connect() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        client = EspeakCompanionClient(context)
+        assertTrue("companion ${EspeakCompanionClient.PACKAGE} must be installed and ready", client.connect())
+    }
+
+    @After
+    fun disconnect() {
+        if (::client.isInitialized) client.disconnect()
+    }
+
+    @Test
+    fun companionRawIpaPlusPostprocessMatchesReferenceForEveryOwnerRun() {
+        val rows = readAsset("egyptian_espeak_raw_vs_reference.json").getJSONArray("rows")
+        assertEquals(10, rows.length())
+        val failures = ArrayList<String>()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val run = row.getString("run")
+            val raw = client.phonemize(run)
+            assertNotNull("companion returned no IPA for '$run'", raw)
+            val got = EgyptianArabicPostprocess.runArabic(run, raw!!)
+            if (got != row.getString("ref")) failures += "'$run' got='$got' want='${row.getString("ref")}'"
+        }
+        assertTrue("mismatches on device: $failures", failures.isEmpty())
+    }
+
+    @Test
+    fun own01ThroughTheEgyptianPipelineGivesReferenceTokens() {
+        val fixture = readAsset("egyptian_owner_sentences_reference_lexicon_on.json")
+        val own01 = sentence(fixture.getJSONArray("sentences"), "OWN01")
+        val result = EgyptianSpeechPipeline.prepare(own01.getString("text"), CompanionArabicG2p(client))
+        val ready = result as? EgyptianPipelineResult.Ready
+        assertTrue("OWN01 must be Ready with the companion G2P, got $result", ready != null)
+        assertEquals("token ids", longs(own01.getJSONArray("ids")), ready!!.output.tokenIds)
+        assertEquals("stress ids", longs(own01.getJSONArray("stress")), ready.output.stressIds)
+    }
+
+    private fun readAsset(name: String): JSONObject {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        return JSONObject(context.assets.open(name).bufferedReader(Charsets.UTF_8).readText())
+    }
+
+    private fun sentence(array: JSONArray, id: String): JSONObject =
+        (0 until array.length()).map { array.getJSONObject(it) }.first { it.getString("id") == id }
+
+    private fun longs(array: JSONArray): List<Long> = (0 until array.length()).map { array.getLong(it) }
+}

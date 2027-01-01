@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only DRAK AI signed with the same certificate can bind. -->
+    <permission
+        android:name="com.drak.ai.permission.ESPEAK_PHONEMIZE"
+        android:protectionLevel="signature" />
+
+    <application
+        android:label="DRAK eSpeak (Egyptian Arabic)"
+        android:allowBackup="false"
+        android:supportsRtl="true">
+        <service
+            android:name=".EspeakService"
+            android:exported="true"
+            android:permission="com.drak.ai.permission.ESPEAK_PHONEMIZE" />
+    </application>
+</manifest>
