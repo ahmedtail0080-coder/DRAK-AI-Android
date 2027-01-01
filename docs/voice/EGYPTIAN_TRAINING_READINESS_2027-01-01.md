@@ -145,3 +145,14 @@ For \`d07fdf7\`:
 - No model training, PyTorch state-dict load, ONNX-to-PyTorch conversion or CPU overfit was run.
 - No Android change, model replacement, APK release, GPU or paid service use.
 - No claim that the voice sounds natural or is ready for the OPPO A3s.
+
+
+## Update — pinned PyTorch checkpoint source discovered (2027-01-01)
+
+The source-only CI artifact did not include the `.pt` file because the existing source fetch allow-list explicitly excludes weights. The official Hugging Face model repository does publish `tiny-voca-neural-egyptian-code-switching.pt` at the project's pinned revision `608ae27657690b44f18559a44f68b743e7c5604e`. The publisher-listed SHA-256 is `a4bafd7ed91476f49c7a348668913ab3985b4f7e845a131ac31cee5dac825344`; the Xet object hash is `26ff0df96c81713a90d5a0f10652b7e880eb2c4206ade48b2bd98d64f7b615fe`. These values are recorded in `EGYPTIAN_TTS_ASSET_MANIFEST.md`.
+
+The new `fetch_checkpoint.py` downloads that one exact revision and fails closed on missing file, size-bound failure, digest mismatch or changed bytes during copy. The new `verify_checkpoint.py` calls the official upstream `tvn.load(..., check_frontend=True)` strict loader and compares PyTorch outputs with the already-pinned ONNX graph for the same real-text phoneme IDs, stress, speed and both speaker IDs. A dedicated CI job runs this verification and uploads the weights as a one-day artifact only; it never commits the checkpoint.
+
+**This does not mean checkpoint verification has already passed.** The actual byte download, strict state-dict load, and PyTorch/ONNX numerical parity remain pending until the new CI job completes. No training or Android model integration has occurred. The qualified human-recording count remains zero, so the training gate remains closed.
+
+The preceding full Python suite passed **167 tests, 0 failures, 1 skipped**, including 16 dataset-adapter tests against the repository's real validators. The new checkpoint-fetch tests and verification job are additional gates and will be recorded separately.
