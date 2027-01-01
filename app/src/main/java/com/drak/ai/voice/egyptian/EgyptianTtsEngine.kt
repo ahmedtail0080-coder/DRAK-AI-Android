@@ -10,6 +10,12 @@ import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
+/** Outcome of one synthesis. [Failed] carries the reason; nothing else is ever returned as audio. */
+sealed interface EgyptianSynthesis {
+    data class Ready(val samples: FloatArray, val sampleRateHz: Int) : EgyptianSynthesis
+    data class Failed(val reason: String) : EgyptianSynthesis
+}
+
 /**
  * Egyptian Arabic engine behind the same [TtsEngine] seam ReplySpeaker already uses:
  * text -> [EgyptianSpeechPipeline] (needs a real Arabic G2P) -> ONNX tokens -> waveform -> AudioTrack.
@@ -63,26 +69,35 @@ class EgyptianTtsEngine(
         return true
     }
 
-    private fun runUtterance(text: String, volume: Float, id: String, model: File) {
+    /**
+     * Blocking synthesis: text -> Arabic G2P -> ONNX tokens -> waveform. Call off the main thread.
+     * Never returns silence or a stand-in voice: every failure is a [EgyptianSynthesis.Failed] with a reason.
+     */
+    fun synthesize(text: String, model: File): EgyptianSynthesis {
         val output = when (val prepared = EgyptianSpeechPipeline.prepare(text, g2p)) {
             is EgyptianPipelineResult.Ready -> prepared.output
-            is EgyptianPipelineResult.Unsupported -> {
-                if (activeId == id) activeId = null
-                return post { events.onError(id) }
-            }
+            is EgyptianPipelineResult.Unsupported -> return EgyptianSynthesis.Failed(prepared.reason)
         }
-        val samples = try {
-            val engine = loadEngine(model)
-            engine.synthesize(
+        return try {
+            val audio = loadEngine(model).synthesize(
                 output.tokenIds.toLongArray(),
                 output.stressIds.toLongArray(),
                 EgyptianOnnxContract.Voice.MALE,
                 1.0f,
-            ).samples
-        } catch (e: Exception) {
+            )
+            EgyptianSynthesis.Ready(audio.samples, EgyptianOnnxContract.SAMPLE_RATE_HZ)
+        } catch (t: Throwable) {
+            EgyptianSynthesis.Failed("ONNX ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    private fun runUtterance(text: String, volume: Float, id: String, model: File) {
+        val audio = synthesize(text, model)
+        if (audio is EgyptianSynthesis.Failed) {
             if (activeId == id) activeId = null
             return post { events.onError(id) }
         }
+        val samples = (audio as EgyptianSynthesis.Ready).samples
         if (activeId != id) return post { events.onStop(id) }
         post { events.onStart(id) }
         when (player.play(samples, EgyptianOnnxContract.SAMPLE_RATE_HZ, volume) { activeId != id }) {

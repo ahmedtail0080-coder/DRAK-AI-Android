@@ -352,6 +352,13 @@ jobs:
             app/build/outputs/androidTest-results/
           if-no-files-found: warn
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: egyptian-wav-samples
+          path: wav-samples/
+          if-no-files-found: warn
+          retention-days: 14
 
   egyptian-reference-source:
     name: Fetch pinned Egyptian frontend reference source and generate 30-case baseline
