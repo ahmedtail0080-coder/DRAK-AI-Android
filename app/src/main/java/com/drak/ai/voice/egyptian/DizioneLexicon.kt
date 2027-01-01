@@ -60,6 +60,10 @@ class DizioneLexicon private constructor(
         return if (compareUnsigned(candidate.key, target) == 0) candidate.phones else null
     }
 
+    /** Look up a known word and parse its pinned Dizione IPA into model phone/stress tokens. */
+    fun lookupIpaWord(word: String): EgyptianIpaWord? =
+        lookup(word)?.let(DizioneIpaParser::parseWord)
+
     private data class Row(
         val key: ByteArray,
         val phones: String,
