@@ -95,3 +95,32 @@ On commit `26a5b2a7cd0423eed779423245f1e5536bcab2b2`, GitHub Actions ran the rep
 Result: **167 tests, 0 failures, 1 skipped**. The skip is the optional real-model structural test which requires `DRAK_ONNX_MODEL` to point at a local ONNX file. All 16 dataset-adapter tests passed using the actual `dataset_manifest.py` and `dataset_wav.py` modules from the repository. The 30 frontend-stage vectors, all 48 IPA vectors / 1,080 phones, and owner fixture parity passed.
 
 The main build, lint, TTS reference-source, Dizione parity, ONNX Android API 27 inference, eSpeak JNI/companion builds, and Android API 27/29/34 instrumented runs passed. The separate Release arm64 install/upgrade job remained blocked because that runner could not install an Android emulator package; the Release arm64 install was not tested. The x86_64 debug smoke job was cancelled by workflow concurrency and is not a pass.
+
+## Final verification update — 2027-01-01
+
+The previous pending-checkpoint section above is now superseded. The dedicated CI job completed successfully on code commit `af4e10ab80f9cc5b8663dbb98407643d5d2d9968`, run [53195028119](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/53195028119).
+
+- Exact checkpoint: `oddadmix/tiny-voca-neural-egyptian-code-switching`, revision `608ae27657690b44f18559a44f68b743e7c5604e`.
+- Actual downloaded file size: **23,005,283 bytes**.
+- SHA-256 matched: `a4bafd7ed91476f49c7a348668913ab3985b4f7e845a131ac31cee5dac825344`.
+- Official upstream strict loader with `check_frontend=True` passed; loaded architecture `tiny-voca-neural`, 5,731,159 parameters, both expected speaker IDs.
+- PyTorch/ONNX parity passed for four comparisons (two Egyptian/code-switch inputs × two voices): exact duration equality, finite/non-silent waveforms, maximum absolute errors below `8.7e-6`, SNR 101.194–105.987 dB.
+- Verified checkpoint was uploaded only as one-day Actions artifact ID `18423213756`; no weight file was committed to Git.
+
+The complete repository Python TTS suite on the same run passed **174 tests, 0 failures, 1 optional skip**. Android instrumentation synthesis/playback also passed 10/10 tests on each of API 27, 29 and 34. The separate Release arm64 install/upgrade job did not run because the hosted ARM64 runner lacked the Android emulator package. The x86_64 API 27 debug smoke succeeded.
+
+### What this result does and does not prove
+
+It proves the real pinned checkpoint can be fetched, verified, strictly loaded in PyTorch and numerically matched to the pinned ONNX inference graph. It does **not** prove that the custom model has a compatible training recipe, that any owner recordings have entered the eligible dataset, that the model speaks like the owner, or that the voice sounds natural. The checkpoint is pretrained and has not been fine-tuned.
+
+### Correct next blocker
+
+Do not spend effort on re-fetching/re-verifying the checkpoint unless its revision changes. The blockers are now:
+1. Full Arabic sentence-level frontend/post-processing parity.
+2. Complete English Dizione-to-IPA pipeline in Android; the portable Dizione implementation currently covers the unknown-word spelling-to-CMU network only, while the Android speech pipeline explicitly rejects English runs.
+3. Private owner-recording intake with completed consent/licence, verified transcripts, speaker attribution and passing real dataset validation. Eligible rows remain **0**.
+4. Identify and prove a training objective/entry point compatible with this exact NeuralVocoder. Do not assume the generic Tiny-Voca trainer is compatible.
+5. Only after those gates, bounded CPU training feasibility, followed by listening/native Egyptian evaluation and physical OPPO A3s/API 27 testing.
+
+No raw owner audio, personal recording manifests, checkpoint weights, GPU or paid compute may be added to Git or CI artifacts without explicit owner authorization. PR #30 remains Draft; do not merge or alter base branches.
+
