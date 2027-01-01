@@ -139,4 +139,8 @@ class EspeakCompanionIpcTest {
         (0 until array.length()).map { array.getJSONObject(it) }.first { it.getString("id") == id }
 
     private fun longs(array: JSONArray): List<Long> = (0 until array.length()).map { array.getLong(it) }
+    private companion object {
+        const val MODEL_ASSET = "tiny-voca-neural-egyptian-fp32.onnx"
+    }
+
 }
