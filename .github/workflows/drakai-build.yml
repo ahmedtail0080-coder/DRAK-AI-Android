@@ -381,6 +381,17 @@ jobs:
           test -s build/egyptian-tts-reference-source/SOURCE_MANIFEST.json
           test -s build/egyptian-tts-reference-source/SHA256SUMS.txt
           cat build/egyptian-tts-reference-source/SOURCE_INFO.txt
+      - name: Verify full Dizione English sentence-level golden vectors
+        env:
+          PYTHONPATH: ${{ github.workspace }}/build/egyptian-tts-reference-source/code
+          DIZIONE_DATA: ${{ github.workspace }}/build/egyptian-tts-reference-source/phonemizer
+        run: |
+          python3 tools/egyptian_tts/generate_dizione_conformance.py \
+            --corpus docs/voice/DIZIONE_ENGLISH_CONFORMANCE_CORPUS.txt \
+            --reference-root build/egyptian-tts-reference-source \
+            --output build/egyptian-tts-reference-golden.json
+          gzip -dc app/src/test/resources/dizione_english_conformance_golden.json.gz > build/dizione_english_conformance_expected.json
+          cmp build/dizione_english_conformance_expected.json build/egyptian-tts-reference-golden.json
       - name: Build the pinned Cairene eSpeak fork for reference G2P
         run: |
           mkdir -p build/egyptian-espeak-source
