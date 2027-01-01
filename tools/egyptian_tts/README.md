@@ -221,3 +221,19 @@ Each IPA JSONL row has this shape:
 The adapter verifies that phrase and run text exactly matches the current frontend, transcript hashes match, the current WAV still has the manifest SHA-256 and byte length, and the audio is 24 kHz mono 16-bit PCM. It reuses the manifest eligibility gate, blocks protected evaluation sentences, validates pinned IPA provenance and transcript/run alignment, and emits symbol/token/stress/optional arrays. It does not produce waveform tensors or train a model.
 
 **Film sources are not currently an eligible \`source_type\`.** Do not mark movie dialogue as \`human_recording\` to bypass the gate. A separate licensed-media source type and provenance/rights review must be added before film clips can enter training. A public video, streaming link or subtitle file is not proof of training permission. Keep such source audio and rights records private.
+
+
+## Pinned PyTorch checkpoint verification (CI only)
+
+The official checkpoint is published separately from the source-only reference artifact:
+
+- Repository: \`oddadmix/tiny-voca-neural-egyptian-code-switching\`
+- Revision: \`608ae27657690b44f18559a44f68b743e7c5604e\`
+- File: \`tiny-voca-neural-egyptian-code-switching.pt\`
+- Publisher-listed SHA-256: \`a4bafd7ed91476f49c7a348668913ab3985b4f7e845a131ac31cee5dac825344\`
+
+\`fetch_checkpoint.py\` downloads only that immutable revision and checks the downloaded bytes against the publisher-listed digest before finalizing the file. The file is kept in a temporary CI workspace, never in Git.
+
+\`verify_checkpoint.py\` uses the upstream \`tiny_voca_neural.load(..., check_frontend=True)\` path, which checks the checkpoint format, frontend fingerprint and strict state-dict keys. It then phonemizes two representative Egyptian/code-switched sentences and compares PyTorch and the pinned ONNX graph using identical token IDs, stress arrays, speed and both voices. It checks exact durations, finite output, max absolute error and SNR.
+
+This gate proves checkpoint integrity/loadability and PyTorch-vs-ONNX inference parity only. It is not a training run, it does not establish natural-speech quality, and it does not activate or integrate the model into Android. The CI checkpoint artifact is retained for one day only.
