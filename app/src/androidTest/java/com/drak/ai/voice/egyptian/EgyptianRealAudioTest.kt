@@ -75,7 +75,9 @@ class EgyptianRealAudioTest {
             val samples = ready!!.samples
 
             // Write the WAV before asserting, so a failing check still leaves audio to listen to.
-            writeWav(wavFile(), samples, ready.sampleRateHz)
+            val privateWav = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, WAV_NAME)
+            writeWav(privateWav, samples, ready.sampleRateHz)
+            val copyOut = copyOutForListening(privateWav)
 
             assertEquals("sample rate", 24_000, ready.sampleRateHz)
             assertTrue("no samples", samples.isNotEmpty())
@@ -104,6 +106,7 @@ class EgyptianRealAudioTest {
             )
             assertTrue("peak $peak vs reference ${ref.peak}", abs(peak - ref.peak) <= ref.peak * 0.10)
             assertTrue("rms $rms vs reference ${ref.rms}", abs(rms - ref.rms) <= ref.rms * 0.10)
+            assertTrue("WAV copy-out to Downloads failed: $copyOut", copyOut.isEmpty())
         } finally {
             engine.shutdown()
         }
@@ -152,20 +155,24 @@ class EgyptianRealAudioTest {
     private fun sentences(array: JSONArray): List<JSONObject> = (0 until array.length()).map { array.getJSONObject(it) }
 
     /**
-     * Public Downloads folder: it survives the uninstall that connectedDebugAndroidTest performs after the run,
-     * so CI can `adb pull` the file. The debug build declares WRITE_EXTERNAL_STORAGE; it is granted here through
-     * the instrumentation's shell, because `pm grant` needs shell rights.
+     * Copies the WAV to the public Downloads folder, where CI can pull it after the run (connectedDebugAndroidTest
+     * uninstalls the app, so the private copy is gone by then). This process started before the debug build's
+     * storage permission was granted, so the copy runs in a new process: `run-as` (debug build) spawns the app's
+     * uid after the grant. Returns the tool's output; empty means success.
      */
-    private fun wavFile(): File {
+    private fun copyOutForListening(src: File): String {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val pkg = instrumentation.targetContext.packageName
+        val uiAutomation = instrumentation.uiAutomation
         ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand(
-                "pm grant ${instrumentation.targetContext.packageName} android.permission.WRITE_EXTERNAL_STORAGE",
-            ),
+            uiAutomation.executeShellCommand("pm grant $pkg android.permission.WRITE_EXTERNAL_STORAGE"),
         ).use { it.readBytes() }
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         dir.mkdirs()
-        return File(dir, WAV_NAME)
+        val dst = File(dir, WAV_NAME)
+        return ParcelFileDescriptor.AutoCloseInputStream(
+            uiAutomation.executeShellCommand("run-as $pkg cp ${src.absolutePath} ${dst.absolutePath}"),
+        ).use { it.readBytes().toString(Charsets.UTF_8) }
     }
 
     /** 16-bit PCM mono WAV. Samples are clamped to [-1, 1]. */
