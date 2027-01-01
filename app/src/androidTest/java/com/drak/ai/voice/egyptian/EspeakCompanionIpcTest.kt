@@ -3,6 +3,18 @@ package com.drak.ai.voice.egyptian
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.pm.PackageManager
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import com.drak.ai.voice.SpeakerStatus
+import com.drak.ai.voice.ReplySpeaker
+import com.drak.ai.orb.CoreController
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -62,6 +74,49 @@ class EspeakCompanionIpcTest {
             if (got != row.getString("ref")) failures += "'$run' got='$got' want='${row.getString("ref")}'"
         }
         assertTrue("mismatches on device: $failures", failures.isEmpty())
+    }
+
+    @Test
+    fun defaultReplySpeakerRouteSpeaksEgyptianThroughTheRealAppSeam() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val modelFile = EgyptianModelStore.modelFileFor(context)
+        modelFile.parentFile?.mkdirs()
+        instrumentation.context.assets.open(MODEL_ASSET).use { input ->
+            modelFile.outputStream().use { output -> input.copyTo(output) }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val core = CoreController(scope)
+        val speaker = withContext(Dispatchers.Main) { ReplySpeaker(context, core) }
+        try {
+            withTimeout(30_000) {
+                while (speaker.status.value is SpeakerStatus.Starting) delay(50)
+            }
+            assertEquals("default route must select the gated Egyptian engine", SpeakerStatus.Ready, speaker.status.value)
+            assertTrue("default route did not identify Egyptian speech: ${speaker.voiceNote.value}", speaker.voiceNote.value.contains("مصري"))
+
+            val fixture = readAsset("egyptian_owner_sentences_reference_lexicon_on.json")
+            val own01 = sentence(fixture.getJSONArray("sentences"), "OWN01")
+            val queued = withContext(Dispatchers.Main) { speaker.speak(own01.getString("text")) }
+            assertTrue("ReplySpeaker refused the Egyptian owner sentence", queued)
+
+            val started = withTimeoutOrNull(15_000) {
+                while (!speaker.speaking.value) delay(25)
+                true
+            } ?: false
+            assertTrue("ReplySpeaker never entered SPEAKING", started)
+
+            val finished = withTimeoutOrNull(120_000) {
+                while (speaker.speaking.value) delay(50)
+                true
+            } ?: false
+            assertTrue("ReplySpeaker did not finish the utterance", finished)
+            assertTrue("Egyptian route reported a runtime failure: ${speaker.voiceNote.value}", !speaker.voiceNote.value.startsWith("تعذّر النطق"))
+        } finally {
+            withContext(Dispatchers.Main) { speaker.stop(); speaker.shutdown() }
+            modelFile.delete()
+            scope.cancel()
+        }
     }
 
     @Test
