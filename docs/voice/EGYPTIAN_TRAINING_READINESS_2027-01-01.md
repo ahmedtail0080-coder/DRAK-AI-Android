@@ -1,127 +1,147 @@
-# Egyptian voice: training path, ONNX review and readiness (2027-01-01)
+# Egyptian voice: training path, Python frontend parity and readiness (2027-01-01)
 
-Branch: `work/egyptian-tts-end-to-end-2026-12-31`. No Android code was changed. No audio was synthesised as training data, no model was trained, and no paid service or GPU was used.
+Branch: \`work/egyptian-tts-end-to-end-2026-12-31\`. The work in this report changes only Python tooling, tests and documentation. No Android source, signing configuration, model file or application runtime was changed. No model was trained, and no paid service or GPU was used.
 
 ## 1. Bottom line
 
-- **The training gate is closed.** Eligible human recordings: **0**. The only WAV on hand (`dahrooga-own01-male-companion.wav`) is synthetic model output (see `EGYPTIAN_WAV_SAMPLES_REVIEW_2027-01-01.md`).
-- **Readiness: 35%** (method in section 6). It measures how much of the path is built and tested, not whether the voice sounds natural. Nothing here proves the voice is natural.
-- **Training from the ONNX file is not proven.** The ONNX file runs for inference on CPU. Fine-tuning it needs a differentiable PyTorch model, which we do not have, and the upstream code and checkpoint are not reachable from this sandbox.
+- **The training gate remains closed.** Eligible licensed human dialogue recordings: **0**. The only WAV supplied so far is synthetic output from the existing model; it is never admitted as training data.
+- **Readiness: 40%** by the weighted estimate in section 6. This measures completed engineering prerequisites, not voice naturalness or training success.
+- **Python frontend mirror is now implemented and golden-checked.** It mirrors Kotlin normalization, phrase splitting, Arabic/English run classification, IPA phone tokenization, stress, optional article phones and token assembly against the existing checkpoint inventory.
+- **Important boundary:** the Python mirror does not convert raw Arabic text into IPA. Arabic G2P remains a separate pinned eSpeak-NG \`arz\` stage. English G2P/Dizione orchestration is not complete.
+- **No training was run.** The ONNX graph is usable for CPU inference, but a differentiable PyTorch training route has not been proven.
 
 ## 2. Pipeline map: what exists and what is missing
 
-| Stage | Exists (file, evidence) | Missing |
+| Stage | Exists (file, evidence) | Missing / boundary |
 |---|---|---|
-| **WAV** | `tools/egyptian_tts/dataset_wav.py`: 16-bit PCM only; rate ≥ 16 kHz; checks clipping, DC, clicks, silence, length. Tests in `test_dataset_wav.py`. | Any human recording. 0 exist. |
-| **Transcript** | `docs/voice/recording-kit/egyptian_recording_prompts.csv`: 289 prompts, validated (0 errors, 50 warnings for native review). | A native speaker must check each transcript against its audio (`transcript_verified = yes`). Not started. |
-| **Normalisation** | `tools/egyptian_tts/dataset_manifest.py` `normalize_text`: NFKC, removes invisible characters and tatweel, keeps diacritics and Egyptian spelling (`dialect-preserving-v1`). | Native review of what it must keep. |
-| **Phonemes / IPA** | Runtime on the phone: `EgyptianTextFrontend.kt` (368 lines), eSpeak-NG Cairene (`arz`) in the separate GPL companion APK (`espeak-companion/`). Python golden generators: `generate_arabic_ipa_golden.py`, `generate_frontend_stages_golden.py`, `espeak_raw_compare.py`. | An offline Python G2P for bulk data preparation. Using eSpeak (GPL) for data generation needs an owner decision; it must never enter the main APK. |
-| **Tokens** | `EgyptianSymbolInventory.kt`: **84 symbols** (5 special, 7 punctuation, 32 consonants, 40 vowels/diphthongs). Source noted in the file as upstream `code/tiny_voca/text.py`. ONNX inputs `tokens`, `stress`, `voice`, `speed` match `EgyptianOnnxContract.kt`. | A Python mirror of the symbol table. The upstream file cannot be fetched here to re-check it. |
-| **Dataset** | `dataset_manifest.py` (training gate: verdict pass, `human_recording`, speaker, verified transcript, licence and consent, not a duplicate). `dataset_split.py` (hashed 80/10/10 split, salted, by speaker or by text, leakage check). | Eligible rows: 0. |
-| **Training** | Nothing. No training script. PyTorch and `onnx` are not installed here (`pip install onnx` failed: no matching distribution). | Upstream PyTorch model code and checkpoint (`oddadmix/tiny-voca-neural-egyptian-code-switching`, revision `608ae27657690b44f18559a44f68b743e7c5604e`): the sandbox proxy blocks huggingface.co. |
+| **Audio validation** | \`tools/egyptian_tts/dataset_wav.py\`: 16-bit PCM, minimum rate, clipping, DC, clicks, silence and length checks. | No qualified source recordings yet. Any film audio needs verified rights and source provenance before it can pass the gate. |
+| **Transcript** | \`docs/voice/recording-kit/egyptian_recording_prompts.csv\`: 289 prompts, validated with 0 hard errors and 50 native-speaker review warnings. | Transcript must be checked against the actual dialogue/audio. Subtitle text alone is not a verified transcript. |
+| **Normalization / phrase split / runs** | \`tools/egyptian_tts/frontend_parity.py\` mirrors \`EgyptianTextFrontend.kt\`. Checked against all 30 frontend-stage golden rows: 43 phrases and 58 runs. | It is a Python mirror of existing behavior, not a new Egyptian text-normalization/G2P model. |
+| **IPA / G2P** | Pinned CI reference-source job fetches the immutable upstream revision and builds the Cairene eSpeak reference. \`generate_arabic_ipa_golden.py\` generates the 48 Arabic-run golden vectors. | A generic, approved bulk-IPA generation step for arbitrary private dataset transcripts still needs to be finalized. No guessed IPA is allowed. Contextual lexical/gender handling and complete English Dizione flow remain gaps. |
+| **Tokens / stress** | \`EgyptianSymbolInventory.kt\` remains the source of the 84 checkpoint symbols. \`frontend_parity.py\` reads that inventory dynamically and mirrors longest-match phone tokenization, combining marks, length/gemination, primary/secondary stress, punctuation, optional flags and assembly. | No model training tensors or differentiable training implementation yet. |
+| **Tokenizer parity evidence** | \`test_frontend_parity.py\` checks all 30 normalize/split/run vectors and Arabic-only owner reference outputs when IPA is available. \`test_golden_stress.py\` now decodes and checks exact phone identity, word boundaries and stress against all 48 pinned IPA runs (1,080 phones), not only phone counts. | Full raw-text → IPA parity still depends on the separate pinned G2P and is not claimed here. |
+| **Dataset gate / adapter** | \`dataset_manifest.py\` requires a passing WAV, \`human_recording\`, speaker ID, human-verified transcript, licence and consent references, and no byte-identical duplicate. \`dataset_split.py\` has deterministic speaker/text split and leakage checks. \`dataset_adapter.py\` rechecks the actual WAV hash/size/format and manifest gate, blocks protected evaluation sentences, validates pinned IPA provenance and transcript/run alignment, and emits symbol/token/stress/optional arrays. | It does not produce waveform tensors or train a model. It accepts Arabic runs only until English Dizione is integrated. No eligible recordings exist. |
+| **Training** | No training loop is present. | PyTorch model classes/checkpoint must be fetched from the pinned source, loaded strictly, and proven against ONNX before fine-tuning can be claimed. |
 
-**Decision for the owner:** do not write a new TTS engine. The existing path (Kotlin frontend → companion → ONNX) is the one to keep. The missing work is data and a proven training route.
+**Do not start a new TTS engine.** Keep the current Kotlin frontend → separate G2P companion/reference → ONNX inference path while the training and quality gaps are addressed.
 
-## 3. ONNX review
+## 3. Python frontend implementation and proof
 
-File: `tiny-voca-neural-egyptian-fp32.onnx`, 27,285,164 bytes, SHA-256 `f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64` (same as `EgyptianOnnxContract.kt`). Producer: PyTorch. Opset 17.
+The new \`tools/egyptian_tts/frontend_parity.py\` mirrors only deterministic frontend stages that have a reference:
 
-**Structure** (read with `tools/egyptian_tts/onnx_graph_summary.py`, a stdlib protobuf reader):
+1. NFC normalization and the current protected-number / punctuation / hyphen / tatweel rules.
+2. Phrase splitting and Arabic/English run classification, including article-prefix state.
+3. Longest-match IPA tokenization using checkpoint phones only (IDs 12–83), including Unicode combining categories Mn/Mc/Me, explicit unknown-phone grouping, length mark handling and stress values 0/1/2.
+4. Optional English article phones and full BOS/space/punctuation/EOS token assembly.
 
-- Operators: **1,539** in total. Main types: Constant 557, Mul 146, Add 133, MatMul 80, Transpose 74, Slice 70, Gather 53, Reshape 49, LayerNormalization 33, Conv 18, Softmax 11, ConvTranspose 2, Sin 4, Cos 4, CumSum 1, Round 1.
-- Initializers: **226**. Float32 parameters: **5,731,159** (about 5.7 M). Weight bytes: 22.9 MB.
+The legacy \`golden_ipa_to_onnx.py\` CLI and function shapes are preserved, but now delegate to this single implementation so the old approximate tokenizer cannot drift separately.
 
-**Inputs and outputs:**
+The tests are intentionally grounded in checked-in references:
 
-| Name | Type and shape | Meaning |
-|---|---|---|
-| `tokens` | int64 `[1, n_tokens]` | token IDs (max 512 in the app) |
-| `stress` | int64 `[1, n_tokens]` | stress per token |
-| `voice` | int64 `[1]` | 0 = male, 1 = female |
-| `speed` | float32 `[1]` | speaking rate |
-| `audio` | float32 `[batch, n_samples]` | waveform, 24 kHz |
-| `durations` | int64 `[batch, n_tokens]` | frames per token (hop 256) |
+- All **30** pinned text-frontend rows compare normalization, phrase text, punctuation, run type, run text and article metadata. Expected corpus shape: **43 phrases / 58 runs**.
+- All **48** pinned IPA rows compare decoded phone-symbol identity, word segmentation and stress. Total checked phones: **1,080**. Secondary stress is additionally checked with a dedicated parity-only case because the golden corpus contains no secondary-stress example.
+- Arabic-only owner fixtures compare the complete symbols, token IDs, stress IDs and optional flags for the sentences that have IPA reference runs. The mixed English/Arabic owner sentence is intentionally not treated as full parity because its Dizione stage is separate.
 
-**Local smoke test** (onnxruntime 1.29.0, CPU, `tools/egyptian_tts/smoke_infer_onnx.py`): both voices run and give finite output. Male: 12,288 samples, peak 0.2288. Female: 7,936 samples, peak 0.0784. Durations are non-negative. This shows the file runs. It says nothing about naturalness.
+A pinned golden pass is strong regression evidence for the covered fixtures. It is not proof that all arbitrary inputs, upstream G2P behavior, or synthesized audio are correct.
 
-**Assessment:**
+## 4. Dataset adapter and eligibility controls
 
-1. **Starting point for inference:** yes. It runs on CPU and matches the app contract.
-2. **Starting point for fine-tuning:** not proven. Fine-tuning needs gradients through the model. Two concrete risks: the graph has a `Round` op (duration rounding, which has zero gradient) and `CumSum`, `Sin`, `Cos` (alignment and positional code). A duration predictor would need a frozen-duration or a different loss. This can only be settled with the upstream PyTorch code.
-3. **Changes needed for natural Egyptian:** cannot be chosen from the file alone. Options, in order of cost: (a) more and better human data in the existing model; (b) a text-frontend fix in Kotlin, where a wrong phoneme is wrong speech; (c) architecture changes, only if (a) and (b) fail. The model has only two voice IDs, so a new speaker needs a change to the architecture, not only data.
-4. **CPU training feasibility:** not proven. 5.7 M parameters is small enough that a CPU overfit test on a few utterances is a reasonable first experiment. We do not claim this works until it has been run with the upstream code (section 5).
+\`tools/egyptian_tts/dataset_adapter.py\` is an adapter, not a phonemizer or trainer. It consumes:
 
-## 4. Quality test harness (future audio)
+- a JSONL manifest already produced by the training gate;
+- an IPA JSONL file from a named G2P engine with an immutable hexadecimal source revision;
+- phrase/run IPA entries whose text exactly matches the transcript-derived Kotlin-compatible runs.
 
-Implemented now: `tools/egyptian_tts/voice_quality_metrics.py` with `test_voice_quality_metrics.py`. Text-only; it takes an ASR transcript from the owner's chosen recogniser as input.
+Before emitting model inputs, it:
+
+- re-opens the WAV and checks its current SHA-256, byte length, validator verdict, 24 kHz / mono / 16-bit format;
+- reruns the eligibility gate against the current file facts and manifest metadata;
+- rejects duplicate manifest filenames, duplicate audio content, unsafe relative paths, missing IPA, wrong transcript hashes, mismatched phrase/run order, unknown model phones, and English runs that still need Dizione;
+- refuses any transcript containing a complete protected evaluation-corpus or owner-reference sentence;
+- emits the exact 84-symbol mapping, \`token_ids\`, \`stress_ids\`, \`optional_flags\`, and provenance. The audio remains a relative path; the adapter does not rewrite or resample audio.
+
+The IPA revision must be a 7–64 character hexadecimal immutable identifier. A branch name such as \`main\` or a label such as \`latest\` is not accepted as provenance.
+
+### Film dialogue is not yet an admitted source type
+
+The user has proposed Egyptian film dialogue as an alternative to making new recordings. The current code deliberately does **not** allow a movie clip to bypass the \`human_recording\` gate by being mislabeled. A future \`licensed_film_dialogue\` source type needs a separate, reviewed provenance schema for the audiovisual master, distribution/use rights, performer/voice rights, source version, speaker attribution, extraction edits and any applicable restrictions. A public upload or subtitle file is not proof of training permission. Until that gate is implemented and the necessary permissions are documented, such audio remains excluded. This does not prevent building the ingestion workflow; it prevents premature training.
+
+## 5. ONNX and training feasibility
+
+Model file: \`tiny-voca-neural-egyptian-fp32.onnx\`, 27,285,164 bytes, SHA-256 \`f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64\`. Producer: PyTorch. Opset 17.
+
+- Operators: **1,539**; initializers: **226**; float32 parameters: **5,731,159** (about 5.7 M); weight bytes: about 22.9 MB.
+- Inputs: \`tokens\` and \`stress\` int64 \`[1,n_tokens]\`, \`voice\` int64 \`[1]\`, \`speed\` float32 \`[1]\`.
+- Outputs: \`audio\` float32 waveform and \`durations\` int64 \`[batch,n_tokens]\`.
+- The model has been smoke-tested through ONNX Runtime on CPU for both voice IDs. This proves inference execution and finite output only, not naturalness.
+- Fine-tuning remains **unproven**. The graph contains operations such as \`Round\` and \`CumSum\`; ONNX Runtime inference does not provide a differentiable training implementation. The pinned PyTorch source and checkpoint must be retrieved, loaded strictly, and compared with ONNX before deciding whether fine-tuning or a separate training implementation is possible.
+- CPU training is plausible for a small overfit experiment because the graph has about 5.7 M parameters, but it has not been measured. No GPU has been used or approved.
+
+The CI reference-source workflow has successfully fetched the pinned source snapshot and generated its 30-case baseline. That confirms the GitHub Actions environment can reach the pinned source path even though this local sandbox could not. It does **not** by itself prove that the checkpoint loads in PyTorch or that training works.
+
+## 6. Quality test harness
+
+Implemented: \`tools/egyptian_tts/voice_quality_metrics.py\` and \`test_voice_quality_metrics.py\`. These metrics consume an ASR transcript supplied by an external recognizer; ASR is not connected.
 
 | Check | Rule | Status |
 |---|---|---|
-| Character error rate (ASR vs reference text) | pass ≤ 0.15, review ≤ 0.30, fail above. **Provisional**: calibrate on human reference recordings. | Implemented, needs an ASR system (not connected; owner approval needed). |
-| Dialect drift | any Modern Standard Arabic marker in the ASR output is a **hard fail** | Implemented. Marker list is a heuristic. |
-| Duration vs human reference | candidate / reference in [0.70, 1.40] (provisional) | Implemented. |
-| Audio facts | `dataset_wav.py` on every output: clipping, silence, DC, clicks | Implemented (existing). |
-| Pitch contour, stress placement, pause length | compare to human references | **Not built.** Needs a pitch tracker, and numpy is not in the repo. Owner approval needed. |
-| Human listening | ABX (which is more natural Egyptian) and MOS naturalness and clarity, 1–5, blind, native raters, with confidence intervals | **Protocol only.** No raters, no listening test. |
+| Character error rate (ASR vs reference text) | pass ≤ 0.15, review ≤ 0.30, fail above | Implemented; provisional thresholds, ASR not connected. |
+| Dialect drift | MSA marker found in ASR text | Implemented as a heuristic hard-fail list. |
+| Duration vs human reference | candidate/reference in [0.70, 1.40] | Implemented; provisional. |
+| Audio facts | clipping, silence, DC, clicks | Implemented in WAV validator. |
+| Pitch contour, stress placement, pause length | compare to human reference | Not built; requires an approved pitch tracker. |
+| Human listening | blinded MOS/ABX by native Egyptian raters | Protocol only; no audio set or raters yet. |
 
-**Release rule:** no claim that the voice is natural or complete until (1) human listening passes, and (2) Dahrooga runs the sentences on the OPPO A3s, not only on the emulator.
+No statement that the voice is natural or complete is justified until native listeners evaluate it and the output is tested on the OPPO A3s (Android 8.1 / API 27).
 
-## 5. Proof steps before training is claimed possible
+## 7. Readiness calculation
 
-In order; each needs the previous one to pass.
-
-1. **Get the upstream code and checkpoint.** The owner must allow huggingface.co (for one pinned revision), or a CI job must fetch it. Verify the revision hash and the licence.
-2. **Strict state-dict load** of the checkpoint into the upstream PyTorch module, with no missing or unexpected keys.
-3. **PyTorch vs ONNX parity** on golden token sequences. Record the maximum absolute audio difference. Pass threshold to be set by the owner (proposal: 1e-3).
-4. **CPU overfit on one utterance.** Record the loss curve, seconds per step, and peak memory. Pass: loss falls by more than half, and the re-synthesised utterance is intelligible to the ASR.
-5. **Only then:** fine-tune on eligible human data, with the split from `dataset_split.py`, and evaluate on the held-out split only.
-
-## 6. Readiness calculation
-
-Each component is scored by the fraction of its deliverables that exist and are tested. Weights reflect how much each gap blocks release. This is a judgement, not a measurement.
+Each component is scored by the fraction of its required deliverables that exist and have relevant tests. Weights reflect how much each gap blocks a useful trained voice. This is an engineering judgement, not a measured probability.
 
 | Component | Weight | Score | Points | Basis |
-|---|---|---|---|---|
-| Human data (consented, licensed, transcribed recordings) | 30% | 0% | 0.0 | 0 eligible files |
-| Recording kit (prompts, templates, instructions, consent form) | 10% | 85% | 8.5 | prompts validated; consent form not legally reviewed; 50 warnings need a native speaker |
-| Data tooling (validator, manifest gate, split, tests) | 10% | 90% | 9.0 | tested; no real human data run through it yet |
-| Pipeline: transcript → IPA → tokens → dataset | 15% | 40% | 6.0 | runtime exists; no Python tokeniser; no verified transcripts |
-| Base ONNX model (usable for inference) | 10% | 70% | 7.0 | runs on CPU; naturalness not measured |
-| Training feasibility (proven route) | 15% | 10% | 1.5 | not proven; upstream code and checkpoint blocked |
-| Evaluation (metrics, corpus, human protocol) | 10% | 30% | 3.0 | metrics are text-only; no ASR; no listening test |
-| **Total** | **100%** | | **35.0%** | |
+|---|---:|---:|---:|---|
+| Qualified source audio / dialogue rights | 30% | 0% | 0.0 | No eligible recordings; no cleared film dialogue package. |
+| Data collection kit and templates | 10% | 85% | 8.5 | 289 prompts and templates exist; 50 prompts still need native review; consent template not legally reviewed. |
+| Data tooling | 10% | 90% | 9.0 | Validator, manifest gate, split and adapter exist; only generated fixtures have been exercised. |
+| Frontend / dataset preparation path | 15% | 70% | 10.5 | Python parity for normalize/split/IPA tokenization/assembly is golden-checked; bulk G2P and English Dizione are incomplete. |
+| Base ONNX inference model | 10% | 70% | 7.0 | CPU inference works; naturalness and device performance not measured. |
+| Training feasibility | 15% | 10% | 1.5 | PyTorch load, parity and CPU overfit not proven. |
+| Evaluation | 10% | 30% | 3.0 | Metrics and corpus exist; no ASR connection, human reference listening or native rating. |
+| **Total** | **100%** | | **40.0%** | |
 
-## 7. What is needed from the owner
+## 8. CI status checked for the previous pushed commit
 
-1. **Human recordings** from consenting adults, at least one male and one female speaker, using `docs/voice/recording-kit/`. Suggested first milestone: the full 289-prompt kit from two speakers.
-2. **Speakers' consent and licence**: the consent form reviewed by a lawyer, and each licence agreed. Nothing counts until this is done.
-3. **Transcript verifier**: a native Egyptian speaker who checks every transcript against its audio.
-4. **Private storage** for raw recordings and signed forms. They must not go into this public repository.
-5. **Native review of the 50 warnings** in the prompt kit, and of the normalisation rules.
-6. **Sandbox access to huggingface.co** (or a CI job for it) to fetch the pinned upstream code and checkpoint.
-7. **Decision on the WAV in the repo.** The owner's synthetic sample is in `docs/voice/artifacts/`, which the WAV-in-repo rule forbids. Owner to choose: keep, or move to CI artifacts.
-8. **GPU:** none approved. None used. Any GPU needs owner approval first.
-9. **ASR and pitch tools**: owner approval to add a recogniser and a pitch tracker, since they are new dependencies.
-10. **Legal review** of `consent_and_license_template.md` before use.
+For \`d07fdf7\`:
 
-## 8. Next step after recordings arrive
+- The main build job completed successfully: unit tests, lint, LLM tests, Egyptian TTS asset tests, unsigned Release compile and dependency audit all passed.
+- Instrumented emulator jobs for API **27, 29 and 34** completed successfully.
+- The pinned frontend-reference fetch/baseline job, Kotlin Dizione G2P parity job, Android API 27 ONNX inference job, APK signing/delivery job and published-artifact verification job completed successfully.
+- The separate Release ARM64 install/upgrade job failed before launching an emulator because the GitHub ARM64 runner had no \`emulator\` package available (\`ARM64_EMULATOR_BLOCKED\`). The job explicitly reports that the Release ARM64 install was **not tested**. This is an environment limitation, not evidence of an app crash.
+- The x86_64 API 27 debug smoke job later completed successfully. The only failed job in this workflow is the separate ARM64 Release install/upgrade attempt blocked by the runner emulator package.
 
-1. Check each speaker's signed consent and licence; set `consent_withdrawn` and the licence fields in `speaker_metadata`.
-2. Validate every file: `python3 tools/egyptian_tts/dataset_wav.py <folder>`. Re-record any `reject`.
-3. Native speaker checks each transcript, then sets `transcript_verified = yes`.
-4. Build the manifest: `python3 tools/egyptian_tts/dataset_manifest.py --audio-dir <folder> --metadata <private manifest.csv> --out <manifest.jsonl>`.
-5. Split: `dataset_split.py` (by speaker, so no speaker is in two splits).
-6. Run the proof steps in section 5. Training starts only after step 4 passes.
+## 9. What is still needed
 
-## 9. Tests and checks run
+1. A source package with legally sufficient rights for model training. If film dialogue is chosen, obtain documented permission covering the relevant audiovisual audio and performer/voice use; keep originals and rights documents in private storage.
+2. Speaker attribution or diarization checked by a native Egyptian reviewer, plus a transcript checked against the actual audio. Subtitle files alone are not sufficient.
+3. Native review of the 50 prompt warnings and the normalization rules.
+4. A generic pinned Arabic G2P data-preparation command for arbitrary transcripts. It must be run from the pinned source and report exact revision and output hashes; it must not invent IPA.
+5. Completion of English Dizione-to-IPA and mixed Arabic/English orchestration if such lines are in the source data.
+6. Retrieval of the upstream PyTorch source and checkpoint through the successful CI fetch path; strict state-dict load and PyTorch/ONNX parity tests.
+7. A private storage location for source clips, manifests, rights records and any diarization/transcription data. Do not put copyrighted film audio or private audio into the public repository.
+8. Owner approval before adding ASR/pitch dependencies or using any GPU/paid compute.
 
-- Full suite: `python3 -m unittest discover -s tools/egyptian_tts -p 'test_*.py'` → **129 tests, 0 failures, 1 skipped**. The skip is the real-model ONNX check, which runs only when `DRAK_ONNX_MODEL` points to a local copy of the model.
-- Prompt kit: `recording_prompts.py check` → **289 rows, 0 errors, 50 warnings**.
-- Dataset gate on the owner's WAV: **0 eligible** (synthetic model output, unverified transcript, licence unknown, consent unknown).
+## 10. Next technical sequence
 
-## 10. Not done
+1. Decide and document the lawful audio source class (recordings made for the project, or licensed film/dialogue material). Do not relabel a film clip as a studio recording.
+2. Build the rights/provenance-aware source-ingestion manifest, speaker segmentation and transcript-review workflow for that source class.
+3. Finalize a pinned G2P generator for arbitrary transcripts; store \`text_sha256\`, source revision, and phrase/run outputs.
+4. Run \`dataset_wav.py\`, \`dataset_manifest.py\`, \`dataset_split.py\`, and \`dataset_adapter.py\`. The adapter must report non-zero qualified data and zero evaluation leakage before training can proceed.
+5. Fetch and inspect PyTorch source/checkpoint in CI, load strictly, compare with ONNX, then run a small CPU overfit experiment. Only after that decision should fine-tuning or a replacement acoustic model be planned.
 
-- No audio recorded, no transcripts verified, no consent signed.
-- No training run, no PyTorch, no ONNX-to-PyTorch conversion.
-- No change to the Android app, the model file, signing, or release.
-- No claim that the voice is natural, complete, or ready for the device.
+## 11. Not done
+
+- No human or licensed-film dialogue has been admitted; eligible rows remain zero.
+- No bulk dataset G2P generation or English Dizione completion has been claimed.
+- No model training, PyTorch state-dict load, ONNX-to-PyTorch conversion or CPU overfit was run.
+- No Android change, model replacement, APK release, GPU or paid service use.
+- No claim that the voice sounds natural or is ready for the OPPO A3s.
