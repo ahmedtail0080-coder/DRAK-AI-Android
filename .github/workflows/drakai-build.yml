@@ -552,10 +552,10 @@ jobs:
           cmake --build build/egyptian-espeak-source/build --parallel 2
       - name: Strict state-dict load and PyTorch-vs-ONNX parity on real Egyptian/code-switch text
         env:
-          PYTHONPATH: \${{ github.workspace }}/build/egyptian-tts-reference-source/code
-          ARZ_ESPEAK_ROOT: \${{ github.workspace }}/build/egyptian-espeak-source/build
-          ESPEAK_DATA_PATH: \${{ github.workspace }}/build/egyptian-espeak-source/build
-          DIZIONE_DATA: \${{ github.workspace }}/build/egyptian-tts-reference-source/phonemizer
+          PYTHONPATH: ${{ github.workspace }}/build/egyptian-tts-reference-source/code
+          ARZ_ESPEAK_ROOT: ${{ github.workspace }}/build/egyptian-espeak-source/build
+          ESPEAK_DATA_PATH: ${{ github.workspace }}/build/egyptian-espeak-source/build
+          DIZIONE_DATA: ${{ github.workspace }}/build/egyptian-tts-reference-source/phonemizer
         run: |
           python3 tools/egyptian_tts/verify_checkpoint.py \
             --checkpoint build/egyptian-pytorch/tiny-voca-neural-egyptian-code-switching.pt \
