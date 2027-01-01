@@ -1,3 +1,6 @@
+> **SUPERSEDED (2027-01-02).** The attestation, speaker and Masri statements in this file are withdrawn.
+> See `handoff/CORRECTION_SOURCE_AND_SPEAKER_2027-01-02.md`. The text below is kept for the record.
+
 # Owner recording intake, batch 1 — handoff (2027-01-01)
 
 Branch: `work/egyptian-tts-end-to-end-2026-12-31`. Draft PR #30 stays Draft. `main`, `drak-ai-continue` and other people's branches untouched. No Android/Kotlin app code changed by this work.

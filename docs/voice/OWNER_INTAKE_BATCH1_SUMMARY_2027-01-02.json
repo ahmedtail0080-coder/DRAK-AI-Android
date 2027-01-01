@@ -9,7 +9,11 @@
  "manifest_total": 9,
  "training_eligible": 0,
  "reason_counts": {
-  "transcript is missing": 9
+  "source_type is unknown": 9,
+  "transcript is missing": 9,
+  "license missing": 9,
+  "consent reference missing": 9,
+  "speaker not attributed (SPK#)": 9
  },
  "adapter_state": "closed",
  "adapter_message": "no training-eligible human recordings; training adapter remains closed"

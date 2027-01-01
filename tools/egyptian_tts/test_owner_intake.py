@@ -130,6 +130,24 @@ class GateIntegrationTest(unittest.TestCase):
         self.assertEqual(gate["manifest"][0]["exclusion_reasons"], [])
         self.assertEqual(gate["eligible_count"], 1)
 
+    def test_unattributed_speaker_is_refused_even_when_everything_else_passes(self) -> None:
+        write_sine_wav(self.wav / "B1-01.wav")
+        rows = [intake_row("B1-01", speaker_id="SPK000", transcript_verified="yes",
+                           transcript_verifier="NATIVE-R1", text="عايز أروح البيت",
+                           license="LICENCE-FROM-OWNER", consent="CONSENT-FROM-OWNER")]
+        gate = oi.build_gate(self.wav, rows, {"B1-01": "B1-01.wav"})
+        self.assertEqual(gate["eligible_count"], 0)
+        self.assertTrue(any("speaker not attributed" in r for r in gate["manifest"][0]["exclusion_reasons"]))
+
+    def test_unknown_provenance_is_refused_for_training(self) -> None:
+        write_sine_wav(self.wav / "B1-01.wav")
+        rows = [intake_row("B1-01", source_type="unknown", transcript_verified="yes",
+                           transcript_verifier="NATIVE-R1", text="عايز أروح البيت",
+                           license="", consent="")]
+        gate = oi.build_gate(self.wav, rows, {"B1-01": "B1-01.wav"})
+        self.assertEqual(gate["eligible_count"], 0)
+        self.assertTrue(gate["manifest"][0]["exclusion_reasons"])
+
     def test_missing_wav_for_an_intake_row_is_refused(self) -> None:
         with self.assertRaises(oi.IntakeError):
             oi.to_metadata([intake_row("B1-09")], {})

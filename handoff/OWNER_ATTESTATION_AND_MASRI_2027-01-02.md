@@ -1,3 +1,6 @@
+> **SUPERSEDED (2027-01-02).** The attestation, speaker and Masri statements in this file are withdrawn.
+> See `handoff/CORRECTION_SOURCE_AND_SPEAKER_2027-01-02.md`. The text below is kept for the record.
+
 # Owner attestation, duplicate check, Masri decision, architecture check (2027-01-02)
 
 Branch: `work/egyptian-tts-end-to-end-2026-12-31`. Last known base: `83119b1`. No force push. No Android changes.

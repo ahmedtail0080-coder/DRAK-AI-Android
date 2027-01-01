@@ -36,6 +36,7 @@ from recording_prompts import compare_key, excluded_sentences, load as load_prom
 
 OPAQUE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{1,31}$")
 SPEAKER_ID = re.compile(r"^SPK\d{3}$")
+UNATTRIBUTED_SPEAKER = "SPK000"  # reserved: speaker identity unknown; never trainable
 INTAKE_COLUMNS = ["opaque_id", "speaker_id", "source_type", "prompt_id", "text", "transcript_verified",
                   "transcript_verifier", "license", "consent", "recording_group"]
 PROMPTS_CSV = Path(__file__).resolve().parents[2] / "docs/voice/recording-kit/egyptian_recording_prompts.csv"
@@ -187,6 +188,13 @@ def build_gate(audio_dir: Path, rows: list[dict[str, str]], wav_names: dict[str,
     import dataset_adapter as da
 
     manifest = dm.build_rows(audio_dir, to_metadata(rows, wav_names))
+    for row in manifest:
+        # A clip whose speaker has not been attributed cannot be split by speaker or checked for
+        # identity, so it is excluded even when every other field passes. Not excluded for being
+        # "not the owner's voice": speaker attribution is the reason.
+        if row.get("speaker_id") == UNATTRIBUTED_SPEAKER:
+            row["training_eligible"] = False
+            row.setdefault("exclusion_reasons", []).append(f"speaker not attributed ({UNATTRIBUTED_SPEAKER})")
     eligible = [r for r in manifest if r.get("training_eligible")]
     reasons: dict[str, int] = {}
     for row in manifest:
