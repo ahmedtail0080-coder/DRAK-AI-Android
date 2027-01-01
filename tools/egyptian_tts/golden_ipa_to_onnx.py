@@ -1,120 +1,96 @@
 #!/usr/bin/env python3
-"""Turn reference IPA (from the pinned frontend golden) into ONNX inputs and WAV.
+"""Turn reference IPA into ONNX inputs and WAV using the verified frontend mirror.
 
-Python port of EgyptianTextFrontend.tokenizeIpa() and assemble() in
-app/src/main/java/com/drak/ai/voice/egyptian/. The 84-symbol inventory is parsed from
-EgyptianSymbolInventory.kt so no ID is typed by hand. Nothing here guesses an ID: an
-unknown phone is reported and the run fails.
-
-usage: golden_ipa_to_onnx.py MODEL.onnx GOLDEN.tsv CASE_ID OUT_DIR
+This file preserves the historical CLI and function signatures used by existing tests.
+It does not perform Arabic text-to-IPA (G2P): callers must provide pinned IPA runs.
 """
-import re, sys, json, pathlib
-# numpy / onnxruntime / scipy are imported inside main() so that the tokenizer (and
-# test_golden_stress.py) run on a plain Python 3 with the standard library only.
+from __future__ import annotations
 
-KT = pathlib.Path(__file__).resolve().parents[2] / "app/src/main/java/com/drak/ai/voice/egyptian/EgyptianSymbolInventory.kt"
-SAMPLE_RATE = 24000  # pinned model config (per the upstream card); recorded, not read from the ONNX file
-PUNCT = {",": 5, ".": 6, "?": 7, "!": 8, ";": 9, ":": 10, "…": 11}
+import json
+import pathlib
+import sys
+
+import frontend_parity as _frontend
+
+KT = _frontend.KT_INVENTORY
+SAMPLE_RATE = 24000
+SYMS = _frontend.SYMBOLS
+ID = _frontend.SYMBOL_TO_ID
+PUNCT = _frontend.PUNCTUATION_ID
+LONGEST = _frontend.PHONE_SYMBOLS
 
 
 def load_symbols():
-    body = KT.read_text(encoding="utf-8")
-    block = body[body.index("val symbols: List<String> = listOf(") : body.index("private val idBySymbol")]
-    syms = [s for s in re.findall(r'"((?:[^"\\]|\\.)*)"', block)]
-    assert len(syms) == 84, len(syms)
-    assert syms[:5] == ["<pad>", "<bos>", "<eos>", "<sp>", "<unk>"], syms[:5]
-    return syms
-
-
-SYMS = load_symbols()
-ID = {s: i for i, s in enumerate(SYMS)}
-LONGEST = sorted([s for s in SYMS if not s.startswith("<")], key=len, reverse=True)
-COMBINING = re.compile(r"[\u0300-\u036f\u0483-\u0489\u0610-\u061a\u064b-\u065f\u0670]")
+    """Return the checkpoint inventory, read dynamically from Kotlin source."""
+    return list(_frontend.load_symbols())
 
 
 def tokenize_ipa(ipa):
-    """Returns words as lists of (symbol_or_unknown, stress, is_unknown)."""
-    words = []
-    for word in ipa.split():
-        phones, pending, i = [], 0, 0
-        while i < len(word):
-            if word.startswith("ˈ", i): pending, i = 1, i + 1; continue
-            if word.startswith("ˌ", i): pending, i = 2, i + 1; continue
-            if word.startswith("ː", i):
-                prev = phones[-1] if phones else None
-                if prev and prev[0] in ID and 12 <= ID[prev[0]] <= 43:
-                    phones.append((prev[0], 0, False))  # gemination
-                i += 1; continue
-            m = next((c for c in LONGEST if word.startswith(c, i)), None)
-            if m is not None:
-                end = i + len(m)
-                marks = end
-                while marks < len(word) and COMBINING.match(word[marks]): marks += 1
-                if marks > end:
-                    phones.append((word[i:marks], 0, True)); i = marks; continue
-                stress = pending if 44 <= ID[m] <= 83 else 0
-                if 44 <= ID[m] <= 83: pending = 0
-                phones.append((m, stress, False)); i = end
-            else:
-                phones.append((word[i], 0, True)); i += 1
-        if phones: words.append(phones)
-    return words
+    """Legacy shape: words of (symbol, stress, is_unknown) tuples."""
+    return [
+        [(phone.symbol, phone.stress, phone.symbol not in ID) for phone in word.phones]
+        for word in _frontend.tokenize_ipa(ipa)
+    ]
 
 
 def assemble(runs):
-    """runs: list of (ipa, punctuation_after or None). Mirrors assemble() in the Kotlin frontend."""
-    ids, stress, unk = [1], [0], []
-    def add(sym, st=0):
-        if sym in ID:
-            ids.append(ID[sym])
-        else:
-            unk.append(sym); ids.append(4)
-        stress.append(st)
-    for ipa, punct in runs:
-        for word in tokenize_ipa(ipa):
-            if ids[-1] not in (1,) and not (5 <= ids[-1] <= 11): add("<sp>")
-            for sym, st, _ in word:
-                add(sym, st)
-        if punct and not (5 <= ids[-1] <= 11):
-            ids.append(PUNCT[punct]); stress.append(0)
-    ids.append(2); stress.append(0)
-    return ids, stress, unk
+    """Legacy shape: token IDs, stress IDs, unknown phone symbols."""
+    output = _frontend.assemble_ipa_runs(runs)
+    return list(output.token_ids), list(output.stress_ids), list(output.unknown_phones)
 
 
 def golden_runs(tsv, case):
-    rows = [l.rstrip("\n").split("\t") for l in open(tsv, encoding="utf-8") if l.startswith(case + "\t")]
-    rows.sort(key=lambda r: int(r[1]))
-    return [r[2] for r in rows]
+    rows = [line.rstrip("\n").split("\t") for line in open(tsv, encoding="utf-8")
+            if line.startswith(case + "\t")]
+    rows.sort(key=lambda row: int(row[1]))
+    return [row[2] for row in rows]
 
 
 def main(model, tsv, case, out):
     import numpy as np
     import onnxruntime as ort
     from scipy.io import wavfile
-    out = pathlib.Path(out); out.mkdir(parents=True, exist_ok=True)
+
+    out = pathlib.Path(out)
+    out.mkdir(parents=True, exist_ok=True)
     runs = golden_runs(tsv, case)
     assert runs, f"no golden rows for {case}"
-    # The golden splits runs at phrase boundaries; a comma is the only punctuation the corpus line carries.
-    ids, st, unk = assemble([(r, "," if i < len(runs) - 1 else None) for i, r in enumerate(runs)])
-    report = {"case": case, "ipa_runs": runs, "tokens": len(ids), "stress_values": len(st),
-              "unknown_phones": unk, "token_ids": ids, "stress_ids": st}
-    assert not unk, f"unknown phones: {unk}"
-    assert len(ids) == len(st), "token/stress length mismatch"
-    assert set(st) <= {0, 1, 2}
-    sess = ort.InferenceSession(model, providers=["CPUExecutionProvider"])
+    token_ids, stress_ids, unknown = assemble([
+        (run, "," if index < len(runs) - 1 else None)
+        for index, run in enumerate(runs)
+    ])
+    report = {
+        "case": case, "ipa_runs": runs, "tokens": len(token_ids),
+        "stress_values": len(stress_ids), "unknown_phones": unknown,
+        "token_ids": token_ids, "stress_ids": stress_ids,
+    }
+    assert not unknown, f"unknown phones: {unknown}"
+    assert len(token_ids) == len(stress_ids), "token/stress length mismatch"
+    assert set(stress_ids) <= {0, 1, 2}
+    session = ort.InferenceSession(model, providers=["CPUExecutionProvider"])
     for name, voice in (("male", 0), ("female", 1)):
-        audio, dur = sess.run(None, {
-            "tokens": np.array([ids], np.int64), "stress": np.array([st], np.int64),
-            "voice": np.array([voice], np.int64), "speed": np.array([1.0], np.float32)})
-        a = audio.reshape(-1).astype(np.float32)
-        assert np.isfinite(a).all() and np.abs(a).max() > 1e-3, "silent or non-finite output"
-        pcm = (np.clip(a, -1, 1) * 32767).astype(np.int16)
+        audio, durations = session.run(None, {
+            "tokens": np.asarray([token_ids], dtype=np.int64),
+            "stress": np.asarray([stress_ids], dtype=np.int64),
+            "voice": np.asarray([voice], dtype=np.int64),
+            "speed": np.asarray([1.0], dtype=np.float32),
+        })
+        audio = audio.reshape(-1).astype(np.float32)
+        assert np.isfinite(audio).all() and np.abs(audio).max() > 1e-3, "silent or non-finite output"
+        pcm = (np.clip(audio, -1, 1) * 32767).astype(np.int16)
         path = out / f"{case}_{name}.wav"
         wavfile.write(path, SAMPLE_RATE, pcm)
-        report[name] = {"file": str(path), "seconds": round(len(pcm) / SAMPLE_RATE, 3),
-                        "peak": round(float(np.abs(a).max()), 4), "rms": round(float(np.sqrt((a ** 2).mean())), 4)}
-    (out / f"{case}_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(json.dumps({k: v for k, v in report.items() if k not in ("token_ids", "stress_ids")}, ensure_ascii=False, indent=1))
+        report[name] = {
+            "file": str(path), "seconds": round(len(pcm) / SAMPLE_RATE, 3),
+            "peak": round(float(np.abs(audio).max()), 4),
+            "rms": round(float(np.sqrt((audio ** 2).mean())), 4),
+        }
+        assert np.all(durations >= 0), "negative predicted duration"
+    (out / f"{case}_report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
+    print(json.dumps({key: value for key, value in report.items()
+                      if key not in ("token_ids", "stress_ids")}, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":
