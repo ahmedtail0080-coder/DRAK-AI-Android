@@ -123,3 +123,14 @@ Next work, in order:
 
 No training, optimizer step, CPU overfit, human listening score, owner voice clone or OPPO A3s test has occurred.
 
+
+### Dizione Android data staging added — 2027-01-01
+
+A checksum-verifying packager and six unit tests were added:
+- `tools/egyptian_tts/package_dizione_android_assets.py`
+- `tools/egyptian_tts/test_package_dizione_android_assets.py`
+
+The packager verifies the pinned source identity and every selected source file against both `SOURCE_MANIFEST.json` and `SHA256SUMS.txt`, checks the expected 124,926-entry lexicon and 458,682-parameter unknown-word G2P contract, retains Dizione/CMUdict/homograph notices, writes a deterministic ZIP, then reopens it and verifies CRC, inventory and per-file hashes. The six tests pass locally.
+
+Workflow `drakai-build.yml` now builds and publishes `dizione-english-runtime-assets` from the pinned reference source. This is a data-only staging package (lexicon, aligner, weights and rule tables); it contains no Python runtime or Kotlin phonemizer. It does **not** enable Android English speech. The new GitHub Actions run on commit `8bd5b42c8570c2c6dc2255dd112b2e4b4aed7e2c` is still running; do not call the CI artifact verified until that run publishes it successfully.
+
