@@ -43,6 +43,12 @@ A model cannot learn Egyptian pronunciation from its own output. Training on thi
 
 Result: **0 training-eligible recordings** from the attachment.
 
+## Where the same file already lives in the repository
+
+The branch already contains a byte-identical copy at `docs/voice/artifacts/dahrooga-own01-male-companion.wav` (416,812 bytes, SHA-256 `0dbd3a72…`), added by the owner's commits `9998292`/`342ffba` and documented in `docs/voice/artifacts/README.md`. That copy is not removed or changed by this review.
+
+The owner's rule says large WAV or ONNX files do not belong in the repository. This 416 KB clip is a synthetic sample, not private speech, so it is not sensitive. It still breaks that rule, and the owner should decide whether to keep it in the repository or move it to a CI artifact. No audio was added by this review.
+
 ## What was built
 
 - `tools/egyptian_tts/dataset_wav.py`: stdlib-only WAV validator (format, duration, levels, clipping, DC offset, clicks, silence, truncation, and unreadable files).
