@@ -48,8 +48,8 @@ class EgyptianModelStore(
     private val modelDirectoryOverride: File? = null,
 ) {
     private val appContext = context.applicationContext
-    private val modelDir = modelDirectoryOverride ?: File(appContext.filesDir, "models/egyptian")
-    private val modelFile = File(modelDir, MODEL_FILE_NAME)
+    private val modelFile = modelDirectoryOverride?.let { File(it, MODEL_FILE_NAME) } ?: modelFileFor(appContext)
+    private val modelDir = modelFile.parentFile ?: appContext.filesDir
     private val partFile = File(modelDir, "$MODEL_FILE_NAME.part")
     private val _state = MutableStateFlow<EgyptianModelState>(EgyptianModelState.Idle)
     val state: StateFlow<EgyptianModelState> = _state.asStateFlow()
@@ -286,8 +286,13 @@ class EgyptianModelStore(
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
     companion object {
+        const val MODEL_DIRECTORY = "models/egyptian"
         const val MODEL_FILE_NAME = "tiny-voca-neural-egyptian-fp32.onnx"
         const val EXPECTED_MODEL_BYTES = 27_285_164L
+
+        /** Single canonical app-private path used by both setup and the runtime voice gate. */
+        fun modelFileFor(context: Context): File =
+            File(File(context.applicationContext.filesDir, MODEL_DIRECTORY), MODEL_FILE_NAME)
         const val MAX_MODEL_BYTES = 40L * 1024L * 1024L
         private const val MIN_FREE_SPACE_MARGIN = 5L * 1024L * 1024L
         private const val COPY_BUFFER_BYTES = 64 * 1024
