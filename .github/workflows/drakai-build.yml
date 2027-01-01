@@ -467,6 +467,19 @@ jobs:
           ls -l build/owner-sentences
           cat build/owner-sentences/owner_sentences_lexicon_on.json
           cat build/owner-sentences/owner_sentences_lexicon_off.json
+      - name: Compare raw eSpeak arz IPA with the pinned reference IPA (owner runs)
+        env:
+          PYTHONPATH: ${{ github.workspace }}/build/egyptian-tts-reference-source/code
+          ARZ_ESPEAK_ROOT: ${{ github.workspace }}/build/egyptian-espeak-source/build
+          ESPEAK_DATA_PATH: ${{ github.workspace }}/build/egyptian-espeak-source/build
+          DIZIONE_DATA: ${{ github.workspace }}/build/egyptian-tts-reference-source/phonemizer
+        run: |
+          python3 tools/egyptian_tts/espeak_raw_compare.py --reference-root build/egyptian-tts-reference-source --espeak-binary build/egyptian-espeak-source/build/src/espeak-ng --out build/owner-sentences/espeak_raw_vs_reference.json | tee build/owner-sentences/espeak_raw_vs_reference.log
+      - name: Dump pinned Arabic frontend source into the log (reference only, not shipped)
+        run: |
+          cd build/egyptian-tts-reference-source
+          find code -name '*.py' | sort | xargs wc -c
+          for f in code/tiny_voca/text.py $(find code/arz_frontend -name '*.py' | sort); do echo "=== BEGIN $f"; cat "$f"; echo "=== END $f"; done
       - name: Publish owner-sentence reference audio and frontend outputs
         uses: actions/upload-artifact@v4
         with:
