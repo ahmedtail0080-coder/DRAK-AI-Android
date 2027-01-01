@@ -1,5 +1,6 @@
 package com.drak.ai.voice.egyptian
 
+import android.os.Environment
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.drak.ai.voice.TtsEvents
@@ -73,8 +74,13 @@ class EgyptianRealAudioTest {
             val samples = ready!!.samples
 
             // Write the WAV before asserting, so a failing check still leaves audio to listen to.
-            val privateWav = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, WAV_NAME)
-            writeWav(privateWav, samples, ready.sampleRateHz)
+            val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val exportDir = targetContext.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
+                ?: throw AssertionError("app-specific external Music directory is unavailable")
+            assertTrue("app-specific export directory could not be created", exportDir.isDirectory || exportDir.mkdirs())
+            val exportWav = File(exportDir, WAV_NAME)
+            writeWav(exportWav, samples, ready.sampleRateHz)
+            assertTrue("exported WAV is empty", exportWav.isFile && exportWav.length() > 44L)
 
             assertEquals("sample rate", 24_000, ready.sampleRateHz)
             assertTrue("no samples", samples.isNotEmpty())
