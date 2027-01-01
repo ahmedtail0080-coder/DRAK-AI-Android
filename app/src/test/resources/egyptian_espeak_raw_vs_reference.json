@@ -1,0 +1,76 @@
+{
+ "source": "CI job 164324886079 (commit b1afc99): tools/egyptian_tts/espeak_raw_compare.py output for the three owner sentences",
+ "espeak_binary": "build/egyptian-espeak-source/build/src/espeak-ng (-v arz --ipa)",
+ "rows": [
+  {
+   "id": "OWN01",
+   "equal": true,
+   "run": "أهلاً يا أحمد",
+   "ref": "ʔˈahlan jˈa ʔˈaħmad",
+   "raw": "ʔˈahlan jˈa ʔˈaħmad"
+  },
+  {
+   "id": "OWN01",
+   "equal": false,
+   "run": "أنا دحروجة",
+   "ref": "ʔˈana daħrˈuːɡa",
+   "raw": "ˈana daħrˈuːɡa"
+  },
+  {
+   "id": "OWN01",
+   "equal": false,
+   "run": "مساعدتك الذكية",
+   "ref": "musaʕdˈitak izzakˈijja",
+   "raw": "musaʕdˈitak ʔizzakˈijja"
+  },
+  {
+   "id": "OWN01",
+   "equal": false,
+   "run": "عامل إيه النهارده",
+   "ref": "ʕˈaːmil ʔˈeːh innahˈarda",
+   "raw": "ʕˈaːmil ˈeːh ʔinnahˈarda"
+  },
+  {
+   "id": "OWN01",
+   "equal": false,
+   "run": "خلينا نبدأ شغلنا ونحقق اللي بنخطط له",
+   "ref": "xallˈiːna nˈibdaʔ ʃuɣlˈina wuneħˈaʔʔaʔ ˈilli binxˈɑttɑt lˈuh",
+   "raw": "xallˈiːna nˈibdaʔ ʃuɣlˈina wuneħˈaʔʔaʔ ˈilli binxˈɑtˤtˤɑtˤ lˈuh"
+  },
+  {
+   "id": "OWN02",
+   "equal": false,
+   "run": "أنا دلوقتي بقدر أتكلم معاك بالمصري",
+   "ref": "ʔˈana dilwˈaʔti bˈaʔdar ʔatkˈallim maʕˈaːk bilmˈɑsri",
+   "raw": "ˈana dilwˈaʔti bˈaʔdar ʔatkˈallim maʕˈaːk bilmˈɑsˤri"
+  },
+  {
+   "id": "OWN02",
+   "equal": true,
+   "run": "وأفهم كلامك",
+   "ref": "wuʔˈafham kalˈaːmak",
+   "raw": "wuʔˈafham kalˈaːmak"
+  },
+  {
+   "id": "OWN02",
+   "equal": false,
+   "run": "وأرد عليك بطريقة طبيعية",
+   "ref": "wuʔarˈudd ʕalˈeːk betɑrˈiːʔɑ tɑbeʕˈejjɑ",
+   "raw": "wuʔarˈudd ʕalˈeːk betˤɑrˈiːʔɑ tˤɑbeʕˈejjɑ"
+  },
+  {
+   "id": "OWN03",
+   "equal": false,
+   "run": "يلا نكمل تطوير",
+   "ref": "jˈalla nikˈammil tɑtwˈiːr",
+   "raw": "jˈalla nikˈammil tɑtˤwˈiːr"
+  },
+  {
+   "id": "OWN03",
+   "equal": false,
+   "run": "خطوة بخطوة",
+   "ref": "xˈɑtwɑ bixˈɑtwɑ",
+   "raw": "xˈɑtˤwɑ bixˈɑtˤwɑ"
+  }
+ ]
+}
