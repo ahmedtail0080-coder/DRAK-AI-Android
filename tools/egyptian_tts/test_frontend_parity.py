@@ -56,6 +56,21 @@ class PhraseAndRunTests(unittest.TestCase):
         runs = f.split_runs("والـ كتاب")
         self.assertEqual([(r.kind, r.text) for r in runs], [("ARABIC", "والكتاب")])
 
+    def test_tatweel_article_prefix_matches_kotlin_exactly(self):
+        # Kotlin's second article branch is ([وف]?[بكل])ـ:
+        # ب/ك/ل are required; و/ف are optional prefixes, not standalone forms.
+        for token in ("بـ", "كـ", "لـ", "وبـ", "وكـ", "ولـ", "فبـ", "فكـ", "فلـ"):
+            with self.subTest(token=token):
+                runs = f.split_runs(token + "كتاب")
+                self.assertEqual([(r.kind, r.text) for r in runs], [("ARABIC", token[0:-1] + "كتاب")])
+
+        # A standalone وـ or فـ must not be misclassified as an article token.
+        runs = f.split_runs("مصر وـ")
+        self.assertEqual([(r.kind, r.text) for r in runs], [("ARABIC", "مصر وـ")])
+        runs = f.split_runs("مصر فـ")
+        self.assertEqual([(r.kind, r.text) for r in runs], [("ARABIC", "مصر فـ")])
+
+
 
 class IpaTokenizerTests(unittest.TestCase):
     def test_inventory_is_append_only_84(self):
