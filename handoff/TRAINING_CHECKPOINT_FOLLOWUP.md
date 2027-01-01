@@ -59,3 +59,39 @@ The existing \`tools/egyptian_tts/fetch_reference_source.py\` allow-list is sour
 - CI \`d07fdf7\`: build/unit/lint/TTS reference/G2P/ONNX Android smoke/APK verification succeeded. x86_64 API 27 debug smoke succeeded. The only failed job was Release ARM64 install/upgrade, blocked before emulator boot because the runner could not install an Android \`emulator\` package (\`ARM64_EMULATOR_BLOCKED\`). This is a runner limitation; the Release ARM64 install was not tested.
 - PyTorch 2.10.0+cpu on the continuation sandbox passed the architecture-only gradient smoke test. It did not load the absent checkpoint.
 - No training was performed. No eligible project recordings or cleared film-dialogue clips exist. Do not raise the training-readiness score merely because gradient propagation works on dummy inputs.
+
+
+## Correction and checkpoint discovery — 2027-01-01
+
+The earlier 89-file CI source artifact did not contain a checkpoint because
+`fetch_reference_source.py` intentionally used a source-only allow-list. That did **not**
+mean the model repository lacked a checkpoint. The official Hugging Face file listing now
+confirms that the checkpoint is published at the pinned model repository:
+
+- Repository: `oddadmix/tiny-voca-neural-egyptian-code-switching`
+- Immutable revision used by the project: `608ae27657690b44f18559a44f68b743e7c5604e`
+- File: `tiny-voca-neural-egyptian-code-switching.pt`
+- Publisher-listed SHA-256: `a4bafd7ed91476f49c7a348668913ab3985b4f7e845a131ac31cee5dac825344`
+- Xet object hash: `26ff0df96c81713a90d5a0f10652b7e880eb2c4206ade48b2bd98d64f7b615fe`
+- Published size: about 23 MB
+- Published license for checkpoint/Python model: Apache-2.0. The bundled eSpeak fork is separately GPL-3.0.
+
+The byte digest is currently publisher metadata; the new CI fetch step must verify the actual downloaded bytes against it before the checkpoint is considered acquired.
+
+## New verification implementation on this branch
+
+- `tools/egyptian_tts/fetch_checkpoint.py`: downloads only the pinned repository/revision/file; checks a 1–64 MiB size bound, SHA-256 and atomic copy; refuses to overwrite existing output.
+- `tools/egyptian_tts/test_fetch_checkpoint.py`: unit tests for the pin, hash, size, missing-file, network-failure and no-overwrite rules.
+- `tools/egyptian_tts/verify_checkpoint.py`: calls the official `tvn.load(..., device="cpu", check_frontend=True)`, checks strict state-dict loading through the upstream loader, architecture, speaker order and 5,731,159 parameters, then compares real Egyptian and code-switched phonemized inputs against the pinned ONNX graph for both voices.
+- New CI job `egyptian-pytorch-checkpoint`: installs pinned CPU dependencies, builds the pinned eSpeak frontend, performs the strict load and PyTorch/ONNX parity check, then uploads the checkpoint plus report as a one-day Actions artifact. The weights are never committed to Git.
+
+Do not claim this new job passed until its Actions result is complete. It is a verification/inference step only; it does not perform training or activate the model in Android.
+
+## Current full-suite evidence (before the new checkpoint job)
+
+On commit `26a5b2a7cd0423eed779423245f1e5536bcab2b2`, GitHub Actions ran the repository-wide TTS Python command:
+`python3 -m unittest discover -s tools/egyptian_tts -p 'test_*.py' -v`
+
+Result: **167 tests, 0 failures, 1 skipped**. The skip is the optional real-model structural test which requires `DRAK_ONNX_MODEL` to point at a local ONNX file. All 16 dataset-adapter tests passed using the actual `dataset_manifest.py` and `dataset_wav.py` modules from the repository. The 30 frontend-stage vectors, all 48 IPA vectors / 1,080 phones, and owner fixture parity passed.
+
+The main build, lint, TTS reference-source, Dizione parity, ONNX Android API 27 inference, eSpeak JNI/companion builds, and Android API 27/29/34 instrumented runs passed. The separate Release arm64 install/upgrade job remained blocked because that runner could not install an Android emulator package; the Release arm64 install was not tested. The x86_64 debug smoke job was cancelled by workflow concurrency and is not a pass.
