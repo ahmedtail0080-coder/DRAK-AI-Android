@@ -182,3 +182,11 @@ Only `training_eligible` rows are split. No training run may start from a manife
     python3 -m unittest discover -s tools/egyptian_tts -p 'test_*.py' -v
 
 The dataset tests generate their own WAV fixtures in temp directories. No audio is committed.
+
+## Recording kit, ONNX summary and quality metrics (2027-01-01)
+
+- `recording_prompts.py check <csv>` validates the prompt kit (`docs/voice/recording-kit/egyptian_recording_prompts.csv`): hard errors for MSA markers, duplicates, overlap with evaluation or owner sentences, coverage minimums; warnings for missing Egyptian markers that a native speaker must review. `fill` recomputes word counts and length classes.
+- `onnx_graph_summary.py <model.onnx> [--json out.json]` reads the ONNX graph with the standard library only: inputs, outputs, operator counts, initializers and parameters.
+- `voice_quality_metrics.py <cases.json>` computes character error rate against an ASR transcript, MSA drift, and duration ratio against a human reference. Thresholds are provisional until calibrated on human recordings.
+- Templates and instructions for recordings: `docs/voice/recording-kit/` (manifest header, speaker metadata, consent and licence, recording instructions). Real speaker files and signed forms stay in private storage.
+- Readiness and training path: `docs/voice/EGYPTIAN_TRAINING_READINESS_2027-01-01.md`.
