@@ -1,5 +1,7 @@
 package com.drak.ai.voice.egyptian
 
+import android.os.Environment
+import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.drak.ai.voice.TtsEvents
@@ -150,12 +152,20 @@ class EgyptianRealAudioTest {
     private fun sentences(array: JSONArray): List<JSONObject> = (0 until array.length()).map { array.getJSONObject(it) }
 
     /**
-     * Private app files dir, not external storage: on Android 8.1 the shell user cannot read another
-     * app's /sdcard/Android/data/<pkg>/, so CI copies this file out with `adb shell run-as` (debug build).
+     * Public Downloads folder: it survives the uninstall that connectedDebugAndroidTest performs after the run,
+     * so CI can `adb pull` the file. The debug build declares WRITE_EXTERNAL_STORAGE; it is granted here through
+     * the instrumentation's shell, because `pm grant` needs shell rights.
      */
     private fun wavFile(): File {
-        val dir = InstrumentationRegistry.getInstrumentation().targetContext.filesDir
-        return File(dir, "dahrooga-own01-male-companion.wav")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand(
+                "pm grant ${instrumentation.targetContext.packageName} android.permission.WRITE_EXTERNAL_STORAGE",
+            ),
+        ).use { it.readBytes() }
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        dir.mkdirs()
+        return File(dir, WAV_NAME)
     }
 
     /** 16-bit PCM mono WAV. Samples are clamped to [-1, 1]. */
@@ -173,5 +183,6 @@ class EgyptianRealAudioTest {
     private companion object {
         const val MODEL_ASSET = "tiny-voca-neural-egyptian-fp32.onnx"
         const val FIXTURE_ASSET = "egyptian_owner_sentences_reference_lexicon_on.json"
+        const val WAV_NAME = "dahrooga-own01-male-companion.wav"
     }
 }
