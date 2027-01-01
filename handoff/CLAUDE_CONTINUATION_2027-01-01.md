@@ -1,53 +1,57 @@
-# DRAK Egyptian TTS continuation handoff — 2027-01-01
+# DRAK Egyptian TTS continuation handoff — 2027-01-01 (updated)
 
 Repository: ahmedtail0080-coder/DRAK-AI-Android
 Branch: work/egyptian-tts-end-to-end-2026-12-31
-Pull request: #30 (draft; do not merge without Ahmed's explicit approval)
-Observed PR head before this handoff: f3d4ee4bb6a208e688d0c349f15d75aa323ecb72
+Pull request: #30 (open, draft, not merged; do not merge without Ahmed's explicit approval)
 
-## Current verified state
-- Existing PR #30 is open and draft, not merged.
-- Existing branch contains the prior end-to-end TTS work and CI workflows.
-- The prior patch archive is 84,652 bytes; SHA-256:
-  5c8e5c135e1a9f9ec34e8b18f9ab128ca2b476db599c605847d2d6376f272bfb
-- Patch archive files include frontend_parity.py, dataset_adapter.py, their tests,
-  golden_ipa_to_onnx.py, test_golden_stress.py, training-readiness docs and validation instructions.
-- These patch files were not all confirmed present on this branch at handoff creation.
-- Existing branch already has golden_ipa_to_onnx.py, test_golden_stress.py and
-  docs/voice/EGYPTIAN_TRAINING_READINESS_2027-01-01.md; compare before replacing.
-- A prior check found missing paths: frontend_parity.py, dataset_adapter.py,
-  test_frontend_parity.py, test_dataset_adapter.py, README_ADDENDUM.md,
-  TRAINING_CHECKPOINT_FOLLOWUP.md, APPLY_AND_VALIDATE.md, SHA256SUMS.txt.
+## Branch update completed
+
+The branch has been updated using GitHub's file/commit API. The latest branch head immediately before this handoff refresh was:
+813a4c17aae46998991ace9891966121268fc486
+
+The following files are now present at their repository paths:
+- tools/egyptian_tts/frontend_parity.py
+- tools/egyptian_tts/dataset_adapter.py
+- tools/egyptian_tts/test_frontend_parity.py
+- tools/egyptian_tts/test_dataset_adapter.py
+- tools/egyptian_tts/golden_ipa_to_onnx.py (updated to delegate to frontend_parity.py)
+- tools/egyptian_tts/test_golden_stress.py (updated to compare exact phone identity and stress)
+- tools/egyptian_tts/README_ADDENDUM.md
+- tools/egyptian_tts/README.md (addendum appended)
+- docs/voice/EGYPTIAN_TRAINING_READINESS_2027-01-01.md (updated)
+- handoff/APPLY_AND_VALIDATE.md
+- handoff/SHA256SUMS.txt (clarifies that listed hashes refer to original archive entries)
+- handoff/TRAINING_CHECKPOINT_FOLLOWUP.md
+
+All paths were re-fetched from the branch after upload and returned successfully.
+
+## CI status
+
+A push-triggered Build run was created:
+- Build run: 53131731425
+- Emulator run: 53131731675
+
+At the last poll, these jobs were still in progress. The build job includes:
+python3 -m unittest discover -s tools/egyptian_tts -p 'test_*.py' -v
+
+Do not call the new tests passed until the run reports their result. The dataset adapter's tests must execute against the repository's actual dataset_manifest.py and dataset_wav.py, not stubs.
 
 ## Required next actions
-1. Obtain the exact patch archive from Ahmed's ChatGPT conversation attachment:
-   drak_tts_python_parity_patch.zip. Verify the SHA-256 above before extracting.
-2. Read APPLY_AND_VALIDATE.md first. Compare each patch file against this branch;
-   do not overwrite unrelated work.
-3. Integrate the frontend parity module and dataset adapter only after reviewing imports
-   and existing validators. Run tests against the real repository Kotlin source,
-   dataset_manifest.py and dataset_wav.py. Stub-only tests are not acceptable evidence.
-4. Run the full relevant Python test suite and Kotlin-oracle differential checks.
-5. Verify the pinned upstream source and investigate the missing training checkpoint.
-   Do not invent weights, infer a checkpoint exists, or claim model training occurred.
-6. Preserve consent/licence/provenance gates. Synthetic speech must not become training data.
-7. Commit and push verified changes to this branch. Report exact commit SHA, commands,
-   pass/fail/skip counts, and any blockers.
-8. Do not change main or drak-ai-continue. Do not merge PR #30 without Ahmed's approval.
 
-## Known model limitation
-Pinned upstream source previously inspected:
-oddadmix/tiny-voca-neural-egyptian-code-switching
-revision: 608ae27657690b44f18559a44f68b743e7c5604e
-Expected missing checkpoint filename:
-tiny-voca-neural-egyptian-code-switching.pt
-Pinned ONNX SHA-256:
-f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64
+1. Inspect the latest head and both Actions runs. Confirm the full Python TTS suite runs, including the 30-stage golden tests, all 48 IPA rows / 1,080 phones, owner fixture parity, and the 16 dataset adapter checks.
+2. Fix any actual failing test or import issue in this branch only. Do not mask tests with skips or stubs.
+3. Check the pinned upstream source and investigate the absent PyTorch checkpoint:
+   repository: oddadmix/tiny-voca-neural-egyptian-code-switching
+   revision: 608ae27657690b44f18559a44f68b743e7c5604e
+   expected file: tiny-voca-neural-egyptian-code-switching.pt
+4. Never commit model weights or private recordings. Do not use synthetic model output as training data.
+5. No model training has occurred. Do not claim the ONNX inference graph is trainable or that voice naturalness is proven.
+6. Do not change main or drak-ai-continue. Do not force-push. Do not merge PR #30 without Ahmed's approval.
 
-A prior source-fetch CI job did not contain a PyTorch checkpoint. ONNX smoke inference
-is not evidence of checkpoint availability, model training, or natural Egyptian sentence quality.
+## Known technical limits
 
-## CI blocker
-A previous workflow failed its RELEASE arm64 API 27 install/upgrade job because the
-runner could not install an Android emulator package. That means release arm64 install
-was NOT tested. Keep this as a blocker; do not describe the overall workflow as fully green.
+- The existing ONNX is usable for inference smoke checks; this is not proof of human-quality Egyptian speech.
+- The PyTorch checkpoint was not present in the previously inspected pinned source artifact.
+- Eligible consented human recordings: 0. Training must remain closed until a real, licensed/consented human recording passes the production data gate.
+- The earlier Release ARM64 API 27 install job was blocked because the runner could not install an Android emulator package. Keep it marked not tested.
+
