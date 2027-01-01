@@ -75,3 +75,16 @@ class CompanionArabicG2p(private val client: EspeakCompanionClient) : EgyptianAr
         }
     }
 }
+
+/**
+ * Companion G2P that connects on first use. Call only from a worker thread (EgyptianTtsEngine does);
+ * [close] unbinds the companion and is called when the engine shuts down.
+ */
+class LazyCompanionArabicG2p(context: Context) : EgyptianArabicG2p, AutoCloseable {
+    private val client = EspeakCompanionClient(context.applicationContext)
+    override fun arabicRunToIpa(run: String): String? {
+        if (!client.connect()) return null
+        return CompanionArabicG2p(client).arabicRunToIpa(run)
+    }
+    override fun close() = client.disconnect()
+}

@@ -95,21 +95,38 @@ class EgyptianTtsEngine(
         val audio = synthesize(text, model)
         if (audio is EgyptianSynthesis.Failed) {
             if (activeId == id) activeId = null
-            return post { events.onError(id) }
+            return post { events.onFailure(id, audio.reason); events.onError(id) }
         }
         val samples = (audio as EgyptianSynthesis.Ready).samples
         if (activeId != id) return post { events.onStop(id) }
         post { events.onStart(id) }
-        when (player.play(samples, EgyptianOnnxContract.SAMPLE_RATE_HZ, volume) { activeId != id }) {
+        when (val playback = player.play(samples, EgyptianOnnxContract.SAMPLE_RATE_HZ, volume) { activeId != id }) {
             is EgyptianPlayback.Completed -> post { events.onDone(id) }
             EgyptianPlayback.Cancelled -> post { events.onStop(id) }
-            is EgyptianPlayback.Failed -> post { events.onError(id) }
+            is EgyptianPlayback.Failed -> post { events.onFailure(id, playback.reason); events.onError(id) }
         }
         if (activeId == id) activeId = null
     }
 
+    /** Loads the model once, and only after its SHA-256 matches the pinned reference (a mismatch is a failure, never a fallback). */
     private fun loadEngine(model: File): EgyptianOnnxEngine = synchronized(onnxLock) {
-        onnx ?: EgyptianOnnxEngine().also { it.load(model); onnx = it }
+        onnx ?: run {
+            check(sha256(model) == EgyptianOnnxContract.MODEL_SHA256) { "model SHA-256 mismatch" }
+            EgyptianOnnxEngine().also { it.load(model); onnx = it }
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun post(block: () -> Unit) {
@@ -126,6 +143,7 @@ class EgyptianTtsEngine(
         player.stop()
         worker.shutdownNow()
         synchronized(onnxLock) { onnx?.close(); onnx = null }
+        (g2p as? AutoCloseable)?.close()
     }
 
     override fun info(): String = if (ready) {

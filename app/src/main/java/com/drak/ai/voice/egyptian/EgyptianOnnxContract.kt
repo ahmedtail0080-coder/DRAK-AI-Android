@@ -13,6 +13,7 @@ object EgyptianOnnxContract {
     const val MAX_FRAMES = 3_000
     const val ONNX_OPSET = 17
     const val MODEL_SHA256 = "f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64"
+    const val MODEL_BYTES = 27_285_164L
 
     const val INPUT_TOKENS = "tokens"
     const val INPUT_STRESS = "stress"

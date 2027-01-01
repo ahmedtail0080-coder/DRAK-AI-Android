@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.drak.ai.ai.VoiceStyle
 import com.drak.ai.net.Http
+import com.drak.ai.voice.egyptian.EgyptianVoiceRoute
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,8 @@ interface TtsEvents {
     fun onDone(id: String?)
     fun onError(id: String?)
     fun onStop(id: String?)
+    /** Why an utterance failed (shown to the user). Default no-op, so existing engines need no change. */
+    fun onFailure(id: String?, reason: String) {}
 }
 
 typealias TtsFactory = (onInit: (Int) -> Unit, events: TtsEvents) -> TtsEngine
@@ -137,10 +140,10 @@ class ReplySpeaker(
     private val factory: TtsFactory,
 ) {
     constructor(context: Context, core: CoreController) :
-        this(core, context.applicationContext, { "" }, { false }, { init, ev -> AndroidTts(context.applicationContext, init, ev) })
+        this(core, context.applicationContext, { "" }, { false }, EgyptianVoiceRoute.factory(context.applicationContext))
 
     constructor(context: Context, core: CoreController, apiKey: () -> String, cloudEnabled: () -> Boolean) :
-        this(core, context.applicationContext, apiKey, cloudEnabled, { init, ev -> AndroidTts(context.applicationContext, init, ev) })
+        this(core, context.applicationContext, apiKey, cloudEnabled, EgyptianVoiceRoute.factory(context.applicationContext))
 
     private val cloudScopeDelegate = lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     private val cloudScope by cloudScopeDelegate
@@ -167,6 +170,7 @@ class ReplySpeaker(
         override fun onDone(id: String?) { endIfCurrent(id) }
         override fun onError(id: String?) { endIfCurrent(id) }
         override fun onStop(id: String?) { endIfCurrent(id) }
+        override fun onFailure(id: String?, reason: String) { if (id != null && id == currentId) _voiceNote.value = "تعذّر النطق: $reason" }
     }
 
     init { start() }
