@@ -106,7 +106,7 @@ class EgyptianRealAudioTest {
             )
             assertTrue("peak $peak vs reference ${ref.peak}", abs(peak - ref.peak) <= ref.peak * 0.10)
             assertTrue("rms $rms vs reference ${ref.rms}", abs(rms - ref.rms) <= ref.rms * 0.10)
-            assertTrue("WAV copy-out to Downloads failed: $copyOut", copyOut.isEmpty())
+            assertTrue("WAV copy-out to Downloads failed: $copyOut", copyOut.contains("WAV_COPY_OK"))
         } finally {
             engine.shutdown()
         }
@@ -155,24 +155,19 @@ class EgyptianRealAudioTest {
     private fun sentences(array: JSONArray): List<JSONObject> = (0 until array.length()).map { array.getJSONObject(it) }
 
     /**
-     * Copies the WAV to the public Downloads folder, where CI can pull it after the run (connectedDebugAndroidTest
-     * uninstalls the app, so the private copy is gone by then). This process started before the debug build's
-     * storage permission was granted, so the copy runs in a new process: `run-as` (debug build) spawns the app's
-     * uid after the grant. Returns the tool's output; empty means success.
+     * Exports the WAV to shared Downloads for CI collection. The shell UID opens the public destination,
+     * while run-as only reads the app-private source. This works with scoped storage on Android 10+.
+     * A sentinel makes copy failure observable; empty command output is never treated as success.
      */
     private fun copyOutForListening(src: File): String {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val pkg = instrumentation.targetContext.packageName
-        val uiAutomation = instrumentation.uiAutomation
-        ParcelFileDescriptor.AutoCloseInputStream(
-            uiAutomation.executeShellCommand("pm grant $pkg android.permission.WRITE_EXTERNAL_STORAGE"),
-        ).use { it.readBytes() }
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        dir.mkdirs()
         val dst = File(dir, WAV_NAME)
+        val command = "run-as $pkg cat '${src.absolutePath}' > '${dst.absolutePath}' && echo WAV_COPY_OK || echo WAV_COPY_FAILED"
         return ParcelFileDescriptor.AutoCloseInputStream(
-            uiAutomation.executeShellCommand("run-as $pkg cp ${src.absolutePath} ${dst.absolutePath}"),
-        ).use { it.readBytes().toString(Charsets.UTF_8) }
+            instrumentation.uiAutomation.executeShellCommand(command),
+        ).use { it.readBytes().toString(Charsets.UTF_8).trim() }
     }
 
     /** 16-bit PCM mono WAV. Samples are clamped to [-1, 1]. */
