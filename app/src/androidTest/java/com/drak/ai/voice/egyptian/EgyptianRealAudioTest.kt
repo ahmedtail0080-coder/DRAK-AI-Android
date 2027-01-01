@@ -164,7 +164,7 @@ class EgyptianRealAudioTest {
         val pkg = instrumentation.targetContext.packageName
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         val dst = File(dir, WAV_NAME)
-        val command = "run-as $pkg cat '${src.absolutePath}' > '${dst.absolutePath}' && echo WAV_COPY_OK || echo WAV_COPY_FAILED"
+        val command = "mkdir -p '${dir.absolutePath}' && run-as $pkg cat '${src.absolutePath}' > '${dst.absolutePath}' && echo WAV_COPY_OK || echo WAV_COPY_FAILED"
         return ParcelFileDescriptor.AutoCloseInputStream(
             instrumentation.uiAutomation.executeShellCommand(command),
         ).use { it.readBytes().toString(Charsets.UTF_8).trim() }
