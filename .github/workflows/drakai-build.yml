@@ -690,7 +690,10 @@ jobs:
           echo "COMPANION_APK_BYTES=$(stat -c %s "$APK")"
           echo "COMPANION_APK_SHA256=$(sha256sum "$APK" | cut -d' ' -f1)"
           echo "COMPANION_ABIS=$(unzip -l "$APK" | awk '{print $4}' | grep -E '^lib/[^/]+/' | cut -d/ -f2 | sort -u | tr '\n' ' ')"
-          unzip -l "$APK" | grep -q 'assets/espeak-ng-arz-data.tar.gz' && echo "COMPANION_DATA=present"
+          echo "--- module assets:"; find espeak-companion/src/main/assets -type f -exec ls -l {} \; || true
+          echo "--- apk entries under assets/ and lib/:"; unzip -l "$APK" | grep -E ' (assets|lib)/' | head -40
+          unzip -l "$APK" | grep -q 'assets/espeak-ng-arz-data.tar.gz' || { echo "::error::COMPANION_DATA_MISSING: the eSpeak data asset is not packaged"; exit 1; }
+          echo "COMPANION_DATA=present"
           "$ANDROID_HOME"/build-tools/34.0.0/aapt2 dump badging "$APK" | grep -E "^package:" | cut -c1-160
           mkdir -p dist/companion
           cp "$APK" dist/companion/

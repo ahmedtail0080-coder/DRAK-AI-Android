@@ -19,6 +19,8 @@ android {
 
     buildFeatures { aidl = true }
 
+    sourceSets["main"].assets.srcDirs("src/main/assets")
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
