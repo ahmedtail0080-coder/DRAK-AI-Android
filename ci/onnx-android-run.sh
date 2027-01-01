@@ -12,28 +12,27 @@ test -s companion/espeak-companion-debug.apk
   2>&1 | tee onnx-android-smoke.log
 code=${PIPESTATUS[0]}
 
-# The test writes the WAV to app-private filesDir. run-as starts in the app data
-# directory, so use its relative files/ path instead of guessing /data/user/0 vs /data/data.
-# First inspect the source through run-as, then stream the binary bytes via exec-out.
+# The instrumented test writes only its synthetic reference WAV to the app-specific
+# external Music directory. This directory is app-scoped (no broad storage permission).
+# The adb shell user can collect it directly on API 27, 29 and 34 without run-as.
 mkdir -p wav-samples
 wav_ok=0
 APP_ID=com.drak.ai
 WAV_NAME=dahrooga-own01-male-companion.wav
 WAV_LOCAL="wav-samples/$WAV_NAME"
-echo "== Inspect app-private WAV before export"
-if "$ADB" shell run-as "$APP_ID" ls -l "files/$WAV_NAME"; then
-  if "$ADB" exec-out run-as "$APP_ID" cat "files/$WAV_NAME" > "$WAV_LOCAL" &&
-     test -s "$WAV_LOCAL" &&
-     [ "$(od -An -t x1 -N4 "$WAV_LOCAL" | tr -d ' \n')" = "52494646" ]; then
-    wav_ok=1
-    echo "WAV_ARTIFACT=OK path=$WAV_LOCAL bytes=$(stat -c %s "$WAV_LOCAL")"
-  else
-    echo "::error::WAV_EXPORT_FAILED: file exists in app-private storage but binary export or RIFF validation failed"
-    rm -f "$WAV_LOCAL"
-  fi
+EXTERNAL_STORAGE=$("$ADB" shell 'echo -n "$EXTERNAL_STORAGE"' | tr -d '\r')
+if [ -z "$EXTERNAL_STORAGE" ]; then EXTERNAL_STORAGE=/sdcard; fi
+WAV_REMOTE="$EXTERNAL_STORAGE/Android/data/$APP_ID/files/Music/$WAV_NAME"
+echo "== Collect app-specific test WAV: $WAV_REMOTE"
+if "$ADB" shell ls -l "$WAV_REMOTE" &&
+   "$ADB" pull "$WAV_REMOTE" "$WAV_LOCAL" &&
+   test -s "$WAV_LOCAL" &&
+   [ "$(od -An -t x1 -N4 "$WAV_LOCAL" | tr -d ' \n')" = "52494646" ]; then
+  wav_ok=1
+  echo "WAV_ARTIFACT=OK path=$WAV_LOCAL bytes=$(stat -c %s "$WAV_LOCAL")"
 else
-  echo "::error::WAV_SOURCE_MISSING: test did not leave files/$WAV_NAME in $APP_ID app-private storage"
-  "$ADB" shell run-as "$APP_ID" ls -la files/ || true
+  echo "::error::WAV_ARTIFACT_MISSING_OR_INVALID: app-specific test WAV could not be collected"
+  rm -f "$WAV_LOCAL"
 fi
 ls -l wav-samples
 "$ADB" logcat -d -s DrakEspeak:* AndroidRuntime:E > companion-logcat.txt 2>&1 || true
