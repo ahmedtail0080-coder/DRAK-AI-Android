@@ -20,11 +20,11 @@ class DizioneIpaParserTest {
 
     @Test
     fun preservesSecondaryStressAndRColouredVowels() {
-        val word = DizioneIpaParser.parseWord("ˌɑːɹ k ɪ ˈtɛk tʃɚ")
+        val word = DizioneIpaParser.parseWord("ˌɑːɹ k ɪ t ˈɛ k tʃ ɚ")
         assertEquals(2, word.phones.first().stress)
         assertEquals("ɑːɹ", word.phones.first().symbol)
-        assertEquals(1, word.phones[3].stress)
-        assertEquals("tʃ", word.phones[4].symbol)
+        assertEquals(1, word.phones[4].stress)
+        assertEquals("tʃ", word.phones[6].symbol)
         assertEquals("ɚ", word.phones.last().symbol)
     }
 
