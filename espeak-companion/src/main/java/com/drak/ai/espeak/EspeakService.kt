@@ -60,6 +60,8 @@ class EspeakService : Service() {
 
     private companion object {
         const val TAG = "DrakEspeak"
-        const val DATA_ASSET = "espeak-ng-arz-data.tar.gz"
+        // Not ".gz": AAPT silently gunzips *.gz assets (run 53043... showed assets/...tar at 42 MB).
+        // The file is still the gzip tar written by package_espeak_data.py.
+        const val DATA_ASSET = "espeak-ng-arz-data.bin"
     }
 }

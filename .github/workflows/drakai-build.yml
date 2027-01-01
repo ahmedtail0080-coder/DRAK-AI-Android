@@ -671,7 +671,7 @@ jobs:
             cp "$STL" "espeak-companion/src/main/jniLibs/$ABI/"
           done
           mkdir -p espeak-companion/src/main/assets
-          cp build/egyptian-espeak-minimal-data/espeak-ng-arz-data.tar.gz espeak-companion/src/main/assets/
+          cp build/egyptian-espeak-minimal-data/espeak-ng-arz-data.tar.gz espeak-companion/src/main/assets/espeak-ng-arz-data.bin
           cp build/egyptian-espeak-source/COPYING espeak-companion/COPYING.GPL-3.0
       - name: Set up test signing key (same certificate as the DRAK AI test builds)
         if: env.HAS_TEST_KEY == 'true'
@@ -692,7 +692,7 @@ jobs:
           echo "COMPANION_ABIS=$(unzip -l "$APK" | awk '{print $4}' | grep -E '^lib/[^/]+/' | cut -d/ -f2 | sort -u | tr '\n' ' ')"
           echo "--- module assets:"; find espeak-companion/src/main/assets -type f -exec ls -l {} \; || true
           echo "--- apk entries under assets/ and lib/:"; unzip -l "$APK" | grep -E ' (assets|lib)/' | head -40
-          unzip -l "$APK" | grep -q 'assets/espeak-ng-arz-data.tar.gz' || { echo "::error::COMPANION_DATA_MISSING: the eSpeak data asset is not packaged"; exit 1; }
+          unzip -l "$APK" | grep -q 'assets/espeak-ng-arz-data.bin' || { echo "::error::COMPANION_DATA_MISSING: the eSpeak data asset is not packaged"; exit 1; }
           echo "COMPANION_DATA=present"
           "$ANDROID_HOME"/build-tools/34.0.0/aapt2 dump badging "$APK" | grep -E "^package:" | cut -c1-160
           mkdir -p dist/companion
