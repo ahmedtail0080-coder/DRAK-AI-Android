@@ -68,14 +68,30 @@ class DizioneLexicon private constructor(
 
     /** Return the first byte offset of the line containing position. */
     private fun lineStartAt(position: Long): Long {
-        if (position <= 0L) return 0L
-        file.seek(position - 1L)
-        if (file.read() == NEWLINE) return position
-        while (true) {
-            val value = file.read()
-            if (value == -1) return fileLength
-            if (value == NEWLINE) return file.filePointer
+        // Find the line containing this byte offset, not the following line.
+        // Binary-search probes may land directly on a newline byte; in that case
+        // the byte belongs to the preceding row.
+        var cursor = position.coerceAtMost(fileLength - 1L)
+        if (cursor < 0L) return 0L
+        file.seek(cursor)
+        if (file.read() == NEWLINE && cursor > 0L) cursor--
+
+        // Scan backwards in small blocks. A byte-at-a-time seek is correct but
+        // needlessly expensive on a 3.4 MB lexicon and on low-memory Android.
+        val buffer = ByteArray(LINE_SCAN_BYTES)
+        while (cursor > 0L) {
+            val blockStart = maxOf(0L, cursor - buffer.size)
+            val count = (cursor - blockStart).toInt()
+            file.seek(blockStart)
+            file.readFully(buffer, 0, count)
+            for (index in count - 1 downTo 0) {
+                if (buffer[index] == NEWLINE.toByte()) {
+                    return blockStart + index + 1L
+                }
+            }
+            cursor = blockStart
         }
+        return 0L
     }
 
     /** Read exactly one UTF-8 TSV row starting at a known line boundary. */
@@ -121,6 +137,7 @@ class DizioneLexicon private constructor(
 
     companion object {
         private const val NEWLINE = 0x0a
+        private const val LINE_SCAN_BYTES = 128
         private const val TAB: Byte = 0x09
         private const val CARRIAGE_RETURN: Byte = 0x0d
 
