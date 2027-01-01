@@ -1,7 +1,5 @@
 package com.drak.ai.voice.egyptian
 
-import android.os.Environment
-import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.drak.ai.voice.TtsEvents
@@ -29,8 +27,8 @@ import kotlin.math.sqrt
  *
  * Checks the waveform itself, not only that a call returned: finite samples, no clipping, not silent,
  * not constant, and length/peak/RMS close to the pinned reference WAV statistics in the fixture
- * (male voice, same model). The WAV is written to app storage so it can be listened to; CI pulls it into
- * the egyptian-wav-samples artifact. Passing these checks proves the sound is non-silent and close to the
+ * (male voice, same model). The WAV is written to app-private storage; CI exports it with `adb exec-out run-as`
+ * into the egyptian-wav-samples artifact without relying on shared Downloads permissions. Passing these checks proves the sound is non-silent and close to the
  * reference. It does NOT prove it sounds good: that needs a human to listen.
  * The companion must be installed; a missing companion FAILS the test. Nothing here skips.
  */
@@ -77,7 +75,6 @@ class EgyptianRealAudioTest {
             // Write the WAV before asserting, so a failing check still leaves audio to listen to.
             val privateWav = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, WAV_NAME)
             writeWav(privateWav, samples, ready.sampleRateHz)
-            val copyOut = copyOutForListening(privateWav)
 
             assertEquals("sample rate", 24_000, ready.sampleRateHz)
             assertTrue("no samples", samples.isNotEmpty())
@@ -106,7 +103,6 @@ class EgyptianRealAudioTest {
             )
             assertTrue("peak $peak vs reference ${ref.peak}", abs(peak - ref.peak) <= ref.peak * 0.10)
             assertTrue("rms $rms vs reference ${ref.rms}", abs(rms - ref.rms) <= ref.rms * 0.10)
-            assertTrue("WAV copy-out to Downloads failed: $copyOut", copyOut.contains("WAV_COPY_OK"))
         } finally {
             engine.shutdown()
         }
@@ -153,22 +149,6 @@ class EgyptianRealAudioTest {
     }
 
     private fun sentences(array: JSONArray): List<JSONObject> = (0 until array.length()).map { array.getJSONObject(it) }
-
-    /**
-     * Exports the WAV to shared Downloads for CI collection. The shell UID opens the public destination,
-     * while run-as only reads the app-private source. This works with scoped storage on Android 10+.
-     * A sentinel makes copy failure observable; empty command output is never treated as success.
-     */
-    private fun copyOutForListening(src: File): String {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val pkg = instrumentation.targetContext.packageName
-        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val dst = File(dir, WAV_NAME)
-        val command = "mkdir -p '${dir.absolutePath}' && run-as $pkg cat '${src.absolutePath}' > '${dst.absolutePath}' && echo WAV_COPY_OK || echo WAV_COPY_FAILED"
-        return ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand(command),
-        ).use { it.readBytes().toString(Charsets.UTF_8).trim() }
-    }
 
     /** 16-bit PCM mono WAV. Samples are clamped to [-1, 1]. */
     private fun writeWav(file: File, samples: FloatArray, sampleRate: Int) {
