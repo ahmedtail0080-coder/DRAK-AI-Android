@@ -33,6 +33,22 @@ class DizioneLexiconTest {
     }
 
     @Test
+    fun knownWordLookupReturnsParsedModelPhonesAndStress() {
+        val file = fixture("hello\\th ə l ˈoʊ\\nworld\\tw ɜː l d\\n")
+        DizioneLexicon.open(file).use { lexicon ->
+            assertEquals(
+                listOf(
+                    EgyptianIpaPhone("h"),
+                    EgyptianIpaPhone("ə"),
+                    EgyptianIpaPhone("l"),
+                    EgyptianIpaPhone("oʊ", 1),
+                ),
+                lexicon.lookupIpaWord("HELLO")?.phones,
+            )
+        }
+    }
+
+    @Test
     fun lookupIsCaseInsensitiveAndPreservesUtf8PhoneSymbols() {
         val file = fixture("hello\t h ˈɛ l oʊ\nworld\tw ɜː l d\n")
         DizioneLexicon.open(file).use { lexicon ->
