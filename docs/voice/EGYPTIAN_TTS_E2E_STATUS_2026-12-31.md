@@ -111,3 +111,66 @@ Release APK for `9e7faa4`: `DRAKAI-release-9e7faa4.apk`, **45,926,411 bytes**, S
 - Complete Egyptian TTS audible in the app: ~25%.
 
 PR #30 stays a draft. Nothing is merged and no Release is published.
+
+## Update 2027-01-01 (session 2): companion G2P on the API 27 emulator, real-audio checks, gated wiring
+
+Everything below is from CI logs. Nothing was run on the owner's OPPO A3s or any ARM64 device.
+
+### Commits on `work/egyptian-tts-end-to-end-2026-12-31`
+| Commit | What |
+|---|---|
+| `b1afc99` | raw eSpeak vs reference comparison (`tools/egyptian_tts/espeak_raw_compare.py`) |
+| `08159c7` | Kotlin port of the reference Arabic word post-processing + `elide_article`; 10/10 owner runs exact |
+| `1b40bc3` … `a2fe0b2` | separate eSpeak companion APK (`com.drak.ai.espeak`, own process, signature permission), IPC test |
+| `2a55ee0` | `EgyptianAudioPlayer` (AudioTrack) and `EgyptianTtsEngine` (a `TtsEngine`) |
+| `1ad7c52` | `EgyptianTtsEngine.synthesize` (testable, explicit `Failed` reason); real-audio device test |
+| `fe98365`, `d965f09`, `5559ddc`, `7f6eff3` | CI: WAV output path fixes (see below) |
+| `12a334b` | gated wiring: `EgyptianVoiceRoute`, `LazyCompanionArabicG2p`, model SHA check, `TtsEvents.onFailure` |
+
+### CI evidence
+| Run | Commit | Result |
+|---|---|---|
+| `53079972505` | `7f6eff3` | ONNX API 27 job: **7 tests, 0 failed, 0 skipped**; WAV pulled: `dahrooga-own01-male-companion.wav` 416,812 bytes (44-byte header + 208,384 samples = reference count); `egyptian-wav-samples` artifact uploaded |
+| `53080878414` | `12a334b` | build: **unit tests 541 total, 539 passed, 0 failed, 2 skipped** (the 2 skips are pre-existing); ONNX API 27 job: success |
+| `53080878414` | `12a334b` | apk (release arm64-v8a, built from merge commit `008b49a`): `ZIPALIGN=OK`, `APK_ABIS=arm64-v8a`, `CERT_MATCH=OK` (`cee0b95e…`), signature v2 verified, **45,942,831 bytes**, SHA-256 `942bb0d4c56021ec4f25b6b591dbab8d1927797d6d0f7983bc32e150b3ac769c` |
+
+The ONNX API 27 job uses the x86_64 companion build on the emulator, not the arm64 binary on a device.
+
+### What the device-side real-audio test checks (`EgyptianRealAudioTest`)
+OWN01 through companion G2P → Kotlin post-processing → Egyptian frontend → ONNX (male, voice 0) → PCM, then compared with the pinned reference statistics:
+- 24 kHz; all samples finite; peak < 1.0 (no clipping); peak > 0.05 and RMS > 0.01 (not silent); more than 1000 distinct values (not constant);
+- length within 1% of the reference (208,384 samples); peak and RMS within 10% of the reference (peak 0.3005, RMS 0.0364).
+
+Passing these proves the waveform is non-silent and close to the reference statistics. It does **not** prove the speech is intelligible or pleasant. Nobody has listened to it yet.
+
+A second test speaks OWN01 through `EgyptianTtsEngine.speak` and waits for `onStart` and `onDone` through AudioTrack.
+
+### Listening
+The WAV is in the `egyptian-wav-samples` artifact of run `53079972505` (GitHub Actions → artifacts). Inside it: `dahrooga-own01-male-companion.wav`, 24 kHz, mono, 16-bit, 8.68 s.
+
+### Wiring (commit `12a334b`)
+- `ReplySpeaker`'s default factory is now `EgyptianVoiceRoute.factory`. It uses the Egyptian engine only when the gate is open: the companion is installed with this app's signature, and the model is at `files/egyptian/tiny-voca-neural-egyptian-fp32.onnx` with the pinned size (27,285,164 bytes). The decision is a pure function, `EgyptianVoiceGate.decide`, with unit tests.
+- The model's SHA-256 is checked before the first ONNX load. A mismatch is a `Failed`, never a fallback.
+- The companion connects on the engine's worker thread (`LazyCompanionArabicG2p`) and is unbound on shutdown.
+- A runtime failure calls `TtsEvents.onFailure`, which shows `تعذّر النطق: <reason>` in the status line. The engine never switches silently.
+- The app does not download or ship the model. It must be placed in the app's private files directory. How it reaches the owner's phone is an open decision.
+
+### Not done, and why
+1. **OPPO A3s (Android 8.1, arm64) has not been tested.** The ARM64 emulator is unavailable on the runners, so the arm64 companion binary has never run on a device.
+2. **Model delivery to the phone.** Not decided. The 27 MB model must not be in the APK, and the app does not download it.
+3. **Companion distribution and licence.** The companion is GPL-3.0 and is signed only with the test key. Public distribution needs owner approval and a licence review. The release APK does not contain it.
+4. **OWN03 (English, Dizione).** Not wired. `EgyptianSpeechPipeline` still reports it as Unsupported.
+5. **Human listening.** Not done.
+6. **Memory and time on the device.** Not measured on the OPPO. The emulator has not been used for these measurements either.
+7. **Full Arabic frontend.** Only the owner-sentence path is proven. The reference's lexicon, gender, homograph, construct-state, numeral, walla, and epenthesis stages are not ported.
+
+### Completion estimates (honest, per component)
+- Arabic G2P on the API 27 emulator (owner sentences, via companion): ~70%. On the target device: 0% (untested).
+- Kotlin frontend (owner sentences, OWN01/OWN02 token and stress IDs): ~80%. General Arabic text: ~40%.
+- ONNX → PCM on the API 27 emulator (non-silent, reference-close): ~75%. On the device: 0%.
+- AudioTrack playback and engine events on the emulator: ~70%. On the device: 0%.
+- ReplySpeaker gated wiring (JVM gate test, CI green): ~70%. End-to-end on a device: 0%.
+- English path (OWN03): ~5%.
+- Audible, intelligible Egyptian speech in the app on the owner's phone: ~35%. The blockers are the OPPO test, model delivery, and the companion decision.
+
+PR #30 stays a draft. Nothing is merged and no Release is published.
