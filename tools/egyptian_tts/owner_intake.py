@@ -204,6 +204,45 @@ def build_gate(audio_dir: Path, rows: list[dict[str, str]], wav_names: dict[str,
             "reason_counts": reasons, "adapter_state": adapter_state, "adapter_message": adapter_message}
 
 
+def _read_mono_float(path: Path) -> Any:
+    import wave
+
+    import numpy as np
+
+    with wave.open(str(path), "rb") as wav:
+        if wav.getnchannels() != 1 or wav.getsampwidth() != 2:
+            raise IntakeError(f"expected mono 16-bit WAV for duplicate check: {path.name}")
+        raw = wav.readframes(wav.getnframes())
+    x = np.frombuffer(raw, dtype="<i2").astype(np.float64)
+    x = x - x.mean()
+    norm = np.linalg.norm(x)
+    return x / norm if norm > 0 else x
+
+
+def duplicate_report(wav_paths: dict[str, Path], max_lag_s: float = 0.5, threshold: float = 0.8) -> list[dict[str, Any]]:
+    """Pairwise normalized cross-correlation at the best lag within +/- max_lag_s.
+
+    A copy that differs only by gain, channel layout or container scores near 1.0. Different
+    utterances score low. Returns opaque-ID pairs only, for pairs at or above threshold, plus all scores.
+    """
+    import numpy as np
+
+    sig = {oid: _read_mono_float(p) for oid, p in sorted(wav_paths.items())}
+    pairs = []
+    ids = list(sig)
+    for i, a in enumerate(ids):
+        for b in ids[i + 1:]:
+            x, y = sig[a], sig[b]
+            n = len(x) + len(y)
+            size = 1 << (n - 1).bit_length()
+            corr = np.fft.irfft(np.fft.rfft(x, size) * np.conj(np.fft.rfft(y, size)), size)
+            max_lag = int(max_lag_s * 24000)
+            lags = np.concatenate([corr[-max_lag:], corr[:max_lag + 1]])
+            score = float(np.max(np.abs(lags)))
+            pairs.append({"a": a, "b": b, "score": round(score, 4), "duplicate": score >= threshold})
+    return pairs
+
+
 def technical_from_probe(report: dict[str, Any]) -> dict[str, Any]:
     """Container and stereo identity, taken from the private probe report (never assumed)."""
     files = report.get("files", [])
@@ -222,6 +261,8 @@ def public_summary(gate: dict[str, Any], technical: dict[str, Any], checks: dict
         "container": technical["container"],
         "validator_pass": technical["validator_pass"],
         "stereo_identical": technical["stereo_identical"],
+        "duplicate_pairs_at_or_above_0_8": technical.get("duplicate_pairs"),
+        "max_pair_correlation": technical.get("max_pair_score"),
         "metadata_problems": sum(1 for v in checks.values() if v),
         "manifest_total": gate["total"],
         "training_eligible": gate["eligible_count"],
@@ -286,6 +327,9 @@ def main(argv: list[str] | None = None) -> int:
             for oid in ids:
                 verdict = analyze_wav(args.wav_dir / f"{oid}.wav")["verdict"]
                 technical["validator_pass"] += verdict == "pass"
+            dup = duplicate_report({oid: args.wav_dir / f"{oid}.wav" for oid in ids})
+            technical["duplicate_pairs"] = sum(p["duplicate"] for p in dup)
+            technical["max_pair_score"] = max((p["score"] for p in dup), default=None)
             args.private_out.parent.mkdir(parents=True, exist_ok=True)
             args.private_out.write_text(json.dumps({"checks": checks, "gate": {k: v for k, v in gate.items()
                                                                                if k != "manifest"},

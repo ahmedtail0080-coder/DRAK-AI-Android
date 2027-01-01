@@ -145,6 +145,32 @@ class GateIntegrationTest(unittest.TestCase):
         self.assertNotIn("عايز", text)
         self.assertNotIn("Ahmed", text)
 
+    def test_duplicate_check_flags_gain_shifted_copy_and_not_independent_audio(self) -> None:
+        import numpy as np
+
+        rng = np.random.default_rng(7)
+        base = np.convolve(rng.standard_normal(24000), np.ones(60) / 60, mode="same")
+        base = base / np.max(np.abs(base)) * 0.5
+        copy = np.concatenate([np.zeros(120), base * 0.3])[:24000] + rng.standard_normal(24000) * 1e-4
+        other = np.convolve(rng.standard_normal(24000), np.ones(25) / 25, mode="same")
+        other = other / np.max(np.abs(other)) * 0.5
+
+        def save(name: str, signal) -> Path:
+            path = self.wav / name
+            with wave.open(str(path), "wb") as handle:
+                handle.setnchannels(1)
+                handle.setsampwidth(2)
+                handle.setframerate(24000)
+                handle.writeframes((np.clip(signal, -1, 1) * 32767).astype("<i2").tobytes())
+            return path
+
+        paths = {"B1-01": save("a.wav", base), "B1-02": save("b.wav", copy), "B1-03": save("c.wav", other)}
+        pairs = {(p["a"], p["b"]): p for p in oi.duplicate_report(paths)}
+        self.assertGreater(pairs[("B1-01", "B1-02")]["score"], 0.95)
+        self.assertTrue(pairs[("B1-01", "B1-02")]["duplicate"])
+        self.assertLess(pairs[("B1-01", "B1-03")]["score"], 0.5)
+        self.assertFalse(pairs[("B1-01", "B1-03")]["duplicate"])
+
     def test_stereo_and_container_come_from_the_probe_not_assumptions(self) -> None:
         probe_report = {"files": [
             {"codec": "mp3", "stereo": {"max_left_right_difference": 0, "identical": True}},

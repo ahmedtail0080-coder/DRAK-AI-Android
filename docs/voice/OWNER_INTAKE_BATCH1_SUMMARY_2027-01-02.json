@@ -1,0 +1,16 @@
+{
+ "attachments_inspected": 9,
+ "container": "mp3",
+ "validator_pass": 9,
+ "stereo_identical": true,
+ "duplicate_pairs_at_or_above_0_8": 0,
+ "max_pair_correlation": 0.0564,
+ "metadata_problems": 0,
+ "manifest_total": 9,
+ "training_eligible": 0,
+ "reason_counts": {
+  "transcript is missing": 9
+ },
+ "adapter_state": "closed",
+ "adapter_message": "no training-eligible human recordings; training adapter remains closed"
+}
