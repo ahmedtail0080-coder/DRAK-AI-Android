@@ -8,7 +8,7 @@ Branch: \`work/egyptian-tts-end-to-end-2026-12-31\`. The work in this report cha
 - **Readiness: 40%** by the weighted estimate in section 6. This measures completed engineering prerequisites, not voice naturalness or training success.
 - **Python frontend mirror is now implemented and golden-checked.** It mirrors Kotlin normalization, phrase splitting, Arabic/English run classification, IPA phone tokenization, stress, optional article phones and token assembly against the existing checkpoint inventory.
 - **Important boundary:** the Python mirror does not convert raw Arabic text into IPA. Arabic G2P remains a separate pinned eSpeak-NG \`arz\` stage. English G2P/Dizione orchestration is not complete.
-- **No training was run.** The ONNX graph is usable for CPU inference, but a differentiable PyTorch training route has not been proven.
+- **No training was run.** The official pinned PyTorch checkpoint has now been fetched, strictly loaded with its frontend fingerprint check, and numerically compared with ONNX on CPU for both voice IDs. This proves inference parity, not a working training recipe, owner-voice adaptation, or naturalness.
 
 ## 2. Pipeline map: what exists and what is missing
 
@@ -74,8 +74,8 @@ Model file: \`tiny-voca-neural-egyptian-fp32.onnx\`, 27,285,164 bytes, SHA-256 \
 - Inputs: \`tokens\` and \`stress\` int64 \`[1,n_tokens]\`, \`voice\` int64 \`[1]\`, \`speed\` float32 \`[1]\`.
 - Outputs: \`audio\` float32 waveform and \`durations\` int64 \`[batch,n_tokens]\`.
 - The model has been smoke-tested through ONNX Runtime on CPU for both voice IDs. This proves inference execution and finite output only, not naturalness.
-- Fine-tuning remains **unproven**. The graph contains operations such as \`Round\` and \`CumSum\`; ONNX Runtime inference does not provide a differentiable training implementation. The pinned PyTorch source and checkpoint must be retrieved, loaded strictly, and compared with ONNX before deciding whether fine-tuning or a separate training implementation is possible.
-- CPU training is plausible for a small overfit experiment because the graph has about 5.7 M parameters, but it has not been measured. No GPU has been used or approved.
+- The PyTorch checkpoint is now available and passes the official strict loader (`tvn.load(..., check_frontend=True)`) with 5,731,159 parameters. Four same-token comparisons (two real-text inputs × male/female voices) match ONNX durations exactly; waveform SNR is 101.194–105.987 dB and maximum absolute error is below 8.7e-6.
+- This is **inference parity only**. The pinned Egyptian source snapshot does not provide a verified training entry point/objective for this custom NeuralVocoder. The generic Tiny-Voca trainer must not be assumed compatible. No optimizer step, fine-tuning, or CPU overfit has been run; no GPU has been used or approved.
 
 The CI reference-source workflow has successfully fetched the pinned source snapshot and generated its 30-case baseline. That confirms the GitHub Actions environment can reach the pinned source path even though this local sandbox could not. It does **not** by itself prove that the checkpoint loads in PyTorch or that training works.
 
@@ -109,16 +109,19 @@ Each component is scored by the fraction of its required deliverables that exist
 | Evaluation | 10% | 30% | 3.0 | Metrics and corpus exist; no ASR connection, human reference listening or native rating. |
 | **Total** | **100%** | | **40.0%** | |
 
-## 8. CI status checked for the previous pushed commit
+## 8. Latest CI status — run 53195028119 (2027-01-01)
 
-For \`d07fdf7\`:
+Code under test: commit `af4e10ab80f9cc5b8663dbb98407643d5d2d9968` on this work branch.
 
-- The main build job completed successfully: unit tests, lint, LLM tests, Egyptian TTS asset tests, unsigned Release compile and dependency audit all passed.
-- Instrumented emulator jobs for API **27, 29 and 34** completed successfully.
-- The pinned frontend-reference fetch/baseline job, Kotlin Dizione G2P parity job, Android API 27 ONNX inference job, APK signing/delivery job and published-artifact verification job completed successfully.
-- The separate Release ARM64 install/upgrade job failed before launching an emulator because the GitHub ARM64 runner had no \`emulator\` package available (\`ARM64_EMULATOR_BLOCKED\`). The job explicitly reports that the Release ARM64 install was **not tested**. This is an environment limitation, not evidence of an app crash.
-- The x86_64 API 27 debug smoke job later completed successfully. The only failed job in this workflow is the separate ARM64 Release install/upgrade attempt blocked by the runner emulator package.
+- Repository TTS Python suite: **174 tests, 0 failures, 1 skip**. The only skip is the optional ONNX graph-summary test, which requires a local `DRAK_ONNX_MODEL` path. The suite includes the actual dataset adapter/manifest/WAV validators, the 30 frontend-stage vectors, 48 IPA vectors / 1,080 phones, owner fixtures, checkpoint fetch tests, and quality-metric tests.
+- Android unit tests: **542 total, 540 passed, 0 failed, 2 skipped**; 71 suites. Lint, LLM tests (41), dependency audit and unsigned Release compilation passed.
+- The pinned PyTorch checkpoint job passed: exact 23,005,283-byte download and SHA-256 verification; official strict state-dict load and frontend fingerprint passed; parameter count 5,731,159; four PyTorch/ONNX comparisons passed for both speaker IDs and Arabic/code-switched test text.
+- The Android Egyptian synthesis/playback instrumentation suite passed on API **27, 29 and 34**: each emulator ran 10 tests with 0 failures and 0 skips. API 27 executes the waveform checks in app-private storage; API 29/34 also exported CI-only WAV review artifacts. These are synthetic outputs from the pretrained model, not owner recordings.
+- The x86_64 API 27 debug smoke job passed. The Cairene eSpeak JNI arm64-v8a build and separate companion APK build also passed.
+- The only failed job was the separate **Release arm64-v8a install/upgrade on API 27** job. It failed during runner preflight because no ARM64 emulator package was available; emulator launch and installation were skipped. This means the Release ARM64 install is **not tested**, not that the app crashed.
+- Run result: overall workflow conclusion is **failure solely because of that blocked Release ARM64 job**. The other listed jobs completed successfully.
 
+Checkpoint artifact `egyptian-pytorch-checkpoint-verified` (artifact ID `18423213756`) was uploaded with one-day retention. The checkpoint is not committed to Git. See [the run and logs](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/53195028119).
 ## 9. What is still needed
 
 1. A source package with legally sufficient rights for model training. If film dialogue is chosen, obtain documented permission covering the relevant audiovisual audio and performer/voice use; keep originals and rights documents in private storage.
@@ -126,26 +129,38 @@ For \`d07fdf7\`:
 3. Native review of the 50 prompt warnings and the normalization rules.
 4. A generic pinned Arabic G2P data-preparation command for arbitrary transcripts. It must be run from the pinned source and report exact revision and output hashes; it must not invent IPA.
 5. Completion of English Dizione-to-IPA and mixed Arabic/English orchestration if such lines are in the source data.
-6. Retrieval of the upstream PyTorch source and checkpoint through the successful CI fetch path; strict state-dict load and PyTorch/ONNX parity tests.
+6. Identify and pin a **compatible training recipe/entry point** for the custom Egyptian NeuralVocoder. The checkpoint fetch, strict load and PyTorch/ONNX inference parity are already complete; they do not establish trainability.
 7. A private storage location for source clips, manifests, rights records and any diarization/transcription data. Do not put copyrighted film audio or private audio into the public repository.
 8. Owner approval before adding ASR/pitch dependencies or using any GPU/paid compute.
 
 ## 10. Next technical sequence
 
-1. Decide and document the lawful audio source class (recordings made for the project, or licensed film/dialogue material). Do not relabel a film clip as a studio recording.
-2. Build the rights/provenance-aware source-ingestion manifest, speaker segmentation and transcript-review workflow for that source class.
-3. Finalize a pinned G2P generator for arbitrary transcripts; store \`text_sha256\`, source revision, and phrase/run outputs.
-4. Run \`dataset_wav.py\`, \`dataset_manifest.py\`, \`dataset_split.py\`, and \`dataset_adapter.py\`. The adapter must report non-zero qualified data and zero evaluation leakage before training can proceed.
-5. Fetch and inspect PyTorch source/checkpoint in CI, load strictly, compare with ONNX, then run a small CPU overfit experiment. Only after that decision should fine-tuning or a replacement acoustic model be planned.
-
+1. Complete the Android English/code-switch path before claiming full conversational coverage. `DizioneUnknownWordG2P.kt` is only the unknown-word spelling-to-CMU model; it is **not** the full Dizione frontend. Android currently rejects English runs explicitly. The missing pieces include lexicon/known-word handling, normalization, abbreviations, morphology, homographs, phrase rules and CMU-to-IPA conversion.
+2. Complete and verify the remaining Arabic sentence-level G2P/post-processing path. The current eSpeak companion handles raw `arz` plus the ported word-level rules, but contextual lexicon/gender/homograph handling, additional sandhi and some shortening rules remain unported. Generate IPA only from the pinned source; never guess phones.
+3. Keep the existing owner recording intake private. Eligible consented human recordings remain **0**. The owner must complete the project-specific consent/licence scope, then each original clip needs a transcript verified against the audio, speaker attribution, WAV validation and a passing dataset manifest/adapter row.
+4. Inspect and pin an actually compatible training objective/implementation for this custom checkpoint. Do not use the generic Tiny-Voca trainer without proving architecture and loss compatibility.
+5. Only after steps 3–4 pass, produce feature/annotation tensors through the approved adapter and run a bounded CPU overfit experiment. No synthetic model output may be used as training data; no GPU or paid compute without explicit approval.
+6. Add human listening/native Egyptian evaluation, pitch/stress/pause measurements and code-switch evaluation. The current numeric waveform checks prove non-silence/reference-statistics, not naturalness.
+7. Complete physical installation, performance, thermal/memory and playback tests on the OPPO A3s (Android 8.1/API 27, arm64). Emulator success is not a substitute. Review the separate GPL-3.0 eSpeak companion distribution/licensing before production delivery.
+8. Keep PR #30 Draft and do not merge or alter `main` / `drak-ai-continue` without explicit owner approval.
 ## 11. Not done
 
 - No human or licensed-film dialogue has been admitted; eligible rows remain zero.
 - No bulk dataset G2P generation or English Dizione completion has been claimed.
-- No model training, PyTorch state-dict load, ONNX-to-PyTorch conversion or CPU overfit was run.
+- No model training, optimizer step, CPU overfit, or ONNX-to-PyTorch conversion was run. The official PyTorch checkpoint **was** strictly loaded and passed inference parity against ONNX.
 - No Android change, model replacement, APK release, GPU or paid service use.
 - No claim that the voice sounds natural or is ready for the OPPO A3s.
 
+
+## Update — verified Android route and current limits (2027-01-01)
+
+The work branch contains an Android route through `ReplySpeaker` → `EgyptianVoiceRoute` → `EgyptianTtsEngine`. The Egyptian route is gated by the separately installed, same-signature eSpeak companion and the externally stored model. `EgyptianModelStore` keeps the runtime copy outside the APK and can mirror a verified copy to the owner's selected SD folder. This is app-code integration on the work branch, not proof of a production-ready release or a physical-device test.
+
+The current Android pipeline can synthesize **Arabic-only** runs through the companion and ONNX. It deliberately returns an explicit unsupported result for English runs because the complete Dizione path is not integrated. The Android engine currently selects the checkpoint's male voice. The base checkpoint is pretrained; it has **not** been fine-tuned to the owner's recordings and is not an owner-voice clone.
+
+The API 27/29/34 CI audio tests synthesize the OWN01 text through the companion and ONNX and check a non-silent finite waveform, sample rate, length, peak/RMS versus the pinned model-reference fixture, and successful AudioTrack completion. They do not include a human recording, native-listener score, naturalness proof, or OPPO A3s measurement.
+
+The 40.0% weighted readiness figure above is the earlier estimate made before the checkpoint strict-load/parity result. It is retained as a historical baseline, not presented as a freshly recalculated current percentage. Training remains gated at zero eligible owner recordings.
 
 ## Update — pinned PyTorch checkpoint source discovered (2027-01-01)
 
