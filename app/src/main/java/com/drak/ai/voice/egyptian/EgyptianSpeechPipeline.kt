@@ -23,26 +23,53 @@ sealed interface EgyptianPipelineResult {
  * Text → normalized phrases → Arabic/English runs → IPA → model symbols → token and stress IDs.
  * Mirrors the stages checked by the pinned Python golden (split_phrases, runs, tokenize_ipa, assemble).
  * English runs are reported as unsupported until the Dizione-to-IPA path is ported and verified.
+ *
+ * Invalid or empty G2P output is rejected here, before assemble(), because assemble() deliberately
+ * requires at least one known checkpoint phone and throws when that model-input invariant is unmet.
  */
 object EgyptianSpeechPipeline {
     fun prepare(text: String, g2p: EgyptianArabicG2p = NoArabicG2p): EgyptianPipelineResult {
         if (text.isBlank()) return EgyptianPipelineResult.Unsupported("النص فارغ")
+        val phrases = EgyptianTextFrontend.splitPhrases(text)
+        if (phrases.isEmpty()) {
+            return EgyptianPipelineResult.Unsupported("النص لا يحتوي كلمات قابلة للنطق")
+        }
+
         val phrasePhones = mutableListOf<EgyptianPhrasePhones>()
-        for (phrase in EgyptianTextFrontend.splitPhrases(text)) {
+        for (phrase in phrases) {
             val words = mutableListOf<EgyptianIpaWord>()
             for (run in EgyptianTextFrontend.runs(phrase.text)) {
                 when (run.kind) {
                     EgyptianRunKind.ARABIC -> {
                         val ipa = g2p.arabicRunToIpa(run.text)
                             ?: return EgyptianPipelineResult.Unsupported("G2P عربي مصري غير متاح في هذا البناء")
-                        words += EgyptianTextFrontend.tokenizeIpa(ipa)
+                        val ipaWords = EgyptianTextFrontend.tokenizeIpa(ipa)
+                        if (ipaWords.isEmpty()) {
+                            return EgyptianPipelineResult.Unsupported("G2P العربي لم ينتج نطقًا للكلمة")
+                        }
+                        val hasKnownPhone = ipaWords.any { word ->
+                            word.phones.any { phone ->
+                                val id = EgyptianSymbolInventory.idOf(phone.symbol)
+                                id != null && id in 12 until EgyptianSymbolInventory.VOCAB_SIZE
+                            }
+                        }
+                        if (!hasKnownPhone) {
+                            return EgyptianPipelineResult.Unsupported(
+                                "G2P العربي لم ينتج فونيمًا موجودًا في قاموس النموذج",
+                            )
+                        }
+                        words += ipaWords
                     }
                     EgyptianRunKind.ENGLISH ->
                         return EgyptianPipelineResult.Unsupported("النطق الإنجليزي (Dizione) غير مربوط بعد بمسار Android")
                 }
             }
+            if (words.isEmpty()) {
+                return EgyptianPipelineResult.Unsupported("لم يتم استخراج فونيمات من الجملة")
+            }
             phrasePhones += EgyptianPhrasePhones(words, phrase.punctuation)
         }
+
         val output = EgyptianTextFrontend.assemble(phrasePhones)
         if (output.unknownPhones.isNotEmpty()) {
             return EgyptianPipelineResult.Unsupported("فونيمات غير معروفة: ${output.unknownPhones.joinToString(" ")}")
