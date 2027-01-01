@@ -1,6 +1,7 @@
 package com.drak.ai.voice.egyptian
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.content.pm.PackageManager
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,6 +23,17 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class EspeakCompanionIpcTest {
+    @Test
+    fun companionPackageIsVisibleAndSignedWithTheSameCertificate() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val info = context.packageManager.getPackageInfo(EspeakCompanionClient.PACKAGE, 0)
+        assertNotNull("companion package must be query-visible", info)
+        assertEquals(
+            PackageManager.SIGNATURE_MATCH,
+            context.packageManager.checkSignatures(context.packageName, EspeakCompanionClient.PACKAGE),
+        )
+    }
+
     private lateinit var client: EspeakCompanionClient
 
     @Before
