@@ -34,7 +34,7 @@ class DizioneLexiconTest {
 
     @Test
     fun knownWordLookupReturnsParsedModelPhonesAndStress() {
-        val file = fixture("hello\\th ə l ˈoʊ\\nworld\\tw ɜː l d\\n")
+        val file = fixture("hello\th ə l ˈoʊ\nworld\tw ɜː l d\n")
         DizioneLexicon.open(file).use { lexicon ->
             assertEquals(
                 listOf(
