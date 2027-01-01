@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
  *
  * Checks, against the pinned reference outputs:
  *  1. every owner Arabic run: companion raw eSpeak IPA + Kotlin post-processing == reference run IPA;
- *  2. OWN01 through the full Egyptian pipeline with the companion as G2P: token IDs and stress IDs == reference.
+ *  2. OWN01 and OWN02 through the full Egyptian pipeline with the companion as G2P: token IDs and stress IDs == reference.
  */
 @RunWith(AndroidJUnit4::class)
 class EspeakCompanionIpcTest {
@@ -128,6 +128,17 @@ class EspeakCompanionIpcTest {
         assertTrue("OWN01 must be Ready with the companion G2P, got $result", ready != null)
         assertEquals("token ids", longs(own01.getJSONArray("ids")), ready!!.output.tokenIds)
         assertEquals("stress ids", longs(own01.getJSONArray("stress")), ready.output.stressIds)
+    }
+
+    @Test
+    fun own02ThroughTheEgyptianPipelineGivesReferenceTokens() {
+        val fixture = readAsset("egyptian_owner_sentences_reference_lexicon_on.json")
+        val own02 = sentence(fixture.getJSONArray("sentences"), "OWN02")
+        val result = EgyptianSpeechPipeline.prepare(own02.getString("text"), CompanionArabicG2p(client))
+        val ready = result as? EgyptianPipelineResult.Ready
+        assertTrue("OWN02 must be Ready with the companion G2P, got $result", ready != null)
+        assertEquals("token ids", longs(own02.getJSONArray("ids")), ready!!.output.tokenIds)
+        assertEquals("stress ids", longs(own02.getJSONArray("stress")), ready.output.stressIds)
     }
 
     private fun readAsset(name: String): JSONObject {

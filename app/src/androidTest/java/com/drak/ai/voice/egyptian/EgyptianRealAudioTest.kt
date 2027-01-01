@@ -76,6 +76,7 @@ class EgyptianRealAudioTest {
             val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
             val exportWav = File(targetContext.filesDir, WAV_NAME)
             writeWav(exportWav, samples, ready.sampleRateHz)
+            exportWavForCi(exportWav)
             assertTrue("exported WAV is empty", exportWav.isFile && exportWav.length() > 44L)
             android.util.Log.i(
                 "DrakEgyptianTts",
@@ -139,6 +140,28 @@ class EgyptianRealAudioTest {
         }
     }
 
+    /**
+     * Gradle may remove the target APK after connectedDebugAndroidTest on some runners.
+     * Export while it is still installed, to shell-owned temporary storage.
+     * This is CI-only and does not expose the WAV through Android shared storage.
+     */
+    private fun exportWavForCi(source: File) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val packageName = instrumentation.targetContext.packageName
+        val shellPath = "/data/local/tmp/$WAV_NAME"
+        val command = "run-as $packageName cat '${source.absolutePath}' > '$shellPath' && echo WAV_COPY_OK || echo WAV_COPY_FAILED"
+        val copyFd = instrumentation.uiAutomation.executeShellCommand(command)
+        val copyResult = android.os.ParcelFileDescriptor.AutoCloseInputStream(copyFd)
+            .bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
+        assertEquals("WAV export from app-private storage failed: $copyResult", "WAV_COPY_OK", copyResult)
+
+        val verifyFd = instrumentation.uiAutomation.executeShellCommand("test -s '$shellPath' && od -An -t x1 -N4 '$shellPath'")
+        val header = android.os.ParcelFileDescriptor.AutoCloseInputStream(verifyFd)
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+            .trim().split(Regex("\\s+")).joinToString(" ")
+        assertEquals("shell-owned WAV must be a RIFF file", "52 49 46 46", header)
+        android.util.Log.i("DrakEgyptianTts", "WAV_SHELL_EXPORT=OK path=$shellPath bytes=${source.length()}")
+    }
     private data class Reference(val text: String, val samples: Int, val peak: Float, val rms: Double)
 
     private fun own01Reference(): Reference {
