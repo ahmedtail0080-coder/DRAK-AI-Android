@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drak.ai.core.AppContainer
 import com.drak.ai.tools.SettingsShortcuts
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(c: AppContainer, onLiteChanged: (Boolean) -> Unit, onDone: () -> Unit) {
@@ -80,6 +81,63 @@ fun PersonaSettings(c: com.drak.ai.core.AppContainer) {
         }
     }
     Text("الصوت: $voice", fontSize = 12.sp)
+    val modelState by c.egyptianModelStore.state.collectAsState()
+    val speaking by c.speaker.speaking.collectAsState()
+    val modelBusy = modelState is com.drak.ai.voice.egyptian.EgyptianModelState.Checking ||
+        modelState is com.drak.ai.voice.egyptian.EgyptianModelState.Downloading
+    var confirmModelSetup by remember { mutableStateOf(false) }
+    val modelStatusText = when (val state = modelState) {
+        com.drak.ai.voice.egyptian.EgyptianModelState.Idle -> "نموذج الصوت المصري لم يُجهّز بعد."
+        com.drak.ai.voice.egyptian.EgyptianModelState.Checking -> "جارٍ فحص نسخة بطاقة SD والنسخة الداخلية…"
+        is com.drak.ai.voice.egyptian.EgyptianModelState.Downloading -> {
+            val total = state.totalBytes?.takeIf { it > 0L }
+            if (total != null) {
+                val percent = (state.receivedBytes * 100L / total).coerceIn(0L, 100L)
+                "جارٍ تجهيز نموذج الصوت: $percent% (${state.receivedBytes / 1024L} من ${total / 1024L} KB)"
+            } else {
+                "جارٍ تجهيز نموذج الصوت: ${state.receivedBytes / 1024L} KB"
+            }
+        }
+        com.drak.ai.voice.egyptian.EgyptianModelState.Ready -> "نموذج الصوت موجود وتم التحقق من بصمة SHA-256."
+        is com.drak.ai.voice.egyptian.EgyptianModelState.Failed -> "تعذّر تجهيز النموذج: ${state.reason}"
+    }
+    Text("النموذج العصبي المصري", style = MaterialTheme.typography.titleSmall)
+    Text("حجمه نحو 27.3 ميجابايت. يحاول التطبيق استخدام نسخة بطاقة SD المختارة أولًا، ويحتفظ بنسخة داخلية للتشغيل. لن يبدأ تنزيل من الإنترنت إلا بعد موافقتك. يلزم أيضًا تثبيت eSpeak companion المنفصل والمتوافق في التوقيع حتى يعمل مسار النطق المصري.", fontSize = 11.sp)
+    Text(modelStatusText, fontSize = 12.sp)
+    Button(
+        onClick = { confirmModelSetup = true },
+        enabled = !modelBusy && !speaking,
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(if (modelBusy) "جارٍ تجهيز النموذج…" else "تجهيز نموذج الصوت المصري") }
+    OutlinedButton(
+        onClick = { c.speaker.refresh(force = true) },
+        enabled = !modelBusy && !speaking,
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text("إعادة فحص الصوت بعد تثبيت eSpeak") }
+    if (confirmModelSetup) {
+        AlertDialog(
+            onDismissRequest = { confirmModelSetup = false },
+            title = { Text("تجهيز نموذج الصوت المصري") },
+            text = { Text("سيبحث التطبيق أولًا عن نسخة سليمة على بطاقة SD. إذا لم يجدها، قد ينزّل نحو 27.3 ميجابايت من مصدر النموذج المثبّت، ثم يتحقق من SHA-256 قبل استخدامه. هل توافق على التجهيز؟") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmModelSetup = false
+                    c.appScope.launch {
+                        try {
+                            c.egyptianModelStore.ensureAvailable()
+                            c.speaker.refresh(force = true)
+                            android.widget.Toast.makeText(ctx, "تم تجهيز النموذج والتحقق منه. افحص حالة الصوت بالأعلى.", android.widget.Toast.LENGTH_LONG).show()
+                        } catch (e: Exception) {
+                            android.widget.Toast.makeText(ctx, "فشل تجهيز النموذج: ${e.message?.take(140) ?: "خطأ غير معروف"}", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }) { Text("موافق، جهّز النموذج") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmModelSetup = false }) { Text("إلغاء") }
+            },
+        )
+    }
     Text("دحروجة برنامج: لا تدّعي وعيًا ولا مشاعر، ولا تنفّذ شيئًا إلا عبر الأدوات والموافقات، وتقدر توقفها بكتابة «وقف دحروجة» أو من هنا.", fontSize = 11.sp)
     OutlinedButton(onClick = {
         c.db.addMemory("style", "أسلوب التعامل المفضّل: درجة المزاح ${humor.label}.")
