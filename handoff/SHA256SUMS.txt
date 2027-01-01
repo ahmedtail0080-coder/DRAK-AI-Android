@@ -1,3 +1,7 @@
+# Archive-entry SHA-256 checksums
+# These digests verify the corresponding unmodified entries in the original
+# drak_tts_python_parity_patch.zip bundle. They are not Git blob hashes and
+# should not be used to assert byte-for-byte identity of repository files.
 f96a34472709e31eaf88593393e08bb4ba66c55dcab784aa7265e41e414d6503  ./APPLY_AND_VALIDATE.md
 20a5236c0f391ab418385d7ca828779e4276b48bc1d62007b45822786e98c671  ./TRAINING_CHECKPOINT_FOLLOWUP.md
 3816346f594c710a3add9db549668f12f09d1a6e77b6cfe0ce1d22eae4ad8653  ./docs/voice/EGYPTIAN_TRAINING_READINESS_2027-01-01.md
