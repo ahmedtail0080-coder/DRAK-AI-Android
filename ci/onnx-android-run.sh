@@ -15,12 +15,14 @@ code=${PIPESTATUS[0]}
 # On Android 8.1 the shell user cannot read /sdcard/Android/data/<pkg>/, so run-as is used (debug build only).
 # A missing WAV is reported, not fatal: the test itself is the gate.
 mkdir -p wav-samples
-if "$ADB" shell run-as com.drak.ai cat files/dahrooga-own01-male-companion.wav > wav-samples/dahrooga-own01-male-companion.wav 2> wav-pull.err \
-   && [ -s wav-samples/dahrooga-own01-male-companion.wav ]; then
+echo "RUN_AS_ID: $("$ADB" shell run-as com.drak.ai id 2>&1 | tr -d '\r')"
+echo "RUN_AS_FILES: $("$ADB" shell run-as com.drak.ai ls -la files 2>&1 | tr -d '\r' | tail -20)"
+if "$ADB" shell run-as com.drak.ai cat files/dahrooga-own01-male-companion.wav > wav-samples/dahrooga-own01-male-companion.wav \
+   && [ -s wav-samples/dahrooga-own01-male-companion.wav ] && [ "$(head -c4 wav-samples/dahrooga-own01-male-companion.wav)" = "RIFF" ]; then
   ls -l wav-samples
 else
   rm -f wav-samples/dahrooga-own01-male-companion.wav
-  echo "WAV_MISSING: could not copy dahrooga-own01-male-companion.wav with run-as"; cat wav-pull.err || true
+  echo "WAV_MISSING: could not copy dahrooga-own01-male-companion.wav with run-as"
 fi
 "$ADB" logcat -d -s DrakEspeak:* AndroidRuntime:E > companion-logcat.txt 2>&1 || true
 tail -120 companion-logcat.txt
