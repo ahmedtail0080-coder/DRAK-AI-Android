@@ -81,8 +81,14 @@ class EgyptianRealAudioTest {
             val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
             val exportWav = File(targetContext.filesDir, WAV_NAME)
             writeWav(exportWav, samples, ready.sampleRateHz)
-            exportWavForCi(exportWav)
-            assertTrue("exported WAV is empty", exportWav.isFile && exportWav.length() > 44L)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                exportWavForCi(exportWav)
+            } else {
+                // Android 8.1 has no scoped MediaStore Downloads API. Keep the full synthesis and
+                // waveform assertions on API 27; collect the human-listening artifact on API 29+.
+                android.util.Log.i("DrakEgyptianTts", "WAV_CI_EXPORT_NOT_AVAILABLE api=${Build.VERSION.SDK_INT}; waveform assertions continue")
+            }
+            assertTrue("app-private WAV is empty", exportWav.isFile && exportWav.length() > 44L)
             android.util.Log.i(
                 "DrakEgyptianTts",
                 "WAV_TEST_PATH=${exportWav.absolutePath} bytes=${exportWav.length()}",
@@ -150,61 +156,36 @@ class EgyptianRealAudioTest {
      * review sample through MediaStore Downloads so it survives that teardown. No app manifest
      * storage permission is added; API 27 uses the instrumentation shell permission identity only.
      */
+    /**
+     * API 29+ only: publish this synthetic CI review sample as a temporary Downloads item.
+     * The production app manifest and storage permissions are not changed.
+     */
     private fun exportWavForCi(source: File) {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
-        val resolver = context.contentResolver
-        val downloadsPath = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            WAV_NAME,
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { "MediaStore Downloads export requires API 29+" }
+        val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        resolver.delete(
+            collection,
+            "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+            arrayOf(WAV_NAME, Environment.DIRECTORY_DOWNLOADS + "/"),
         )
-        val needsLegacyShellIdentity = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
-        if (needsLegacyShellIdentity) instrumentation.uiAutomation.adoptShellPermissionIdentity()
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, WAV_NAME)
+            put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values)
+            ?: error("MediaStore could not create the CI WAV item")
 
-        var exportedUri: Uri? = null
         try {
-            val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-                resolver.delete(
-                    collection,
-                    "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
-                    arrayOf(WAV_NAME, Environment.DIRECTORY_DOWNLOADS + "/"),
-                )
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, WAV_NAME)
-                    put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/")
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
-                }
-                resolver.insert(collection, values)
-                    ?: error("MediaStore could not create the CI WAV item")
-            } else {
-                downloadsPath.parentFile?.mkdirs()
-                val collection = MediaStore.Files.getContentUri("external")
-                resolver.delete(
-                    collection,
-                    "${MediaStore.MediaColumns.DATA} = ?",
-                    arrayOf(downloadsPath.absolutePath),
-                )
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DATA, downloadsPath.absolutePath)
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, WAV_NAME)
-                    put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
-                }
-                resolver.insert(collection, values)
-                    ?: error("MediaStore could not create the API 27 CI WAV item")
-            }
-            exportedUri = uri
-
             resolver.openOutputStream(uri, "w")?.use { output ->
                 source.inputStream().use { input -> input.copyTo(output) }
             } ?: error("MediaStore returned no output stream for the CI WAV")
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-                check(resolver.update(uri, ready, null, null) == 1) {
-                    "MediaStore could not publish the CI WAV item"
-                }
+            val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            check(resolver.update(uri, ready, null, null) == 1) {
+                "MediaStore could not publish the CI WAV item"
             }
 
             val header = resolver.openInputStream(uri)?.use { input ->
@@ -220,13 +201,11 @@ class EgyptianRealAudioTest {
             assertTrue("MediaStore WAV must begin with RIFF", header.contentEquals(byteArrayOf(0x52, 0x49, 0x46, 0x46)))
             android.util.Log.i(
                 "DrakEgyptianTts",
-                "WAV_MEDIASTORE_EXPORT=OK uri=$uri bytes=${source.length()} path=${downloadsPath.absolutePath}",
+                "WAV_MEDIASTORE_EXPORT=OK uri=$uri bytes=${source.length()} path=/sdcard/Download/$WAV_NAME",
             )
         } catch (failure: Throwable) {
-            exportedUri?.let { resolver.delete(it, null, null) }
+            resolver.delete(uri, null, null)
             throw failure
-        } finally {
-            if (needsLegacyShellIdentity) instrumentation.uiAutomation.dropShellPermissionIdentity()
         }
     }
     private data class Reference(val text: String, val samples: Int, val peak: Float, val rms: Double)

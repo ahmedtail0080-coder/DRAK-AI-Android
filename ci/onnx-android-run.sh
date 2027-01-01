@@ -13,7 +13,8 @@ test -s companion/espeak-companion-debug.apk
   2>&1 | tee onnx-android-smoke.log
 code=${PIPESTATUS[0]}
 
-# The instrumented test creates a temporary MediaStore item in Downloads before Gradle tears down the app.
+# On API 27 the test still synthesizes and validates the PCM/WAV in app-private storage,
+# but MediaStore.Downloads is not available. Collect the shared listening artifact on API 29+.
 mkdir -p wav-samples
 wav_ok=0
 WAV_NAME=dahrooga-own01-male-companion.wav
@@ -24,16 +25,22 @@ valid_wav() {
   test -s "$WAV_LOCAL" &&
   [ "$(od -An -t x1 -N4 "$WAV_LOCAL" | tr -d ' \\n')" = "$RIFF_HEX" ]
 }
-
-echo "== Pull temporary MediaStore WAV exported by instrumentation"
-if "$ADB" pull "$REMOTE_WAV" "$WAV_LOCAL" && valid_wav; then
+API_LEVEL=$("$ADB" shell getprop ro.build.version.sdk | tr -d '\\r')
+echo "== Android API level: $API_LEVEL"
+if [[ "$API_LEVEL" =~ ^[0-9]+$ ]] && [ "$API_LEVEL" -lt 29 ]; then
+  echo "WAV_ARTIFACT=NOT_COLLECTED api_level=$API_LEVEL reason=MediaStore_Downloads_unavailable; in-app waveform assertions still run"
   wav_ok=1
-  echo "WAV_ARTIFACT=OK method=instrumentation-mediastore-downloads path=$WAV_LOCAL bytes=$(stat -c %s "$WAV_LOCAL")"
-  "$ADB" shell rm -f "$REMOTE_WAV" || true
 else
-  echo "::error::WAV_EXPORT_FAILED: no non-empty RIFF WAV was exported to $REMOTE_WAV"
-  "$ADB" shell ls -l /sdcard/Download/ || true
-  "$ADB" logcat -d -s DrakEgyptianTts:I AndroidRuntime:E || true
+  echo "== Pull temporary MediaStore WAV exported by instrumentation"
+  if "$ADB" pull "$REMOTE_WAV" "$WAV_LOCAL" && valid_wav; then
+    wav_ok=1
+    echo "WAV_ARTIFACT=OK method=instrumentation-mediastore-downloads path=$WAV_LOCAL bytes=$(stat -c %s "$WAV_LOCAL")"
+    "$ADB" shell rm -f "$REMOTE_WAV" || true
+  else
+    echo "::error::WAV_EXPORT_FAILED: no non-empty RIFF WAV was exported to $REMOTE_WAV"
+    "$ADB" shell ls -l /sdcard/Download/ || true
+    "$ADB" logcat -d -s DrakEgyptianTts:I AndroidRuntime:E || true
+  fi
 fi
 ls -l wav-samples
 "$ADB" logcat -d -s DrakEspeak:* AndroidRuntime:E > companion-logcat.txt 2>&1 || true
