@@ -1,6 +1,6 @@
 # Egyptian TTS — pinned asset manifest
 
-**Updated:** 2026-12-30  
+**Updated:** 2027-01-01  
 **Purpose:** Reproducible source identity and expected integrity metadata for the official Egyptian neural TTS assets.
 
 ## Model source
@@ -22,7 +22,7 @@
 | Asset | Approximate size | Immutable source URL | Integrity/status |
 |---|---:|---|---|
 | `tiny-voca-neural-egyptian-fp32.onnx` | 27.3 MB | `https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching/resolve/608ae27657690b44f18559a44f68b743e7c5604e/tiny-voca-neural-egyptian-fp32.onnx` | **Owner-uploaded file SHA-256 independently matched:** `f3099dc042bfb9c66d0f61802c23e11c0f601102c618a751deb3dee4e8716a64`; size `27,285,164` bytes |
-| `tiny-voca-neural-egyptian-code-switching.pt` | about 23 MB | Same repository/revision | Not acquired; not an Android runtime dependency |
+| `tiny-voca-neural-egyptian-code-switching.pt` | about 23 MB | `https://huggingface.co/oddadmix/tiny-voca-neural-egyptian-code-switching/resolve/608ae27657690b44f18559a44f68b743e7c5604e/tiny-voca-neural-egyptian-code-switching.pt` | Published SHA-256: `a4bafd7ed91476f49c7a348668913ab3985b4f7e845a131ac31cee5dac825344`; Xet hash: `26ff0df96c81713a90d5a0f10652b7e880eb2c4206ade48b2bd98d64f7b615fe`; CI byte verification and strict load pending |
 | `espeak-ng-arz.tar.gz` | about 54.1 MB compressed | Same repository/revision | Source acquisition is automated in CI; GPL-3.0; not packaged in this step |
 | `code/arz_frontend/**` | source modules | Same repository/revision | Exact source snapshot acquisition is automated in CI |
 | `code/dizione/**` and `phonemizer/**` | source + data | Same repository/revision | Exact source snapshot acquisition is automated in CI; review CMUdict's separate license notice |
@@ -59,3 +59,12 @@ A native ONNX Runtime 1.21.0 C API smoke test was executed against the owner's e
 - Both runs returned int64 duration tensors with shape \`[1, 4]\`.
 
 This is proof that the uploaded acoustic ONNX graph can execute and produce waveform tensors. It is **not** a natural-language Egyptian speech test: the phones are a synthetic smoke sequence, not IPA generated from an Egyptian sentence. The CI workflow now repeats the same two-voice smoke using Python ONNX Runtime 1.20.1 and records \`INFERENCE_SMOKE.json\`.
+
+
+## PyTorch checkpoint acquisition and verification
+
+The official model repository file listing confirms that the PyTorch checkpoint exists; it was omitted from the previous CI source artifact because `fetch_reference_source.py` intentionally downloads source/configuration only. Its publisher-listed SHA-256 and Xet hash are recorded above.
+
+The new `fetch_checkpoint.py` is pinned to the same immutable repository revision and checks the actual downloaded bytes before atomically creating a CI workspace file. The new CI job then runs the official `tiny_voca_neural.load(..., check_frontend=True)` path, checks the strict state-dict and parameter count, and compares PyTorch outputs with the separately SHA-verified ONNX graph using the same phoneme IDs for both voices.
+
+The checkpoint must remain outside Git and Android assets. A one-day CI artifact is used only for the verification handoff. No training or Android integration is performed by this job.
