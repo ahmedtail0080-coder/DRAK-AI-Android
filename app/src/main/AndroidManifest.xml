@@ -17,6 +17,8 @@
 
     <!-- Package visibility: only launcher apps and HOME apps, instead of QUERY_ALL_PACKAGES. -->
     <queries>
+        <!-- Narrow package visibility for the separately installed Egyptian G2P companion. -->
+        <package android:name="com.drak.ai.espeak" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
