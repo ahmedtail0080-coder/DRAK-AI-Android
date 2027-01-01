@@ -102,7 +102,7 @@ fun PersonaSettings(c: com.drak.ai.core.AppContainer) {
         is com.drak.ai.voice.egyptian.EgyptianModelState.Failed -> "تعذّر تجهيز النموذج: ${state.reason}"
     }
     Text("النموذج العصبي المصري", style = MaterialTheme.typography.titleSmall)
-    Text("حجمه نحو 27.3 ميجابايت. يحاول التطبيق استخدام نسخة بطاقة SD المختارة أولًا، ويحتفظ بنسخة داخلية للتشغيل. لن يبدأ تنزيل من الإنترنت إلا بعد موافقتك. يلزم أيضًا تثبيت eSpeak companion المنفصل والمتوافق في التوقيع حتى يعمل مسار النطق المصري.", fontSize = 11.sp)
+    Text("هذا نموذج مرجعي تجريبي لاختبار مسار النطق؛ ليس مدرّبًا على تسجيلاتك ولا يُعد الصوت النهائي لدحروجة. حجمه نحو 27.3 ميجابايت. يحاول التطبيق استخدام نسخة بطاقة SD المختارة أولًا، ويحتفظ بنسخة داخلية للتشغيل. لن يبدأ تنزيل من الإنترنت إلا بعد موافقتك. يلزم أيضًا تثبيت eSpeak companion المنفصل والمتوافق في التوقيع حتى يعمل مسار النطق المصري.", fontSize = 11.sp)
     Text(modelStatusText, fontSize = 12.sp)
     Button(
         onClick = { confirmModelSetup = true },
