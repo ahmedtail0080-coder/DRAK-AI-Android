@@ -183,8 +183,9 @@ class ReplySpeaker(
     }
 
     /** Re-creates the engine and re-probes the languages, e.g. after the user installed voice data. Never interrupts a ready, speaking engine. */
-    fun refresh() {
-        if (_status.value is SpeakerStatus.Ready) return
+    fun refresh(force: Boolean = false) {
+        if (_speaking.value) return
+        if (!force && _status.value is SpeakerStatus.Ready) return
         runCatching { engine?.shutdown() }
         engine = null; pendingInit = null
         _status.value = SpeakerStatus.Starting; _voiceNote.value = "جارٍ فحص محرك الصوت…"
