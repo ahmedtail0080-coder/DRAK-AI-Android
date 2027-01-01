@@ -1,6 +1,6 @@
 # Egyptian voice: training path, Python frontend parity and readiness (2027-01-01)
 
-Branch: `work/egyptian-tts-end-to-end-2026-12-31`. This work branch contains Python tooling/tests/docs plus a guarded Android TTS route. No change has been made to `main` or `drak-ai-continue`. The ONNX model is stored outside the APK; no physical OPPO A3s test or production release has been completed. No model was trained, and no paid service or GPU was used.
+Branch: `work/egyptian-tts-end-to-end-2026-12-31`. This work branch contains Python tooling/tests/docs and a guarded Android TTS route. No change has been made to `main` or `drak-ai-continue`. The ONNX model is stored outside the APK; no physical OPPO A3s test or production release has been completed. No model was trained, and no paid service or GPU was used.
 
 ## 1. Bottom line
 
@@ -122,6 +122,7 @@ Code under test: commit `af4e10ab80f9cc5b8663dbb98407643d5d2d9968` on this work 
 - Run result: overall workflow conclusion is **failure solely because of that blocked Release ARM64 job**. The other listed jobs completed successfully.
 
 Checkpoint artifact `egyptian-pytorch-checkpoint-verified` (artifact ID `18423213756`) was uploaded with one-day retention. The checkpoint is not committed to Git. See [the run and logs](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/53195028119).
+
 ## 9. What is still needed
 
 1. A source package with legally sufficient rights for model training. If film dialogue is chosen, obtain documented permission covering the relevant audiovisual audio and performer/voice use; keep originals and rights documents in private storage.
