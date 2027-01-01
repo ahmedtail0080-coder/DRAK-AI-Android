@@ -294,10 +294,14 @@ jobs:
           retention-days: 7
 
   egyptian-onnx-android-inference:
-    name: Run pinned Egyptian ONNX model on Android API 27
+    name: Run pinned Egyptian ONNX model on Android API ${{ matrix.api-level }} emulator
     needs: [ egyptian-onnx-asset, espeak-companion-apk ]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [27, 29, 34]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -308,7 +312,7 @@ jobs:
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-27 build-tools;34.0.0'
+          packages: 'platform-tools platforms;android-${{ matrix.api-level }} build-tools;34.0.0'
       - uses: gradle/actions/setup-gradle@v4
       - name: Add verified model to androidTest assets only (never main APK assets)
         uses: actions/download-artifact@v4
@@ -329,23 +333,23 @@ jobs:
           test -s app/src/androidTest/assets/tiny-voca-neural-egyptian-fp32.onnx
           test -s app/src/androidTest/assets/ASSET_VERIFY.json
           sha256sum app/src/androidTest/assets/tiny-voca-neural-egyptian-fp32.onnx
-      - name: Run real model inference on Android API 27 emulator
+      - name: Run real model inference and playback tests on API ${{ matrix.api-level }} emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           DRAKAI_TEST_KEYSTORE_PASSWORD: ${{ secrets.DRAKAI_TEST_KEYSTORE_PASSWORD }}
           DRAKAI_TEST_KEY_ALIAS: ${{ secrets.DRAKAI_TEST_KEY_ALIAS }}
           DRAKAI_TEST_KEY_PASSWORD: ${{ secrets.DRAKAI_TEST_KEY_PASSWORD }}
         with:
-          api-level: 27
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
           target: default
           # One line on purpose: android-emulator-runner runs each line of `script` separately,
-          # so a backslash-continued command reaches Gradle as the task "\" (run 53039023145).
+          # so a backslash-continued command reaches Gradle as the task "\\" (run 53039023145).
           script: bash -o pipefail ci/onnx-android-run.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: egyptian-onnx-android-smoke-report
+          name: egyptian-onnx-android-smoke-report-api-${{ matrix.api-level }}
           path: |
             onnx-android-smoke.log
             app/build/reports/androidTests/
@@ -355,7 +359,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: egyptian-wav-samples
+          name: egyptian-wav-samples-api-${{ matrix.api-level }}
           path: wav-samples/
           if-no-files-found: warn
           retention-days: 14
