@@ -83,3 +83,43 @@ CI triggered for this update:
 At handoff update time, the Build run was queued and the Emulator run had started. Do not claim the checkpoint download, strict load, or PyTorch/ONNX parity has passed until the new `egyptian-pytorch-checkpoint` job reports success. The previous full Python suite passed 167 tests, 0 failures, 1 skip; the new downloader tests should increase that total by six.
 
 No training has been performed. There are still zero eligible human-recording examples, so overfit/fine-tuning remains blocked. Do not use synthetic model outputs as new training data. Do not modify `main`, `drak-ai-continue`, or merge PR #30 without Ahmed's explicit approval.
+
+## Latest verified continuation state — 2027-01-01 (supersedes earlier pending-checkpoint notes)
+
+Code commit verified by CI: `af4e10ab80f9cc5b8663dbb98407643d5d2d9968`. The readiness report was refreshed in a later docs-only commit. PR #30 remains open, Draft, and unmerged. Do not merge, change its base, or modify `main` / `drak-ai-continue`.
+
+### Confirmed CI results
+
+GitHub Actions run [53195028119](https://github.com/ahmedtail0080-coder/DRAK-AI-Android/actions/runs/53195028119) finished with overall conclusion `failure` only because the separate Release arm64-v8a API 27 install job failed its runner preflight: the hosted ARM64 runner had no Android `emulator` package. The emulator never launched, so Release ARM64 install/upgrade is **not tested**. Do not report this as an app crash.
+
+All other jobs completed successfully:
+- TTS Python suite: 174 tests, zero failures, one optional skip (`DRAK_ONNX_MODEL` not set for the real-model graph-summary test).
+- Android unit tests: 542 total, 540 passed, zero failed, two skipped across 71 suites. Lint, 41 LLM tests, dependency audit and unsigned Release compile passed.
+- Pinned Egyptian PyTorch checkpoint: 23,005,283 bytes downloaded; SHA-256 `a4bafd7ed91476f49c7a348668913ab3985b4f7e845a131ac31cee5dac825344`; official strict loader and frontend fingerprint passed; 5,731,159 parameters; four PyTorch/ONNX same-token comparisons passed for both voices, with exactly equal durations and SNR 101.194–105.987 dB.
+- Android synthesis/playback tests: API 27, 29 and 34 each completed 10 tests, zero failures and zero skips. API 27 ran the waveform assertions in app-private storage (no exported WAV because its MediaStore Downloads API is unavailable); API 29/34 exported CI-only WAV samples. These files are synthetic model output, not human recordings.
+- x86_64 API 27 debug smoke passed. eSpeak JNI arm64-v8a build and separate companion APK build passed.
+
+The short-retention checkpoint artifact was `egyptian-pytorch-checkpoint-verified`, ID `18423213756`, retention one day. The weights were not committed to Git. The strict loader/parity step is now **passed**; the old note saying to wait for that job is superseded.
+
+### Android integration status — do not overstate it
+
+The branch connects `ReplySpeaker` to `EgyptianVoiceRoute` and `EgyptianTtsEngine`. The local route requires the same-signature, separately installed eSpeak companion and an externally stored, verified ONNX model. `EgyptianModelStore` keeps the runtime model outside the APK and can mirror a verified copy to the selected SD folder.
+
+The Android speech pipeline currently supports Arabic runs only. It explicitly rejects English runs because full Dizione is not yet wired. `DizioneUnknownWordG2P.kt` is only the spelling-to-CMU unknown-word model; it does not supply the full lexicon, normalization, abbreviation, morphology, homograph, phrase or CMU-to-IPA pipeline. The current Android synthesis path selects the male checkpoint voice. This pretrained model has not been fine-tuned to the owner's voice.
+
+The Android CI audio test synthesizes the OWN01 text through the separate eSpeak process and the ONNX model. Its checks cover non-silence, finite/clipping/sample-rate/length/peak/RMS conditions and AudioTrack completion. This is not a native human listening review and does not prove naturalness. It is not a recording of the owner.
+
+### Training gate and next work
+
+Eligible consented human recordings: **0**. Preserve originals and consent/rights material privately; never commit audio or personal voice manifests to Git or CI artifacts. The owner's stated intention to record is not a completed consent/licence. Do not train on synthetic output.
+
+Next work, in order:
+1. Finish full Arabic sentence-level post-processing and G2P parity for arbitrary text.
+2. Implement and test the complete English Dizione path before allowing code-switched Android speech.
+3. Intake the owner's real recordings privately; verify transcripts against audio, consent/licence, speaker attribution, WAV validation and real dataset-gate acceptance.
+4. Find and prove a training recipe/objective compatible with the exact custom NeuralVocoder checkpoint. Strict loading and inference parity do not prove trainability.
+5. Only after data and training gates pass, run a bounded CPU overfit experiment. No GPU, paid service or external ASR without approval.
+6. Test install, latency, memory, thermals, and speech playback on the physical OPPO A3s (Android 8.1/API 27, arm64). Emulator success is not a device test. Review GPL-3.0 eSpeak companion distribution before production delivery.
+
+No training, optimizer step, CPU overfit, human listening score, owner voice clone or OPPO A3s test has occurred.
+
