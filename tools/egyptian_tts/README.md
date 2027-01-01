@@ -138,3 +138,47 @@ The second golden resource compares the early text front-end stages before phone
 The Python reference is evaluated for all 30 canonical sentences. The checked-in compressed resource is decompressed by CI and compared byte-for-byte with a fresh fixture. A JVM unit test compares the Kotlin normalize(), splitPhrases(), and runs() outputs against those pinned expected values.
 
 This is deliberately a differential test. Any mismatch is a real portability gap to fix before raw-text ONNX inference; it is not evidence that Arabic G2P or contextual lexicon behavior is already complete.
+
+## Egyptian voice dataset preparation (WAV recordings)
+
+These tools prepare recordings. They do not train anything, and they never modify the audio.
+
+1. **Validate** every WAV (16-bit PCM, stdlib only):
+
+       python3 tools/egyptian_tts/dataset_wav.py /path/to/recordings --json build/dataset/validation.json
+
+   Each file gets `pass`, `review` (usable after a check or preprocessing), or `reject`, with the reasons and the measured facts (duration, levels, silence, clipping, DC offset, click steps, SHA-256).
+
+2. **Build the manifest** from a metadata CSV with the columns `file, speaker_id, source_type, text, transcript_verified, license, consent, recording_group`:
+
+       python3 tools/egyptian_tts/dataset_manifest.py \
+         --audio-dir /path/to/recordings --metadata metadata.csv \
+         --out build/dataset/manifest.jsonl
+
+   The manifest keeps the original transcript (`text_raw`) and adds a dialect-preserving normalized form (`text_normalized`). Normalization is NFKC plus removal of invisible characters and tatweel. It keeps diacritics and Egyptian spelling and never converts to MSA.
+
+3. **Split** eligible rows into train, val, and test, without leakage:
+
+       python3 tools/egyptian_tts/dataset_split.py \
+         --manifest build/dataset/manifest.jsonl --out-dir build/dataset/splits --by speaker
+
+   `--by speaker` keeps every recording of a speaker in one split. `--by text` keeps every recording of one sentence in one split. The split is a hash, so it is deterministic. The command exits non-zero if a speaker, sentence, or audio hash spans two splits.
+
+### Training gate (enforced in code)
+
+A recording is `training_eligible` only when **all** of these hold:
+
+- the validator verdict is `pass`;
+- `source_type` is `human_recording`. **Synthetic output from the model is never training data**, because training on it only copies the model;
+- a non-empty `speaker_id`;
+- the transcript is verified by a person (`transcript_verified` = yes);
+- `license` and `consent` are filled in and not `unknown`;
+- the audio is not a byte-identical duplicate of an earlier file.
+
+Only `training_eligible` rows are split. No training run may start from a manifest with zero eligible rows.
+
+### Tests
+
+    python3 -m unittest discover -s tools/egyptian_tts -p 'test_*.py' -v
+
+The dataset tests generate their own WAV fixtures in temp directories. No audio is committed.
