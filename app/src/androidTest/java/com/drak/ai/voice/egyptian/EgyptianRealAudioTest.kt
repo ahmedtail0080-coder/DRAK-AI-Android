@@ -158,27 +158,27 @@ class EgyptianRealAudioTest {
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             WAV_NAME,
         )
+        val needsLegacyShellIdentity = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+        if (needsLegacyShellIdentity) instrumentation.uiAutomation.adoptShellPermissionIdentity()
 
-        val uri: Uri
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-            resolver.delete(
-                collection,
-                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
-                arrayOf(WAV_NAME, Environment.DIRECTORY_DOWNLOADS + "/"),
-            )
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, WAV_NAME)
-                put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-            uri = resolver.insert(collection, values)
-                ?: error("MediaStore could not create the CI WAV item")
-        } else {
-            val automation = instrumentation.uiAutomation
-            automation.adoptShellPermissionIdentity()
-            try {
+        var exportedUri: Uri? = null
+        try {
+            val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                resolver.delete(
+                    collection,
+                    "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                    arrayOf(WAV_NAME, Environment.DIRECTORY_DOWNLOADS + "/"),
+                )
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, WAV_NAME)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                resolver.insert(collection, values)
+                    ?: error("MediaStore could not create the CI WAV item")
+            } else {
                 downloadsPath.parentFile?.mkdirs()
                 val collection = MediaStore.Files.getContentUri("external")
                 resolver.delete(
@@ -191,14 +191,11 @@ class EgyptianRealAudioTest {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, WAV_NAME)
                     put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
                 }
-                uri = resolver.insert(collection, values)
+                resolver.insert(collection, values)
                     ?: error("MediaStore could not create the API 27 CI WAV item")
-            } finally {
-                automation.dropShellPermissionIdentity()
             }
-        }
+            exportedUri = uri
 
-        try {
             resolver.openOutputStream(uri, "w")?.use { output ->
                 source.inputStream().use { input -> input.copyTo(output) }
             } ?: error("MediaStore returned no output stream for the CI WAV")
@@ -226,8 +223,10 @@ class EgyptianRealAudioTest {
                 "WAV_MEDIASTORE_EXPORT=OK uri=$uri bytes=${source.length()} path=${downloadsPath.absolutePath}",
             )
         } catch (failure: Throwable) {
-            resolver.delete(uri, null, null)
+            exportedUri?.let { resolver.delete(it, null, null) }
             throw failure
+        } finally {
+            if (needsLegacyShellIdentity) instrumentation.uiAutomation.dropShellPermissionIdentity()
         }
     }
     private data class Reference(val text: String, val samples: Int, val peak: Float, val rms: Double)
