@@ -206,18 +206,14 @@ jobs:
           sudo udevadm control --reload-rules || true; sudo udevadm trigger --name-match=kvm || true
       - uses: android-actions/setup-android@v4
         with: { packages: 'platform-tools' }
-      - name: Preflight - an ARM64 emulator must exist (fails loudly; never a pass)
-        # Run 53046814217: sdkmanager reported "Failed to find package 'emulator'" on this runner
-        # and /dev/kvm was missing, so no arm64 emulator could boot. This step makes that blocker
-        # explicit instead of a confusing emulator-runner error.
+      - name: Fail closed - no Android emulator exists for this host (never a pass)
+        # Google publishes no Android emulator for Linux aarch64 hosts; sdkmanager reports
+        # "Failed to find package 'emulator'" (run 53217742898). Installing it is not attempted.
+        # This job therefore always fails here. The release arm64-v8a install is NOT tested.
         run: |
           uname -m
-          if ! sdkmanager --install emulator > emu-install.log 2>&1 || [ ! -x "$ANDROID_HOME/emulator/emulator" ]; then
-            tail -5 emu-install.log
-            echo "::error::ARM64_EMULATOR_BLOCKED: no Android emulator package for this runner. Release arm64-v8a install was NOT tested."
-            exit 1
-          fi
-          "$ANDROID_HOME/emulator/emulator" -version | head -2
+          echo "::error::ARM64_EMULATOR_BLOCKED: Google publishes no Android emulator for Linux aarch64 hosts. Release arm64-v8a install and upgrade was NOT tested; publish stays gated."
+          exit 1
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 27
@@ -228,6 +224,52 @@ jobs:
 
   # Debug x86_64 APK on the x86_64 emulator: smoke only (install, launch, no crash). It is a separate
   # test artifact, not the release, and it keeps the API 27 x86_64 emulator coverage.
+  arm64-host-tests:
+    # Native aarch64 HOST checks on GitHub's ubuntu-24.04-arm runner (public repo). These are NOT an
+    # Android emulator or install test: they check the release APK's ABI, the eSpeak JNI ELF machine,
+    # the pinned model rendering on aarch64 (compared with the x86 reference), and the Python tools.
+    name: ARM64 host checks (aarch64 Linux, not an Android install test)
+    needs: [ verify-artifact, egyptian-onnx-asset, egyptian-espeak-jni-arm64 ]
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v4
+        with: { name: drakai-release-apk, path: apk }
+      - uses: actions/download-artifact@v4
+        with: { name: egyptian-tts-onnx-verified, path: model }
+      - uses: actions/download-artifact@v4
+        with: { name: egyptian-espeak-jni-arm64, path: jni }
+      - name: Release APK native libraries are arm64-v8a only
+        run: |
+          uname -m
+          APK=$(ls apk/*.apk | head -1)
+          unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | sed 's#^lib/\([^/]*\)/.*#\1#' | sort -u > abis.txt
+          cat abis.txt
+          test "$(cat abis.txt)" = "arm64-v8a" || { echo "::error::unexpected native ABIs in release APK"; exit 1; }
+      - name: eSpeak JNI shared objects are AArch64 ELF
+        run: |
+          SOS=$(find jni -name '*.so')
+          test -n "$SOS" || { echo "::error::no eSpeak JNI .so found"; exit 1; }
+          for so in $SOS; do
+            readelf -h "$so" | grep -i "Machine:" | tee -a machine.txt
+          done
+          grep -q "AArch64" machine.txt || { echo "::error::eSpeak JNI is not AArch64"; exit 1; }
+      - name: Python tools suite on aarch64 (model test runs with the pinned model)
+        env:
+          DRAK_ONNX_MODEL: ${{ github.workspace }}/model/tiny-voca-neural-egyptian-fp32.onnx
+        run: |
+          test -s "$DRAK_ONNX_MODEL"
+          python3 -m pip install --quiet onnxruntime numpy
+          python3 -m unittest discover -s tools/egyptian_tts -p 'test_*.py' -v
+      - name: Pinned model renders on aarch64 and matches the x86 reference
+        run: |
+          python3 tools/egyptian_tts/render_reference_samples.py --model "$DRAK_ONNX_MODEL" --out-dir arm64-renders --manifest arm64-renders/manifest.json
+          python3 tools/egyptian_tts/compare_reference_renders.py --x86 docs/voice/samples/REFERENCE_RENDER_MANIFEST_2027-01-02.json --arm64 arm64-renders/manifest.json
+        env:
+          DRAK_ONNX_MODEL: ${{ github.workspace }}/model/tiny-voca-neural-egyptian-fp32.onnx
+
   x86-smoke:
     name: x86_64 DEBUG smoke on API 27 emulator (not release)
     needs: verify-artifact
@@ -363,6 +405,35 @@ jobs:
           path: wav-samples/
           if-no-files-found: warn
           retention-days: 14
+
+  final-samples-package:
+    # Packages the ProductionSentencesCiTest output (new Egyptian sentences through the production
+    # G2P + ONNX path) into DRAK_Egyptian_TTS_Final.zip. Fails unless 15 sentences pass every check.
+    name: Package final Egyptian TTS samples (DRAK_Egyptian_TTS_Final.zip)
+    needs: [ egyptian-onnx-android-inference, egyptian-onnx-asset ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/download-artifact@v4
+        with: { name: egyptian-wav-samples-api-34, path: dl34 }
+      - uses: actions/download-artifact@v4
+        with: { name: egyptian-tts-onnx-verified, path: model }
+      - name: Package and verify (fails unless all 15 sentences are produced)
+        run: |
+          MODEL=$(find model -name 'tiny-voca-neural-egyptian-fp32.onnx' | head -1)
+          mkdir -p final
+          python3 tools/egyptian_tts/package_final_samples.py --production-dir dl34 --model "$MODEL" --out-dir final/contents --zip final/DRAK_Egyptian_TTS_Final.zip --required 15 | tee final/PACKAGE_RESULT.json
+          (cd final && sha256sum DRAK_Egyptian_TTS_Final.zip > DRAK_Egyptian_TTS_Final.zip.sha256)
+          cat final/DRAK_Egyptian_TTS_Final.zip.sha256
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DRAK_Egyptian_TTS_Final
+          path: final/
+          if-no-files-found: warn
+          retention-days: 30
 
   egyptian-reference-source:
     name: Fetch pinned Egyptian frontend reference source and generate 30-case baseline
