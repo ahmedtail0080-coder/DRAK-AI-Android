@@ -8,8 +8,9 @@ test -s companion/espeak-companion-debug.apk
 "$ADB" install -r companion/espeak-companion-debug.apk
 "$ADB" shell pm list packages | grep -q 'package:com.drak.ai.espeak'
 "$ADB" shell rm -f /sdcard/Download/dahrooga-own01-male-companion.wav || true
+"$ADB" shell rm -f /sdcard/Download/dahrooga-prod-* || true
 ./gradlew :app:connectedDebugAndroidTest --no-daemon \
-  -Pandroid.testInstrumentationRunnerArguments.class=com.drak.ai.voice.egyptian.EgyptianOnnxModelSmokeTest,com.drak.ai.voice.egyptian.EgyptianTtsEngineInstrumentedTest,com.drak.ai.voice.egyptian.EspeakCompanionIpcTest,com.drak.ai.voice.egyptian.EgyptianRealAudioTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.drak.ai.voice.egyptian.EgyptianOnnxModelSmokeTest,com.drak.ai.voice.egyptian.EgyptianTtsEngineInstrumentedTest,com.drak.ai.voice.egyptian.EspeakCompanionIpcTest,com.drak.ai.voice.egyptian.EgyptianRealAudioTest,com.drak.ai.voice.egyptian.ProductionSentencesCiTest \
   2>&1 | tee onnx-android-smoke.log
 code=${PIPESTATUS[0]}
 
@@ -43,6 +44,22 @@ else
   fi
 fi
 ls -l wav-samples
+# Production sentences (ProductionSentencesCiTest): pulled from MediaStore Downloads on API 29+ only.
+if [[ "$API_LEVEL" =~ ^[0-9]+$ ]] && [ "$API_LEVEL" -ge 29 ]; then
+  mkdir -p wav-samples/production
+  "$ADB" shell ls /sdcard/Download/ | tr -d '\r' | grep '^dahrooga-prod-' > prod-files.txt || true
+  while read -r f; do
+    if "$ADB" pull "/sdcard/Download/$f" "wav-samples/production/$f"; then
+      echo "PROD_ARTIFACT=OK file=$f bytes=$(stat -c %s "wav-samples/production/$f")"
+    else
+      echo "::error::PROD_EXPORT_MISSING file=$f"
+    fi
+    "$ADB" shell rm -f "/sdcard/Download/$f" || true
+  done < prod-files.txt
+  ls -l wav-samples/production || true
+else
+  echo "PROD_ARTIFACT=NOT_COLLECTED api_level=$API_LEVEL reason=MediaStore_Downloads_unavailable"
+fi
 "$ADB" logcat -d -s DrakEspeak:* AndroidRuntime:E > companion-logcat.txt 2>&1 || true
 tail -120 companion-logcat.txt
 if [ "$code" -ne 0 ]; then exit "$code"; fi
